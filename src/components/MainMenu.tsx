@@ -35,114 +35,148 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   return (
     <section className="main-menu">
       <div className="hero-showcase">
-        <span className="hero-badge">
-          ✦ {pick({
-            'zh-TW': 'CYBER PANTHEON 製作委員會・星界動作倖存者',
-            en: 'CYBER PANTHEON PRODUCTION COMMITTEE · ROGUELIKE ACTION',
-            ja: 'CYBER PANTHEON 製作委員会・ローグライクアクション',
-          })} ✦
-        </span>
+        <div className="hero-stage">
+          <div className="hero-cover-frame">
+            <img
+              className="hero-cover-frame__img"
+              src={`${baseUrl}og-cover.webp`}
+              alt={pick({
+                'zh-TW': '星界萬神殿：倖存者主視覺封面（Claude、Gemini、ChatGPT、DeepSeek）',
+                en: 'Pantheon Survivors Key Art featuring Claude, Gemini, ChatGPT & DeepSeek',
+                ja: 'パンテオン・サバイバーズ キービジュアル（Claude、Gemini、ChatGPT、DeepSeek）',
+              })}
+              width={1600}
+              height={900}
+            />
+            <span className="hero-cover-frame__vignette" aria-hidden="true" />
+            <span className="hero-cover-frame__filigree" aria-hidden="true" />
+          </div>
 
-        <h1 className="hero-title">
-          {pick({
-            'zh-TW': '星界萬神殿：倖存者',
-            en: 'Pantheon Survivors',
-            ja: 'パンテオン・サバイバーズ',
-          })}
-        </h1>
+          <div className="hero-intro">
+            <span className="hero-badge">
+              ✦ {pick({
+                'zh-TW': 'CYBER PANTHEON 製作委員會・星界動作倖存者',
+                en: 'CYBER PANTHEON PRODUCTION COMMITTEE · ROGUELIKE ACTION',
+                ja: 'CYBER PANTHEON 製作委員会・ローグライクアクション',
+              })} ✦
+            </span>
 
-        <p className="hero-subtitle">
-          {pick({
-            'zh-TW':
-              '化身星界萬神殿的 AI 少女們，在潮水般湧來的數據魔物與頭目彈幕中覺醒專屬武裝、累積星界金幣，征服五大關卡與無盡星界裂隙。',
-            en: 'Command the heroines of Cyber Pantheon against relentless waves of corrupted constructs. Forge celestial builds, master 5 distinct realms, and endure the Endless Astral Rift.',
-            ja: '星界パンテオンのAIヒロインたちを操り、押し寄せるデータの魔物とボスを撃破せよ。専用武装を覚醒させ、5つのステージと無限の星界裂隙へ挑もう。',
-          })}
-        </p>
+            <h1 className="hero-title">
+              {pick({
+                'zh-TW': '星界萬神殿：倖存者',
+                en: 'Pantheon Survivors',
+                ja: 'パンテオン・サバイバーズ',
+              })}
+            </h1>
 
-        <div className="hero-cast-grid">
-          {showcaseCharacters.map((char) => (
-            <button
-              key={char.id}
-              type="button"
-              className="hero-cast-card"
-              style={{ '--char-glow': `${char.palette.glow}44` } as React.CSSProperties}
-              onClick={() => {
-                soundEngine.unlock();
-                soundEngine.playUiClick();
-                onPlay(char.id);
-              }}
-            >
-              <div className="hero-cast-card__frame">
-                <img
-                  className="hero-cast-card__img"
-                  src={`${baseUrl}${char.sprites.portrait}`}
-                  alt={pick(char.name)}
-                />
-              </div>
-              <div className="hero-cast-card__name">{pick(char.name)}</div>
-              <div className="hero-cast-card__epithet">{pick(char.epithet)}</div>
-            </button>
-          ))}
+            <p className="hero-subtitle">
+              {pick({
+                'zh-TW':
+                  '化身星界萬神殿的 AI 少女們，在潮水般湧來的數據魔物與頭目彈幕中覺醒專屬武裝、累積星界金幣，征服五大關卡與無盡星界裂隙。',
+                en: 'Command the heroines of Cyber Pantheon against relentless waves of corrupted constructs. Forge celestial builds, master 5 distinct realms, and endure the Endless Astral Rift.',
+                ja: '星界パンテオンのAIヒロインたちを操り、押し寄せるデータの魔物とボスを撃破せよ。専用武装を覚醒させ、5つのステージと無限の星界裂隙へ挑もう。',
+              })}
+            </p>
+
+            <div className="hero-ctas">
+              <button
+                type="button"
+                className="btn-gold hero-ctas__primary"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiClick();
+                  onPlay();
+                }}
+              >
+                <span>⚔</span>
+                <span>
+                  {pick({
+                    'zh-TW': '進入星界戰場',
+                    en: 'Enter Arena',
+                    ja: '星界アリーナへ出撃',
+                  })}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-velvet"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiClick();
+                  onOpenTalents();
+                }}
+              >
+                <span>✧</span>
+                <span>
+                  {pick({
+                    'zh-TW': '天賦強化殿堂',
+                    en: 'Talent Shop',
+                    ja: '天賦強化ショップ',
+                  })}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-velvet"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiClick();
+                  onOpenSave();
+                }}
+              >
+                <span>☁</span>
+                <span>
+                  {pick({
+                    'zh-TW': '雲端與備份存檔',
+                    en: 'Cloud & Backup Save',
+                    ja: 'クラウド・バックアップ保存',
+                  })}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="hero-ctas">
-          <button
-            type="button"
-            className="btn-gold hero-ctas__primary"
-            onClick={() => {
-              soundEngine.unlock();
-              soundEngine.playUiClick();
-              onPlay();
-            }}
-          >
-            <span>⚔</span>
+        <div className="hero-cast-section">
+          <div className="hero-cast-section__label">
             <span>
               {pick({
-                'zh-TW': '進入星界戰場',
-                en: 'Enter Arena',
-                ja: '星界アリーナへ出撃',
+                'zh-TW': '✦ 點擊少女快速整備出擊',
+                en: '✦ SELECT A HEROINE TO DEPLOY',
+                ja: '✦ ヒロインを選んで出撃準備へ',
               })}
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            className="btn-velvet"
-            onClick={() => {
-              soundEngine.unlock();
-              soundEngine.playUiClick();
-              onOpenTalents();
-            }}
-          >
-            <span>✧</span>
-            <span>
-              {pick({
-                'zh-TW': '天賦強化殿堂',
-                en: 'Talent Shop',
-                ja: '天賦強化ショップ',
-              })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="btn-velvet"
-            onClick={() => {
-              soundEngine.unlock();
-              soundEngine.playUiClick();
-              onOpenSave();
-            }}
-          >
-            <span>☁</span>
-            <span>
-              {pick({
-                'zh-TW': '雲端與備份存檔',
-                en: 'Cloud & Backup Save',
-                ja: 'クラウド・バックアップ保存',
-              })}
-            </span>
-          </button>
+          <div className="hero-cast-grid">
+            {showcaseCharacters.map((char) => (
+              <button
+                key={char.id}
+                type="button"
+                className="hero-cast-card"
+                style={{ '--char-glow': `${char.palette.glow}38` } as React.CSSProperties}
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiClick();
+                  onPlay(char.id);
+                }}
+              >
+                <div className="hero-cast-card__frame">
+                  <img
+                    className="hero-cast-card__img"
+                    src={`${baseUrl}${char.sprites.portrait}`}
+                    alt={pick(char.name)}
+                  />
+                </div>
+                <div className="hero-cast-card__meta">
+                  <div className="hero-cast-card__name">{pick(char.name)}</div>
+                  <div className="hero-cast-card__epithet">{pick(char.epithet)}</div>
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -508,7 +508,7 @@ function drawBackground(ctx: CanvasRenderingContext2D, state: RenderFrameState):
   ctx.restore();
 }
 
-function drawSanctuaryAura(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+export function drawSanctuaryAura(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { sanctuaryAura, player, time } = state;
   if (!sanctuaryAura.active || sanctuaryAura.radius <= 0) return;
 
@@ -562,7 +562,7 @@ function drawSanctuaryAura(ctx: CanvasRenderingContext2D, state: RenderFrameStat
   ctx.restore();
 }
 
-function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { effects, time } = state;
   for (let i = 0; i < effects.length; i++) {
     const ef = effects[i];
@@ -629,7 +629,7 @@ function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameStat
   }
 }
 
-function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
+export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
   const { pickups, time } = state;
 
   for (let i = 0; i < pickups.length; i++) {
@@ -652,7 +652,7 @@ function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameState, vie
 
     if (p.kind === 'xp_small' || p.kind === 'xp_mid' || p.kind === 'xp_large') {
       const mainColor =
-        p.kind === 'xp_small' ? '#38bdf8' : p.kind === 'xp_mid' ? '#34d399' : '#fbbf24';
+        p.kind === 'xp_small' ? '#6fb3d9' : p.kind === 'xp_mid' ? '#66c29a' : '#e8b54d';
       const coreColor =
         p.kind === 'xp_small' ? '#e0f2fe' : p.kind === 'xp_mid' ? '#d1fae5' : '#fef9c3';
       const sz = p.kind === 'xp_small' ? 6.5 : p.kind === 'xp_mid' ? 8.5 : 11;
@@ -797,7 +797,7 @@ function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameState, vie
   }
 }
 
-function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: number): void {
+export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: number): void {
   const { x, y, radius, archetype, hitFlash, slowTimer, animPhase, facingX } = enemy;
   const wobble = Math.sin(time * 6 + animPhase);
   const shape = archetype.shape;
@@ -812,21 +812,6 @@ function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: numb
   ctx.beginPath();
   ctx.ellipse(0, radius * 0.78, radius * 0.85, radius * 0.36, 0, 0, Math.PI * 2);
   ctx.fill();
-
-  // Boss / Mini-boss arcane aura ring
-  if (archetype.isBoss || archetype.isMiniBoss) {
-    ctx.save();
-    ctx.rotate(time * (archetype.isBoss ? 0.7 : 1.1));
-    ctx.strokeStyle = archetype.isBoss ? '#f43f5e' : '#fbbf24';
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = archetype.isBoss ? 2.5 : 1.8;
-    ctx.setLineDash([10, 7]);
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 1.28, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
 
   // Telegraph indicator for ranged enemies/bosses
   if (enemy.telegraphTimer > 0 && enemy.telegraphMax > 0) {
@@ -871,8 +856,8 @@ function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: numb
     ctx.translate(0, bob);
     ctx.rotate(Math.sin(time * 2.5 + animPhase) * 0.25);
     ctx.fillStyle = mainCol;
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = '#1a0f24';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, -radius * 1.15);
     ctx.lineTo(radius * 0.85, 0);
@@ -956,7 +941,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: numb
     ctx.restore();
 
     ctx.fillStyle = mainCol;
-    ctx.strokeStyle = '#f8fafc';
+    ctx.strokeStyle = '#1a0f24';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, -radius);
@@ -1161,7 +1146,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: numb
 
 function drawPlayer(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { player, time } = state;
-  const { x, y, vx, vy, facingX, hp, maxHp, hitFlashTimer, invulnTimer, walkPhase, character, sprite, spriteLoaded } = player;
+  const { x, y, vx, vy, facingX, hitFlashTimer, invulnTimer, walkPhase, character, sprite, spriteLoaded } = player;
   const moving = Math.hypot(vx, vy) > 8;
 
   ctx.save();
@@ -1248,6 +1233,17 @@ function drawPlayer(ctx: CanvasRenderingContext2D, state: RenderFrameState): voi
   }
 
   ctx.restore();
+  ctx.restore();
+
+  drawPlayerHpBar(ctx, state);
+}
+
+export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+  const { player } = state;
+  const { x, y, hp, maxHp, hitFlashTimer } = player;
+
+  ctx.save();
+  ctx.translate(x, y);
 
   // Crisp miniature HP bar directly beneath character
   const barW = 46;
@@ -1273,7 +1269,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, state: RenderFrameState): voi
   ctx.restore();
 }
 
-function drawOrbitals(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+export function drawOrbitals(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { orbitals, time } = state;
   for (let i = 0; i < orbitals.length; i++) {
     const o = orbitals[i];
@@ -1305,7 +1301,7 @@ function drawOrbitals(ctx: CanvasRenderingContext2D, state: RenderFrameState): v
   }
 }
 
-function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
+export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
   const { projectiles, enemyProjectiles, time } = state;
 
   for (let i = 0; i < projectiles.length; i++) {
@@ -1482,7 +1478,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFrameState,
   }
 }
 
-function drawForegroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+export function drawForegroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { effects } = state;
 
   for (let i = 0; i < effects.length; i++) {
@@ -1679,7 +1675,7 @@ function drawDamageNumbers(ctx: CanvasRenderingContext2D, state: RenderFrameStat
   ctx.restore();
 }
 
-function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { width, height, cameraX, cameraY, pickups, enemies, time } = state;
   const halfW = width * 0.5;
   const halfH = height * 0.5;
@@ -1779,7 +1775,7 @@ function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: RenderFra
   }
 }
 
-function drawVirtualJoystick(ctx: CanvasRenderingContext2D, joystick: VirtualJoystickState): void {
+export function drawVirtualJoystick(ctx: CanvasRenderingContext2D, joystick: VirtualJoystickState): void {
   if (!joystick.active) return;
 
   const dx = joystick.currX - joystick.originX;
@@ -1824,7 +1820,7 @@ function drawVirtualJoystick(ctx: CanvasRenderingContext2D, joystick: VirtualJoy
   ctx.restore();
 }
 
-interface ViewBounds {
+export interface ViewBounds {
   minX: number;
   maxX: number;
   minY: number;

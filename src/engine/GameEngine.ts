@@ -19,7 +19,23 @@ import type {
   WeaponId,
 } from '../types/game';
 import {
-  renderGameFrame,
+  FxDirector,
+  FxPresets,
+  emitLegacy,
+  renderGameFrameFx,
+  tierForDamage,
+  type LegacyDrawHooks,
+} from './fx';
+import {
+  drawEnemy,
+  drawForegroundEffects,
+  drawGroundEffects,
+  drawOffscreenIndicators,
+  drawOrbitals,
+  drawPickups,
+  drawPlayerHpBar,
+  drawProjectiles,
+  drawVirtualJoystick,
   type DamageNumberEntity,
   type EffectEntity,
   type EnemyEntity,
@@ -55,10 +71,23 @@ interface EffectiveStats {
 const MAX_WEAPONS = 6;
 const MAX_PASSIVES = 6;
 const MAX_ENEMIES = 220;
-const MAX_PARTICLES = 300;
-const MAX_DAMAGE_NUMBERS = 80;
 const MAX_PICKUPS = 420;
 const HUD_INTERVAL_SEC = 1 / 12;
+
+const LEGACY_HOOKS: LegacyDrawHooks = {
+  drawGroundEffects,
+  drawPickups,
+  drawEnemy,
+  drawOrbitals,
+  drawProjectiles,
+  drawForegroundEffects,
+  drawOffscreenIndicators,
+  drawVirtualJoystick,
+  drawPlayerHpBar,
+};
+
+const EMPTY_PARTICLES: ParticleEntity[] = [];
+const EMPTY_DAMAGE_NUMBERS: DamageNumberEntity[] = [];
 
 const ENDLESS_BOSS_CYCLE: EnemyArchetypeId[] = [
   'miniboss_warden',
@@ -93,6 +122,7 @@ export class GameEngine {
   private readonly save: SaveData;
   private readonly callbacks: GameEngineCallbacks;
   private readonly talentBonuses: ComputedTalentBonuses;
+  private readonly fx: FxDirector;
 
   // Viewport
   private width = 1280;
@@ -150,9 +180,6 @@ export class GameEngine {
   // Camera & Juice
   private cameraX = 0;
   private cameraY = 0;
-  private shakeMagnitude = 0;
-  private shakeX = 0;
-  private shakeY = 0;
   private screenFlash = { color: '#f43f5e', alpha: 0 };
   private bannerText: LocalizedText | null = null;
   private bannerTimer = 0;
@@ -165,8 +192,6 @@ export class GameEngine {
   private enemyProjectiles: EnemyProjectileEntity[] = [];
   private effects: EffectEntity[] = [];
   private pickups: PickupEntity[] = [];
-  private particles: ParticleEntity[] = [];
-  private damageNumbers: DamageNumberEntity[] = [];
 
   // Wave & Boss progression
   private spawnTimer = 0.4;
@@ -214,6 +239,7 @@ export class GameEngine {
     this.stage = stage;
     this.save = save;
     this.callbacks = callbacks;
+    this.fx = new FxDirector(import.meta.env.BASE_URL, this.stage.theme);
 
     this.talentBonuses = computeTalentBonuses(save.talents);
     this.revivesLeft = this.talentBonuses.revivals;
@@ -353,11 +379,19 @@ export class GameEngine {
     } else if (choice.kind === 'consumable_heal') {
       const healAmt = Math.round(this.maxHp * 0.4);
       this.hp = Math.min(this.maxHp, this.hp + healAmt);
-      this.spawnDamageNumber(this.playerX, this.playerY - 26, `+${healAmt} HP`, '#6ee7b7', 1.15);
+      this.fx.damage.spawn(this.playerX, this.playerY - 26, healAmt, {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' HP',
+      });
     } else if (choice.kind === 'consumable_gold') {
       const bonus = Math.round(100 * this.computeStats().goldGainMul);
       this.goldCollected += bonus;
-      this.spawnDamageNumber(this.playerX, this.playerY - 26, `+${bonus} G`, '#f7dfa4', 1.15);
+      this.fx.damage.spawn(this.playerX, this.playerY - 26, bonus, {
+        tier: 'gold',
+        prefix: '+',
+        suffix: ' G',
+      });
       soundEngine.playGold();
     }
 
@@ -718,7 +752,11 @@ export class GameEngine {
     const dt = Math.min(0.05, Math.max(0, rawDt));
 
     if (!this.userPaused && !this.awaitingUpgrade && !this.ended) {
-      this.step(dt);
+      const simDt = this.fx.hitstop.filter(dt);
+      if (simDt > 0) {
+        this.step(simDt);
+      }
+      this.fx.update(dt);
     }
 
     this.render();
@@ -743,18 +781,6 @@ export class GameEngine {
     }
     if (this.screenFlash.alpha > 0) {
       this.screenFlash.alpha = Math.max(0, this.screenFlash.alpha - dt * 2.2);
-    }
-
-    // Camera shake decay
-    if (this.shakeMagnitude > 0.1) {
-      this.shakeMagnitude *= Math.pow(0.002, dt);
-      const ang = Math.random() * Math.PI * 2;
-      this.shakeX = Math.cos(ang) * this.shakeMagnitude;
-      this.shakeY = Math.sin(ang) * this.shakeMagnitude;
-    } else {
-      this.shakeMagnitude = 0;
-      this.shakeX = 0;
-      this.shakeY = 0;
     }
 
     // Passive HP regen
@@ -792,11 +818,7 @@ export class GameEngine {
     // 7. Pickups (magnet & collection)
     this.updatePickups(dt, stats);
 
-    // 8. Particles & Damage Numbers
-    this.updateParticles(dt);
-    this.updateDamageNumbers(dt);
-
-    // 9. Stage clear safeguard (if duration reached & final boss already cleared)
+    // 8. Stage clear safeguard (if duration reached & final boss already cleared)
     if (!this.stage.isEndless && this.finalBossDefeated && !this.ended) {
       this.finishRun(true);
       return;
@@ -860,7 +882,12 @@ export class GameEngine {
         const reward = 60 * currentMinute;
         this.milestoneBonus += reward;
         soundEngine.playGold();
-        this.spawnDamageNumber(this.playerX, this.playerY - 40, `+${reward} G`, '#f7dfa4', 1.25);
+        this.fx.damage.spawn(this.playerX, this.playerY - 40, reward, {
+          tier: 'gold',
+          prefix: '+',
+          suffix: ' G',
+          scale: 1.15,
+        });
         this.showBanner(
           {
             'zh-TW': `星界裂隙存活 ${currentMinute} 分鐘！里程碑賞金 +${reward} 金幣`,
@@ -1129,7 +1156,7 @@ export class GameEngine {
           this.orbitalHitCooldowns.set(e.id, 0.3);
           const dist = Math.hypot(dx, dy) || 1;
           this.damageEnemy(e, orbDamage, (dx / dist) * 110, (dy / dist) * 110, o.color);
-          this.spawnParticles(o.x, o.y, o.color, 3, 'star');
+          emitLegacy(this.fx.particles, o.x, o.y, o.color, 3, 'star');
         }
       }
     }
@@ -1447,7 +1474,7 @@ export class GameEngine {
             this.damageEnemy(e, dmg, (dx / dist) * 130, (dy / dist) * 130, '#e9d5ff');
           }
         }
-        this.spawnParticles(tx, ty, def.accentColor, 7, 'spark');
+        emitLegacy(this.fx.particles, tx, ty, def.accentColor, 7, 'spark');
       }
     } else if (def.kind === 'meteor_rain') {
       // Meteor Butterfly: golden butterfly comets raining onto enemy clusters -> burning AoE zones
@@ -1639,7 +1666,7 @@ export class GameEngine {
             (p.vy / spd) * p.knockback,
             p.accentColor
           );
-          this.spawnParticles(p.x, p.y, p.color, 3, 'spark');
+          emitLegacy(this.fx.particles, p.x, p.y, p.color, 3, 'spark');
 
           p.pierceLeft -= 1;
           if (p.pierceLeft <= 0 && p.kind !== 'prism_boomerang') {
@@ -1674,7 +1701,7 @@ export class GameEngine {
           }
         }
 
-        this.spawnParticles(tx, ty, '#fbbf24', 10, 'star');
+        emitLegacy(this.fx.particles, tx, ty, '#fbbf24', 10, 'star');
         this.addCameraShake(3.5);
 
         this.effects.push({
@@ -1867,7 +1894,7 @@ export class GameEngine {
       const hitR = ep.radius + this.playerRadius * 0.8;
       if (dx * dx + dy * dy <= hitR * hitR) {
         this.damagePlayer(ep.damage, stats);
-        this.spawnParticles(ep.x, ep.y, '#fb7185', 5, 'circle');
+        emitLegacy(this.fx.particles, ep.x, ep.y, '#fb7185', 5, 'circle');
         this.enemyProjectiles.splice(i, 1);
       }
     }
@@ -1891,13 +1918,12 @@ export class GameEngine {
     enemy.knockY += knockY * kbResist;
 
     const isBig = amount >= 45;
-    this.spawnDamageNumber(
-      enemy.x + (Math.random() - 0.5) * 14,
-      enemy.y - enemy.radius * 0.6,
-      `${amount}`,
-      isBig ? '#fef08a' : color,
-      isBig ? 1.15 : 0.94
-    );
+    this.fx.damage.spawn(enemy.x, enemy.y - enemy.radius * 0.6, amount, {
+      tier: tierForDamage(amount),
+      targetId: enemy.id,
+    });
+    this.fx.onEnemyHit(enemy, amount, knockX, knockY, isBig);
+    FxPresets.hit(this.fx.particles, enemy.x, enemy.y, enemy.archetype.color, knockX || 1, knockY);
 
     soundEngine.playHit();
 
@@ -1914,12 +1940,14 @@ export class GameEngine {
 
     this.kills += 1;
     soundEngine.playKill();
-    this.spawnParticles(
+    FxPresets.kill(
+      this.fx.particles,
       enemy.x,
       enemy.y,
+      enemy.archetype.shape,
+      enemy.archetype.color,
       enemy.archetype.coreColor,
-      enemy.archetype.isBoss ? 24 : enemy.archetype.isMiniBoss ? 14 : 6,
-      'star'
+      !!(enemy.archetype.isBoss || enemy.archetype.isMiniBoss)
     );
 
     // Drop XP gem
@@ -1935,7 +1963,7 @@ export class GameEngine {
     // Mini-Boss drops a Golden Treasure Chest!
     if (enemy.archetype.isMiniBoss) {
       this.spawnPickup('chest', enemy.x, enemy.y + 8, 1);
-      this.addCameraShake(6);
+      this.fx.onMiniBossKilled();
     } else if (!enemy.archetype.isBoss) {
       // Occasional Healing Starfruit or rare Magnet Nova
       const roll = Math.random();
@@ -1948,7 +1976,7 @@ export class GameEngine {
 
     // Boss defeated handling
     if (enemy.archetype.isBoss) {
-      this.addCameraShake(11);
+      this.fx.onBossKilled();
       this.triggerScreenFlash('#f7dfa4', 0.35);
       if (enemy.isFinalBoss && !this.stage.isEndless) {
         this.finalBossDefeated = true;
@@ -1967,9 +1995,10 @@ export class GameEngine {
     this.hp = Math.max(0, this.hp - dmg);
     this.hitFlashTimer = 0.16;
     this.invulnTimer = 0.48;
-    this.addCameraShake(5.5);
+    this.fx.onPlayerHurt();
+    FxPresets.playerHurt(this.fx.particles, this.playerX, this.playerY);
     this.triggerScreenFlash('#f43f5e', 0.22);
-    this.spawnDamageNumber(this.playerX, this.playerY - 26, `-${dmg}`, '#fb7185', 1.12);
+    this.fx.damage.spawn(this.playerX, this.playerY - 26, dmg, { tier: 'hurt', prefix: '-' });
     soundEngine.playPlayerHurt();
 
     if (this.hp <= 0) {
@@ -2024,7 +2053,13 @@ export class GameEngine {
       }
     }
 
-    this.spawnParticles(this.playerX, this.playerY, '#f7dfa4', 24, 'star');
+    FxPresets.levelUp(this.fx.particles, this.playerX, this.playerY);
+    this.fx.damage.spawn(this.playerX, this.playerY - 28, this.hp, {
+      tier: 'heal',
+      prefix: '+',
+      suffix: ' HP',
+      scale: 1.15,
+    });
     this.showBanner(
       {
         'zh-TW': '✦ 星界不滅恩典發動！生命回復 65%',
@@ -2108,6 +2143,12 @@ export class GameEngine {
       const gained = p.value * stats.xpGainMul;
       this.xp += gained;
       soundEngine.playXp();
+      FxPresets.pickup(
+        this.fx.particles,
+        p.x,
+        p.y,
+        p.kind === 'xp_small' ? '#6fb3d9' : p.kind === 'xp_mid' ? '#66c29a' : '#e8b54d'
+      );
 
       let leveled = false;
       while (this.xp >= this.xpToNext) {
@@ -2120,7 +2161,7 @@ export class GameEngine {
 
       if (leveled) {
         soundEngine.playLevelUp();
-        this.spawnParticles(this.playerX, this.playerY, '#f7dfa4', 18, 'star');
+        FxPresets.levelUp(this.fx.particles, this.playerX, this.playerY);
         if (!this.awaitingUpgrade) {
           this.pendingDrafts -= 1;
           this.triggerUpgradeDraft();
@@ -2130,13 +2171,23 @@ export class GameEngine {
       const amt = Math.max(1, Math.round(p.value * stats.goldGainMul));
       this.goldCollected += amt;
       soundEngine.playGold();
-      this.spawnDamageNumber(p.x, p.y - 10, `+${amt} G`, '#f7dfa4', 0.9);
+      FxPresets.pickup(this.fx.particles, p.x, p.y, '#e8b54d');
+      this.fx.damage.spawn(p.x, p.y - 10, amt, {
+        tier: 'gold',
+        prefix: '+',
+        suffix: ' G',
+        scale: 0.9,
+      });
     } else if (p.kind === 'heal') {
       const healAmt = Math.round(this.maxHp * 0.25);
       this.hp = Math.min(this.maxHp, this.hp + healAmt);
       soundEngine.playXp();
-      this.spawnParticles(this.playerX, this.playerY, '#6ee7b7', 12, 'star');
-      this.spawnDamageNumber(this.playerX, this.playerY - 24, `+${healAmt} HP`, '#6ee7b7', 1.15);
+      FxPresets.pickup(this.fx.particles, this.playerX, this.playerY, '#66c29a');
+      this.fx.damage.spawn(this.playerX, this.playerY - 24, healAmt, {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' HP',
+      });
     } else if (p.kind === 'magnet') {
       // Pull ALL XP gems on the map!
       for (let i = 0; i < this.pickups.length; i++) {
@@ -2159,7 +2210,7 @@ export class GameEngine {
         color: '#38bdf8',
         accentColor: '#a78bfa',
       });
-      this.spawnParticles(this.playerX, this.playerY, '#38bdf8', 16, 'star');
+      emitLegacy(this.fx.particles, this.playerX, this.playerY, '#6fb3d9', 16, 'star');
       this.showBanner(
         {
           'zh-TW': '◎ 星海引力爆發！全場經驗晶石瞬間匯聚！',
@@ -2192,9 +2243,18 @@ export class GameEngine {
         accentColor: '#fb7299',
       });
 
-      this.spawnParticles(this.playerX, this.playerY, '#f7dfa4', 24, 'star');
-      this.spawnDamageNumber(this.playerX, this.playerY - 34, `+${chestGold} G`, '#f7dfa4', 1.3);
-      this.spawnDamageNumber(this.playerX, this.playerY - 14, `+${healAmt} HP`, '#6ee7b7', 1.1);
+      FxPresets.levelUp(this.fx.particles, this.playerX, this.playerY);
+      this.fx.damage.spawn(this.playerX, this.playerY - 34, chestGold, {
+        tier: 'gold',
+        prefix: '+',
+        suffix: ' G',
+        scale: 1.15,
+      });
+      this.fx.damage.spawn(this.playerX, this.playerY - 14, healAmt, {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' HP',
+      });
       this.showBanner(
         {
           'zh-TW': `✦ 星界寶箱開啟！+${chestGold} 金幣 & 回復 30% 生命！`,
@@ -2212,87 +2272,10 @@ export class GameEngine {
     }
   }
 
-  // ==================== PARTICLES & FX HELPERS ====================
-
-  private spawnParticles(
-    x: number,
-    y: number,
-    color: string,
-    count: number,
-    shape: ParticleEntity['shape']
-  ): void {
-    const budget = MAX_PARTICLES - this.particles.length;
-    const toAdd = Math.min(count, budget);
-    for (let i = 0; i < toAdd; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = 45 + Math.random() * 140;
-      const life = 0.25 + Math.random() * 0.32;
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        size: 2.5 + Math.random() * 3.5,
-        life,
-        maxLife: life,
-        color,
-        shape,
-      });
-    }
-  }
-
-  private updateParticles(dt: number): void {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const pt = this.particles[i];
-      pt.life -= dt;
-      if (pt.life <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vx *= Math.exp(-4 * dt);
-      pt.vy *= Math.exp(-4 * dt);
-    }
-  }
-
-  private spawnDamageNumber(
-    x: number,
-    y: number,
-    text: string,
-    color: string,
-    scale: number
-  ): void {
-    if (this.damageNumbers.length >= MAX_DAMAGE_NUMBERS) {
-      this.damageNumbers.shift();
-    }
-    this.damageNumbers.push({
-      x,
-      y,
-      vy: -42,
-      text,
-      color,
-      life: 0.62,
-      maxLife: 0.62,
-      scale,
-    });
-  }
-
-  private updateDamageNumbers(dt: number): void {
-    for (let i = this.damageNumbers.length - 1; i >= 0; i--) {
-      const dn = this.damageNumbers[i];
-      dn.life -= dt;
-      if (dn.life <= 0) {
-        this.damageNumbers.splice(i, 1);
-        continue;
-      }
-      dn.y += dn.vy * dt;
-      dn.vy *= Math.exp(-2.8 * dt);
-    }
-  }
+  // ==================== FX HELPERS ====================
 
   private addCameraShake(mag: number): void {
-    this.shakeMagnitude = Math.min(16, Math.max(this.shakeMagnitude, mag));
+    this.fx.shake.addTrauma(Math.min(1, mag / 16));
   }
 
   private triggerScreenFlash(color: string, alpha: number): void {
@@ -2486,42 +2469,47 @@ export class GameEngine {
       };
     }
 
-    renderGameFrame(this.ctx, {
-      width: this.width,
-      height: this.height,
-      time: this.simTime,
-      cameraX: this.cameraX,
-      cameraY: this.cameraY,
-      shakeX: this.shakeX,
-      shakeY: this.shakeY,
-      theme: this.stage.theme,
-      player: {
-        x: this.playerX,
-        y: this.playerY,
-        vx: this.playerVx,
-        vy: this.playerVy,
-        radius: this.playerRadius,
-        facingX: this.facingX,
-        hp: this.hp,
-        maxHp: this.maxHp,
-        hitFlashTimer: this.hitFlashTimer,
-        invulnTimer: this.invulnTimer,
-        walkPhase: this.walkPhase,
-        character: this.character,
-        sprite: this.playerSprite,
-        spriteLoaded: this.playerSpriteLoaded,
+    renderGameFrameFx(
+      this.ctx,
+      {
+        width: this.width,
+        height: this.height,
+        time: this.simTime,
+        cameraX: this.cameraX,
+        cameraY: this.cameraY,
+        shakeX: 0,
+        shakeY: 0,
+        theme: this.stage.theme,
+        player: {
+          x: this.playerX,
+          y: this.playerY,
+          vx: this.playerVx,
+          vy: this.playerVy,
+          radius: this.playerRadius,
+          facingX: this.facingX,
+          hp: this.hp,
+          maxHp: this.maxHp,
+          hitFlashTimer: this.hitFlashTimer,
+          invulnTimer: this.invulnTimer,
+          walkPhase: this.walkPhase,
+          character: this.character,
+          sprite: this.playerSprite,
+          spriteLoaded: this.playerSpriteLoaded,
+        },
+        enemies: this.enemies,
+        orbitals: this.orbitals,
+        projectiles: this.projectiles,
+        enemyProjectiles: this.enemyProjectiles,
+        effects: this.effects,
+        pickups: this.pickups,
+        particles: EMPTY_PARTICLES,
+        damageNumbers: EMPTY_DAMAGE_NUMBERS,
+        joystick: this.joystick,
+        sanctuaryAura,
+        screenFlash: this.screenFlash,
       },
-      enemies: this.enemies,
-      orbitals: this.orbitals,
-      projectiles: this.projectiles,
-      enemyProjectiles: this.enemyProjectiles,
-      effects: this.effects,
-      pickups: this.pickups,
-      particles: this.particles,
-      damageNumbers: this.damageNumbers,
-      joystick: this.joystick,
-      sanctuaryAura,
-      screenFlash: this.screenFlash,
-    });
+      this.fx,
+      LEGACY_HOOKS
+    );
   }
 }

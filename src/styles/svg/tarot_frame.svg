@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="192" height="192" viewBox="0 0 192 192">
+  <!-- 9-slice tarot frame. border-image-slice: 64; corners carry the ornament, edges are plain rules (stretch-safe). Centre transparent. -->
+  <defs>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6e3ad"/>
+      <stop offset="0.45" stop-color="#c89b4f"/>
+      <stop offset="0.7" stop-color="#8a6428"/>
+      <stop offset="1" stop-color="#e9cf8c"/>
+    </linearGradient>
+    <g id="corner">
+      <!-- engraved quarter-rosette -->
+      <path d="M14 46 Q14 14 46 14" fill="none" stroke="url(#brass)" stroke-width="1.6"/>
+      <path d="M20 46 Q20 20 46 20" fill="none" stroke="#6e5124" stroke-width="0.9" opacity="0.9"/>
+      <path d="M26 26 L33 22 L30 30 Z" fill="url(#brass)"/>
+      <circle cx="24" cy="24" r="3.2" fill="#1a0f24" stroke="url(#brass)" stroke-width="1.4"/>
+      <circle cx="24" cy="24" r="1.1" fill="#f6e3ad"/>
+      <!-- leaf curls running into the rules -->
+      <path d="M46 14 C52 10 56 16 60 12" fill="none" stroke="url(#brass)" stroke-width="1.2"/>
+      <path d="M14 46 C10 52 16 56 12 60" fill="none" stroke="url(#brass)" stroke-width="1.2"/>
+      <circle cx="7" cy="40" r="1.6" fill="url(#brass)"/>
+      <circle cx="40" cy="7" r="1.6" fill="url(#brass)"/>
+    </g>
+  </defs>
+  <!-- outer chamfered rule -->
+  <path d="M18 3 H174 L189 18 V174 L174 189 H18 L3 174 V18 Z" fill="none" stroke="#1a0f24" stroke-width="5"/>
+  <path d="M18 3 H174 L189 18 V174 L174 189 H18 L3 174 V18 Z" fill="none" stroke="url(#brass)" stroke-width="2.6"/>
+  <!-- inner hairline -->
+  <path d="M22 10 H170 L182 22 V170 L170 182 H22 L10 170 V22 Z" fill="none" stroke="#c89b4f" stroke-width="0.9" opacity="0.75"/>
+  <use xlink:href="#corner"/>
+  <use xlink:href="#corner" transform="translate(192 0) scale(-1 1)"/>
+  <use xlink:href="#corner" transform="translate(0 192) scale(1 -1)"/>
+  <use xlink:href="#corner" transform="translate(192 192) scale(-1 -1)"/>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="20" viewBox="0 0 320 20">
+  <!-- section divider: tapering rules -> lozenges -> central 8-point star -->
+  <defs>
+    <linearGradient id="l" x1="0" x2="1"><stop offset="0" stop-color="#d9b56a" stop-opacity="0"/><stop offset="1" stop-color="#d9b56a"/></linearGradient>
+    <linearGradient id="r" x1="1" x2="0"><stop offset="0" stop-color="#d9b56a" stop-opacity="0"/><stop offset="1" stop-color="#d9b56a"/></linearGradient>
+  </defs>
+  <path d="M0 10 L128 9.2 L128 10.8 Z" fill="url(#l)"/>
+  <path d="M320 10 L192 9.2 L192 10.8 Z" fill="url(#r)"/>
+  <path d="M132 10 L138 6 L144 10 L138 14 Z" fill="none" stroke="#d9b56a" stroke-width="1"/>
+  <path d="M188 10 L182 6 L176 10 L182 14 Z" fill="none" stroke="#d9b56a" stroke-width="1"/>
+  <path d="M160 1 L162.4 7.6 L169 10 L162.4 12.4 L160 19 L157.6 12.4 L151 10 L157.6 7.6 Z" fill="#f0d9a0"/>
+  <circle cx="160" cy="10" r="1.6" fill="#2a1236"/>
+</svg>

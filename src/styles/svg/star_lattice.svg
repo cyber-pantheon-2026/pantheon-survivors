@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- tiling card-face pattern: engraved diamond lattice + 4-point stars (use at ~6-10% opacity) -->
+  <path d="M0 24 L24 0 L48 24 L24 48 Z" fill="none" stroke="#d9b56a" stroke-width="0.6"/>
+  <path d="M24 20 L25 23 L28 24 L25 25 L24 28 L23 25 L20 24 L23 23 Z" fill="#d9b56a"/>
+  <circle cx="0" cy="0" r="1" fill="#d9b56a"/><circle cx="48" cy="0" r="1" fill="#d9b56a"/>
+  <circle cx="0" cy="48" r="1" fill="#d9b56a"/><circle cx="48" cy="48" r="1" fill="#d9b56a"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- oxblood wax seal for the LV pill / record badge. Irregular scalloped rim + pressed inner ring. -->
+  <defs>
+    <radialGradient id="wx" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#c23a4a"/><stop offset="0.6" stop-color="#7a1f2b"/><stop offset="1" stop-color="#4a0f18"/></radialGradient>
+  </defs>
+  <path d="M32 2 C37 4 40 2 44 5 C48 8 52 7 54 11 C57 15 61 17 61 22 C61 27 63 30 61 35 C60 40 61 44 57 47 C54 51 53 55 48 57 C44 59 41 62 36 61 C31 61 28 63 23 60 C19 58 14 58 11 54 C8 50 4 48 4 43 C3 38 1 35 3 30 C4 25 2 21 6 17 C9 13 10 9 15 7 C19 5 22 2 27 3 C29 3 30 2 32 2 Z" fill="url(#wx)"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#3a0a12" stroke-width="2" opacity="0.7"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#e0707e" stroke-width="0.8" opacity="0.5" transform="translate(-0.8 -0.8)"/>
+  <path d="M20 18 Q26 12 34 13" fill="none" stroke="#f2a0a8" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+</svg>

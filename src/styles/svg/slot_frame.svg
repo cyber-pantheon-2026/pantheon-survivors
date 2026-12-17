@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- HUD weapon/passive slot: brass octagon bezel with engraved inner ring. Use as background-image (contain). -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3dda2"/><stop offset="0.55" stop-color="#a77d3a"/><stop offset="1" stop-color="#5f4319"/></linearGradient>
+    <radialGradient id="w" cx="0.5" cy="0.38" r="0.6"><stop offset="0" stop-color="#3d1a45"/><stop offset="1" stop-color="#140a1c"/></radialGradient>
+  </defs>
+  <path d="M20 2 H44 L62 20 V44 L44 62 H20 L2 44 V20 Z" fill="#1a0f24"/>
+  <path d="M20 4 H44 L60 20 V44 L44 60 H20 L4 44 V20 Z" fill="url(#w)" stroke="url(#g)" stroke-width="2.4"/>
+  <path d="M22 9 H42 L55 22 V42 L42 55 H22 L9 42 V22 Z" fill="none" stroke="#d9b56a" stroke-width="0.8" opacity="0.55"/>
+  <path d="M20 4 H44 L60 20" fill="none" stroke="#fff2cc" stroke-width="0.8" opacity="0.6"/>
+</svg>
