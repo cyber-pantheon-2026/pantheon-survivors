@@ -845,8 +845,11 @@ input[type='range']::-moz-range-thumb {
 .roster-card__name {
   margin-top: 7px;
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   color: var(--parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .roster-card__weapon {
