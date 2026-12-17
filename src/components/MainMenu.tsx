@@ -1,0 +1,186 @@
+import React from 'react';
+import type { CharacterId, SaveData } from '../types/game';
+import { CHARACTER_REGISTRY } from '../data/characters';
+import { STAGES } from '../data/stages';
+import { useI18n } from '../i18n/I18nContext';
+import { soundEngine } from '../systems/soundEngine';
+
+export interface MainMenuProps {
+  save: SaveData;
+  onPlay: (preselectCharacterId?: CharacterId) => void;
+  onOpenTalents: () => void;
+  onOpenSave: () => void;
+}
+
+function formatDuration(sec: number): string {
+  if (!sec || sec <= 0) return '00:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export const MainMenu: React.FC<MainMenuProps> = ({
+  save,
+  onPlay,
+  onOpenTalents,
+  onOpenSave,
+}) => {
+  const { pick } = useI18n();
+  const baseUrl = import.meta.env.BASE_URL;
+
+  const showcaseCharacters = CHARACTER_REGISTRY.slice(0, 4);
+  const normalStages = STAGES.filter((s) => !s.isEndless);
+  const clearedCount = normalStages.filter((s) => save.stageRecords[s.id]?.cleared).length;
+
+  return (
+    <section className="main-menu">
+      <div className="hero-showcase">
+        <span className="hero-badge">
+          ✦ {pick({
+            'zh-TW': 'CYBER PANTHEON 製作委員會・星界動作倖存者',
+            en: 'CYBER PANTHEON PRODUCTION COMMITTEE · ROGUELIKE ACTION',
+            ja: 'CYBER PANTHEON 製作委員会・ローグライクアクション',
+          })} ✦
+        </span>
+
+        <h1 className="hero-title">
+          {pick({
+            'zh-TW': '星界萬神殿：倖存者',
+            en: 'Pantheon Survivors',
+            ja: 'パンテオン・サバイバーズ',
+          })}
+        </h1>
+
+        <p className="hero-subtitle">
+          {pick({
+            'zh-TW':
+              '化身星界萬神殿的 AI 少女們，在潮水般湧來的數據魔物與頭目彈幕中覺醒專屬武裝、累積星界金幣，征服五大關卡與無盡星界裂隙。',
+            en: 'Command the heroines of Cyber Pantheon against relentless waves of corrupted constructs. Forge celestial builds, master 5 distinct realms, and endure the Endless Astral Rift.',
+            ja: '星界パンテオンのAIヒロインたちを操り、押し寄せるデータの魔物とボスを撃破せよ。専用武装を覚醒させ、5つのステージと無限の星界裂隙へ挑もう。',
+          })}
+        </p>
+
+        <div className="hero-cast-grid">
+          {showcaseCharacters.map((char) => (
+            <button
+              key={char.id}
+              type="button"
+              className="hero-cast-card"
+              style={{ '--char-glow': `${char.palette.glow}44` } as React.CSSProperties}
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiClick();
+                onPlay(char.id);
+              }}
+            >
+              <div className="hero-cast-card__frame">
+                <img
+                  className="hero-cast-card__img"
+                  src={`${baseUrl}${char.sprites.portrait}`}
+                  alt={pick(char.name)}
+                />
+              </div>
+              <div className="hero-cast-card__name">{pick(char.name)}</div>
+              <div className="hero-cast-card__epithet">{pick(char.epithet)}</div>
+            </button>
+          ))}
+        </div>
+
+        <div className="hero-ctas">
+          <button
+            type="button"
+            className="btn-gold hero-ctas__primary"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              onPlay();
+            }}
+          >
+            <span>⚔</span>
+            <span>
+              {pick({
+                'zh-TW': '進入星界戰場',
+                en: 'Enter Arena',
+                ja: '星界アリーナへ出撃',
+              })}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-velvet"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              onOpenTalents();
+            }}
+          >
+            <span>✧</span>
+            <span>
+              {pick({
+                'zh-TW': '天賦強化殿堂',
+                en: 'Talent Shop',
+                ja: '天賦強化ショップ',
+              })}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-velvet"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              onOpenSave();
+            }}
+          >
+            <span>☁</span>
+            <span>
+              {pick({
+                'zh-TW': '雲端與備份存檔',
+                en: 'Cloud & Backup Save',
+                ja: 'クラウド・バックアップ保存',
+              })}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div className="stats-strip">
+        <div className="filigree-card stats-strip__item">
+          <span className="stats-strip__label">
+            {pick({ 'zh-TW': '累計出擊次數', en: 'Total Runs', ja: '総出撃回数' })}
+          </span>
+          <span className="stats-strip__value">{save.totalRuns.toLocaleString()}</span>
+        </div>
+
+        <div className="filigree-card stats-strip__item">
+          <span className="stats-strip__label">
+            {pick({ 'zh-TW': '累計擊破數', en: 'Total Kills', ja: '累計撃破数' })}
+          </span>
+          <span className="stats-strip__value">{save.totalKills.toLocaleString()}</span>
+        </div>
+
+        <div className="filigree-card stats-strip__item">
+          <span className="stats-strip__label">
+            {pick({ 'zh-TW': '已通關關卡', en: 'Stages Cleared', ja: 'クリア済みステージ' })}
+          </span>
+          <span className="stats-strip__value">
+            {clearedCount} / {normalStages.length}
+          </span>
+        </div>
+
+        <div className="filigree-card stats-strip__item">
+          <span className="stats-strip__label">
+            {pick({ 'zh-TW': '無限模式最佳紀錄', en: 'Endless Best Time', ja: '無限モード最長記録' })}
+          </span>
+          <span className="stats-strip__value">
+            {save.endlessRecord.bestTimeSec > 0
+              ? formatDuration(save.endlessRecord.bestTimeSec)
+              : '--:--'}
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+};
