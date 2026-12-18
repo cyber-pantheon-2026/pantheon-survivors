@@ -139,6 +139,27 @@ export function getStageGoldScale(stageIndex: number, isEndless: boolean): numbe
  */
 export const ACCOUNT_UNLOCK_MILESTONES: AccountUnlockMilestone[] = [
   {
+    level: 1,
+    title: {
+      'zh-TW': '初階軍械與倍速遺物',
+      en: 'Starter Armory & Speed Relic',
+      ja: '初期武器庫＆倍速聖遺物',
+    },
+    summary: {
+      'zh-TW': '開放初光提燈、鎏金行囊、時光加速沙漏（依階解鎖 1.5x / 2x / 3x 戰鬥倍速）與星引磁力卷軸。',
+      en: 'Unlocks First Light Lantern, Gilded Satchel, Chrono Hourglass (unlocks 1.5x / 2x / 3x battle speed), and Astral Magnet Scroll.',
+      ja: '初光のランタン、金箔の行嚢、クロノ砂時計（1.5x / 2x / 3x 戦闘倍速を解放）、星引の磁力巻物を解放。',
+    },
+    shopItemIds: [
+      'relic_first_light',
+      'relic_gilded_satchel',
+      'relic_chrono_hourglass',
+      'consumable_magnet_scroll',
+    ],
+    accentColor: '#38bdf8',
+    icon: '⏳',
+  },
+  {
     level: 2,
     title: {
       'zh-TW': '星輝與真龍超限',

@@ -220,11 +220,11 @@ function drawBandWarn(ctx: CanvasRenderingContext2D, h: HazardState, time: numbe
 }
 
 function drawLightBeam(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
-  const col = h.heal ? '#a7f3d0' : h.color;
-  const acc = h.heal ? '#fde68a' : h.accentColor;
+  const col = h.heal ? '#4ade80' : '#f43f5e';
+  const acc = h.heal ? '#86efac' : '#fda4af';
   const beam = getStainedBeam(col, acc);
   const flick = 0.85 + 0.15 * Math.sin(time * 11 + h.id);
-  const fade = h.progress > 0.85 ? (1 - h.progress) / 0.15 : Math.min(1, h.progress * 6 + 0.3);
+  const fade = Math.max(0.65, Math.min(1, h.progress));
   ctx.globalCompositeOperation = 'lighter';
   setLocalTransform(ctx, h.x, h.y, h.angle);
   ctx.globalAlpha = 0.55 * fade * flick;
@@ -253,7 +253,7 @@ function drawLightBeam(ctx: CanvasRenderingContext2D, h: HazardState, time: numb
 function drawLaser(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
   const [ux, uy, , , x, y] = bandCorners(h, 1);
   const jitter = 0.85 + 0.15 * Math.sin(time * 60 + h.id * 3);
-  const fade = h.progress > 0.9 ? (1 - h.progress) / 0.1 : 1;
+  const fade = h.progress > 0.92 ? Math.max(0, (1 - h.progress) / 0.08) : 1;
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'butt';
   ctx.strokeStyle = h.color || '#ff2a6d';
@@ -336,13 +336,30 @@ function drawWell(ctx: CanvasRenderingContext2D, h: HazardState, time: number): 
   ctx.globalAlpha = (active ? 0.55 : 0.25) * grow;
   ctx.drawImage(getVortex(h.color || '#a855f7'), -R * grow, -R * grow, R * 2 * grow, R * 2 * grow);
   resetWorldTransform(ctx);
-  // event horizon ring
-  ctx.strokeStyle = h.accentColor || '#e9d5ff';
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 5 + h.id);
-  ctx.beginPath();
-  ctx.arc(h.x, h.y, R * 0.18 * (1 + 0.1 * Math.sin(time * 7)), 0, TAU);
-  ctx.stroke();
+  // event horizon lethal core ring
+  const coreR = R * 0.18 * (1 + 0.08 * Math.sin(time * 7));
+  if (active) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#f43f5e';
+    ctx.globalAlpha = 0.24 + 0.12 * Math.sin(time * 8 + h.id);
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, coreR, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2.8;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, coreR, 0, TAU);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+  } else {
+    ctx.strokeStyle = h.accentColor || '#e9d5ff';
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 5 + h.id);
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, coreR, 0, TAU);
+    ctx.stroke();
+  }
   // infalling star specks
   if (renderQuality.ambient) {
     ctx.fillStyle = '#f5e8ff';

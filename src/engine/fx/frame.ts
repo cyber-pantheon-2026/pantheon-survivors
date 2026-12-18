@@ -143,8 +143,8 @@ export class FxDirector {
   }
 
   onPlayerHurt(): void {
-    this.shake.addTrauma(0.38);
-    this.hitstop.trigger(0.05);
+    this.shake.addTrauma(0.28);
+    this.hitstop.trigger(0.04);
     this.playerSpring.impulse(-4.5);
     this.spectacle.flash('#ff1e3c', 0.18, 2.5);
   }
@@ -157,7 +157,7 @@ export class FxDirector {
     sp.pillar(x, y, isFinal ? 1.8 : 1.1, color, isFinal ? 140 : 80, isFinal ? 900 : 600);
     this.particles.emit({ x, y, count: isFinal ? 60 : 30, color, shape: 'ember', speed: [120, 520], life: [0.5, 1.2], size: [1.5, 3.5], drag: 2 });
     this.particles.emit({ x, y, count: isFinal ? 24 : 12, color: '#3b2a4a', shape: 'smoke', speed: [40, 160], life: [0.8, 1.4], size: [14, 26], additive: false, drag: 1.4 });
-    this.addTrauma(isFinal ? 0.9 : 0.5);
+    this.addTrauma(isFinal ? 0.55 : 0.35);
     sp.flash(isFinal ? '#2a0008' : '#ffffff', isFinal ? 0.55 : 0.25, isFinal ? 1.2 : 3);
     if (isFinal) sp.startArrival(x, y, color);
   }
@@ -166,7 +166,7 @@ export class FxDirector {
   onBossPhase(x: number, y: number, isFinal: boolean, color = '#ffffff'): void {
     const sp = this.spectacle;
     this.hitstop.trigger(0.09);
-    this.addTrauma(isFinal ? 0.7 : 0.5);
+    this.addTrauma(isFinal ? 0.45 : 0.3);
     sp.ring(x, y, 30, isFinal ? 420 : 280, 0.7, color, 8, 0.55);
     sp.ring(x, y, 20, isFinal ? 300 : 200, 0.55, '#fde68a', 4, 0.55);
     sp.flash('#ffffff', isFinal ? 0.45 : 0.3, 2.6);
@@ -176,7 +176,7 @@ export class FxDirector {
 
   /** Boss died. Chain explosions + rays (+ whiteout for the final boss). */
   onBossKilled(x?: number, y?: number, isFinal = true, color = isFinal ? '#f43f5e' : '#fbbf24'): void {
-    this.shake.addTrauma(0.85);
+    this.shake.addTrauma(0.65);
     this.hitstop.trigger(0.12);
     if (x === undefined || y === undefined) return;
     const sp = this.spectacle;
@@ -193,7 +193,7 @@ export class FxDirector {
       this.onBossKilled(x, y, false);
       return;
     }
-    this.shake.addTrauma(0.5);
+    this.shake.addTrauma(0.35);
     this.hitstop.trigger(0.06);
   }
 
@@ -205,7 +205,7 @@ export class FxDirector {
     sp.pillar(x, y, big ? 1.8 : 1.2, col, big ? 110 : 70, big ? 900 : 600);
     sp.ring(x, y, 10, big ? 360 : 220, 0.8, col, 6, 0.55);
     sp.flash(col, big ? 0.45 : 0.25, 2);
-    this.addTrauma(big ? 0.45 : 0.25);
+    this.addTrauma(big ? 0.25 : 0.15);
     this.particles.emit({ x, y: y - 6, count: big ? 70 : 36, color: col, shape: 'ember', angle: -Math.PI / 2, spread: 1.4, speed: [150, 560], life: [0.6, 1.3], size: [1.5, 3.2], gravity: 120, drag: 1.4 });
     this.particles.emit({ x, y, count: big ? 24 : 12, color: '#fff7d6', shape: 'star', speed: [80, 300], life: [0.4, 0.8], size: [3, 6], spin: 6 });
   }

@@ -94,6 +94,7 @@ export const App: React.FC = () => {
   const account = useMemo(() => getAccountProgress(save), [save]);
 
   const reduceEffects = Boolean(save.settings.reduceEffects);
+  const backgroundRun = Boolean(save.settings.backgroundRun);
   const bgmMuted = Boolean(save.settings.bgmMuted);
   const bgmVolume =
     typeof save.settings.bgmVolume === 'number' ? save.settings.bgmVolume : 0.45;
@@ -247,6 +248,17 @@ export const App: React.FC = () => {
       settings: {
         ...prev.settings,
         reduceEffects: !prev.settings.reduceEffects,
+      },
+    }));
+  }, []);
+
+  const handleToggleBackgroundRun = useCallback(() => {
+    setSave((prev) => ({
+      ...prev,
+      updatedAt: Date.now(),
+      settings: {
+        ...prev.settings,
+        backgroundRun: !prev.settings.backgroundRun,
       },
     }));
   }, []);
@@ -421,12 +433,14 @@ export const App: React.FC = () => {
               bgmMuted={bgmMuted}
               bgmVolume={bgmVolume}
               reduceEffects={reduceEffects}
+              backgroundRun={backgroundRun}
               onToggleMute={handleToggleMute}
               onChangeVolume={handleChangeVolume}
               onToggleBgmMute={handleToggleBgmMute}
               onChangeBgmVolume={handleChangeBgmVolume}
               onConsumeRunConsumables={handleConsumeRunConsumables}
               onToggleReduceEffects={handleToggleReduceEffects}
+              onToggleBackgroundRun={handleToggleBackgroundRun}
               onRunComplete={handleRunComplete}
               onPlayAgain={handlePlayAgain}
               onNextStage={selectedMode === 'campaign' && nextStageId ? handleNextStage : null}

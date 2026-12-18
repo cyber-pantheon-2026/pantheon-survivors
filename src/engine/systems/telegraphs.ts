@@ -2,9 +2,15 @@
  * Pooled telegraphs: warning shapes that resolve into damage (or heal) when their
  * timer completes, optionally staying "active" for a while (laser sweeps, charge lanes).
  */
-import type { TelegraphShape, TelegraphState } from '../../types/game';
+import type { LocalizedText, TelegraphShape, TelegraphState } from '../../types/game';
 import { distSqToSegment, normalizeAngle, Pool } from './core';
 import type { SimHost } from './host';
+
+const DANGER_ZONE_LABEL: LocalizedText = {
+  'zh-TW': '危險結界',
+  en: 'Danger Zone',
+  ja: '危険エリア',
+};
 
 export interface TelegraphSpec {
   shape: TelegraphShape;
@@ -168,7 +174,12 @@ export class TelegraphSystem {
         t.activeElapsed += dt;
         if (t.onActive) t.onActive(t, dt);
         if (t.autoResolve && t.damage > 0 && this.contains(t, host.playerX(), host.playerY(), 14)) {
-          host.hurtPlayer(t.damage);
+          host.hurtPlayer(t.damage, {
+            kind: 'telegraph',
+            sourceX: t.state.x,
+            sourceY: t.state.y,
+            label: DANGER_ZONE_LABEL,
+          });
         }
         if (t.activeElapsed >= t.activeDuration) t.done = true;
       }
@@ -197,7 +208,14 @@ export class TelegraphSystem {
       if (this.contains(t, px, py, 14)) host.healPlayer(t.damage);
       return;
     }
-    if (t.damage > 0 && this.contains(t, px, py, 14)) host.hurtPlayer(t.damage);
+    if (t.damage > 0 && this.contains(t, px, py, 14)) {
+      host.hurtPlayer(t.damage, {
+        kind: 'telegraph',
+        sourceX: st.x,
+        sourceY: st.y,
+        label: DANGER_ZONE_LABEL,
+      });
+    }
     if (t.enemyDamage > 0) {
       const reach = st.shape === 'line' ? (st.length ?? 0) + (st.width ?? 0) : st.radius;
       const n = host.queryEnemies(st.x, st.y, reach, SCRATCH);

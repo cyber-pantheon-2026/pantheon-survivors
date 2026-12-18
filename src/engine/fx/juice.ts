@@ -51,10 +51,10 @@ export interface ShakeOffset {
 export class TraumaShake {
   /** 0..1 — add with addTrauma(); output amplitude = trauma^2 */
   trauma = 0;
-  maxOffset = 22; // px at trauma 1 (exaggerated; scaled by quality.shakeScale)
-  maxRot = 0.045; // rad at trauma 1
-  decayPerSec = 1.6;
-  frequency = 28; // noise samples / sec
+  maxOffset = 2.6; // subtle comfort micro-shake (px at trauma 1; max ~2.6px)
+  maxRot = 0; // zero screen rotation to prevent motion sickness on long runs
+  decayPerSec = 4.2;
+  frequency = 22; // gentle noise samples / sec
   private t = 0;
   private dirX = 0;
   private dirY = 0;

@@ -5,6 +5,7 @@ import type {
   CharacterDef,
   ChestReward,
   DraftState,
+  GameSpeedMultiplier,
   HudSnapshot,
   RunMode,
   RunResult,
@@ -13,8 +14,10 @@ import type {
   UpgradeChoice,
 } from '../types/game';
 import { CAMPAIGN_DURATION_SEC } from '../types/game';
+import { getUnlockedGameSpeeds } from '../data/shop';
 import { GameEngine, type GameEngineCallbacks } from '../engine/GameEngine';
 import { bgmEngine } from '../systems/bgmEngine';
+import { soundEngine } from '../systems/soundEngine';
 import type { ProgressUnlock } from '../systems/saveManager';
 import { BattlefieldShopModal } from './BattlefieldShopModal';
 import { LevelUpModal } from './LevelUpModal';
@@ -46,12 +49,14 @@ export interface GameScreenProps {
   bgmMuted: boolean;
   bgmVolume: number;
   reduceEffects: boolean;
+  backgroundRun: boolean;
   onToggleMute: () => void;
   onChangeVolume: (volume: number) => void;
   onToggleBgmMute: () => void;
   onChangeBgmVolume: (volume: number) => void;
   onConsumeRunConsumables?: () => void;
   onToggleReduceEffects: () => void;
+  onToggleBackgroundRun: () => void;
   onRunComplete: (result: RunResult) => RunCompleteOutcome;
   onPlayAgain: () => void;
   onNextStage: (() => void) | null;
@@ -65,6 +70,7 @@ function createInitialHud(
   save: SaveData,
 ): HudSnapshot {
   const isEndless = mode === 'endless';
+  const unlockedSpeeds: GameSpeedMultiplier[] = getUnlockedGameSpeeds(save.shop);
   return {
     hp: character.stats.maxHp,
     maxHp: character.stats.maxHp,
@@ -89,6 +95,9 @@ function createInitialHud(
     bossWarning: null,
     event: null,
     events: [],
+    gameSpeed: 1,
+    unlockedSpeeds,
+    lastDamageOrigin: null,
   };
 }
 
@@ -114,12 +123,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   bgmMuted,
   bgmVolume,
   reduceEffects,
+  backgroundRun,
   onToggleMute,
   onChangeVolume,
   onToggleBgmMute,
   onChangeBgmVolume,
   onConsumeRunConsumables,
   onToggleReduceEffects,
+  onToggleBackgroundRun,
   onRunComplete,
   onPlayAgain,
   onNextStage,
@@ -149,10 +160,13 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const [paused, setPaused] = useState(false);
   const [bshopOpen, setBshopOpen] = useState(false);
   const [bshopVersion, setBshopVersion] = useState(0);
+  const [speedLockedHintSeq, setSpeedLockedHintSeq] = useState(0);
   const [resultState, setResultState] = useState<ResultState | null>(null);
 
   const reduceEffectsRef = useRef(reduceEffects);
   reduceEffectsRef.current = reduceEffects;
+  const backgroundRunRef = useRef(backgroundRun);
+  backgroundRunRef.current = backgroundRun;
 
   // Mount & manage GameEngine lifecycle
   useEffect(() => {
@@ -163,6 +177,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     setChest(null);
     setPaused(false);
     setBshopOpen(false);
+    setSpeedLockedHintSeq(0);
     setResultState(null);
 
     const callbacks: GameEngineCallbacks = {
@@ -172,8 +187,12 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           (snapshot.ultimate?.triggerSeq ?? 0) !== (prev.ultimate?.triggerSeq ?? 0);
         const shrineChanged =
           Boolean(snapshot.merchantNearby) !== Boolean(prev.merchantNearby);
+        const speedChanged =
+          (snapshot.gameSpeed ?? 1) !== (prev.gameSpeed ?? 1);
+        const damageOriginChanged =
+          (snapshot.lastDamageOrigin?.seq ?? 0) !== (prev.lastDamageOrigin?.seq ?? 0);
         store.push(snapshot);
-        if (ultChanged || shrineChanged) {
+        if (ultChanged || shrineChanged || speedChanged || damageOriginChanged) {
           store.flushNow();
         }
       },
@@ -224,6 +243,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     const engine = new GameEngine(canvas, character, stage, save, callbacks, {
       mode,
       reduceEffects: reduceEffectsRef.current,
+      backgroundRun: backgroundRunRef.current,
     });
 
     engineRef.current = engine;
@@ -253,6 +273,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   useEffect(() => {
     engineRef.current?.setReduceEffects(reduceEffects);
   }, [reduceEffects]);
+
+  // Live-apply the background-run setting.
+  useEffect(() => {
+    engineRef.current?.setBackgroundRun(backgroundRun);
+  }, [backgroundRun]);
 
   const blockingOverlay = Boolean(draftState || chest || resultState);
 
@@ -299,10 +324,31 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     setPaused(next);
   }, [blockingOverlay, bshopOpen, paused, setBattlefieldShop, store]);
 
-  // Esc / P pause & B Battlefield Shop keyboard shortcuts
+  const handleCycleSpeed = useCallback(() => {
+    if (blockingOverlay || paused || bshopOpen) return;
+    const engine = engineRef.current;
+    if (!engine) return;
+    soundEngine.unlock();
+    soundEngine.playUiClick();
+    const unlocked = engine.getUnlockedSpeeds();
+    if (unlocked.length <= 1) {
+      setSpeedLockedHintSeq((n) => n + 1);
+      return;
+    }
+    engine.cycleGameSpeed();
+    store.flushNow();
+  }, [blockingOverlay, paused, bshopOpen, store]);
+
+  // Esc / P pause, B Battlefield Shop & V Game Speed keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'v' || e.key === 'V') {
+        if (e.repeat || blockingOverlay || paused || bshopOpen) return;
+        e.preventDefault();
+        handleCycleSpeed();
+        return;
+      }
       if (e.key === 'b' || e.key === 'B') {
         if (blockingOverlay || paused) return;
         e.preventDefault();
@@ -327,7 +373,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePause, toggleBattlefieldShop, setBattlefieldShop, blockingOverlay, paused, bshopOpen]);
+  }, [
+    handleCycleSpeed,
+    togglePause,
+    toggleBattlefieldShop,
+    setBattlefieldShop,
+    blockingOverlay,
+    paused,
+    bshopOpen,
+  ]);
 
   const handleTriggerUltimate = useCallback(() => {
     if (blockingOverlay || paused || bshopOpen) return;
@@ -398,6 +452,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         muted={muted}
         onToggleMute={onToggleMute}
         onTogglePause={togglePause}
+        onCycleSpeed={handleCycleSpeed}
+        speedLockedHintSeq={speedLockedHintSeq}
         onTriggerUltimate={handleTriggerUltimate}
         onOpenBattlefieldShop={toggleBattlefieldShop}
         hintKey={runIdentity}
@@ -438,6 +494,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           bgmVolume={bgmVolume}
           bgmTrack={snap.bgmTrack ?? bgmEngine.getCurrentTrack()}
           reduceEffects={reduceEffects}
+          backgroundRun={backgroundRun}
           weapons={snap.weapons}
           passives={snap.passives}
           onResume={handleResume}
@@ -446,6 +503,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           onToggleBgmMute={onToggleBgmMute}
           onChangeBgmVolume={onChangeBgmVolume}
           onToggleReduceEffects={onToggleReduceEffects}
+          onToggleBackgroundRun={onToggleBackgroundRun}
           onRetreat={handleRetreat}
         />
       )}

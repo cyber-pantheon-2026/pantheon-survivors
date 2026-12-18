@@ -4,13 +4,15 @@ import type {
   BossHudInfo,
   BossWarningInfo,
   CharacterDef,
+  DamageOriginInfo,
   EventHudInfo,
+  GameSpeedMultiplier,
   HudSnapshot,
   LocalizedText,
   PerfStats,
   RunPhase,
 } from '../../types/game';
-import { CAMPAIGN_DURATION_SEC, BOSS_INTERVAL_SEC } from '../../types/game';
+import { CAMPAIGN_DURATION_SEC, BOSS_INTERVAL_SEC, GAME_SPEED_TIERS } from '../../types/game';
 import { PASSIVES, WEAPONS } from '../../data/weapons';
 import { useI18n } from '../../i18n/I18nContext';
 import { CS, fmt, formatClock } from '../../i18n/campaignStrings';
@@ -649,6 +651,150 @@ const PerfOverlay = memo(function PerfOverlay({ store }: { store: HudStore }) {
   );
 });
 
+const HudSpeedBtn = memo(function HudSpeedBtn({
+  store,
+  onCycleSpeed,
+}: {
+  store: HudStore;
+  onCycleSpeed: () => void;
+}) {
+  const { pick } = useI18n();
+  const gameSpeed: GameSpeedMultiplier = useHudSelector(store, (s) => s.gameSpeed ?? 1);
+  const unlockedSig = useHudSelector(store, (s) => (s.unlockedSpeeds ?? [1]).join(','));
+  void unlockedSig;
+
+  const unlockedSpeeds: GameSpeedMultiplier[] =
+    store.getSnapshot().unlockedSpeeds && store.getSnapshot().unlockedSpeeds!.length > 0
+      ? store.getSnapshot().unlockedSpeeds!
+      : [1];
+  const allLocked = unlockedSpeeds.length <= 1;
+  const maxUnlocked = unlockedSpeeds.length >= GAME_SPEED_TIERS.length;
+  const boosted = gameSpeed > 1;
+
+  let tooltip: string;
+  if (allLocked) {
+    tooltip = pick({
+      'zh-TW': '於星界軍械商店購買「時光加速沙漏」解鎖 1.5x / 2x / 3x 倍速',
+      en: 'Buy Chrono Hourglass in Armory Shop to unlock 1.5x / 2x / 3x speed',
+      ja: '武器庫ショップで「クロノ砂時計」を購入すると 1.5x / 2x / 3x 倍速を解放',
+    });
+  } else if (maxUnlocked) {
+    tooltip = pick({
+      'zh-TW': '切換戰鬥速度 [V]（1x / 1.5x / 2x / 3x）',
+      en: 'Cycle Game Speed [V] (1x / 1.5x / 2x / 3x)',
+      ja: '戦闘倍速切替 [V]（1x / 1.5x / 2x / 3x）',
+    });
+  } else {
+    const unlockedLabel = unlockedSpeeds.map((t) => `${t}x`).join(' / ');
+    const nextLocked = GAME_SPEED_TIERS[unlockedSpeeds.length];
+    tooltip = pick({
+      'zh-TW': `切換戰鬥速度 [V]（已解鎖 ${unlockedLabel} · 商店升級解鎖 ${nextLocked}x）`,
+      en: `Cycle Game Speed [V] (Unlocked ${unlockedLabel} · Upgrade in Shop for ${nextLocked}x)`,
+      ja: `戦闘倍速切替 [V]（解放済 ${unlockedLabel}・ショップ強化で ${nextLocked}x 解放）`,
+    });
+  }
+
+  return (
+    <button
+      type="button"
+      className={`hud-speed-btn ${boosted ? 'hud-speed-btn--boosted' : ''} ${
+        allLocked ? 'hud-speed-btn--locked' : ''
+      }`}
+      onClick={onCycleSpeed}
+      title={tooltip}
+      aria-label={tooltip}
+    >
+      <span className="hud-speed-btn__key">V</span>
+      <span className="hud-speed-btn__value">{`${gameSpeed}x`}</span>
+      <span className="hud-speed-btn__icon" aria-hidden="true">
+        {allLocked ? '🔒' : '⏩'}
+      </span>
+    </button>
+  );
+});
+
+const HudSpeedLockedToast = memo(function HudSpeedLockedToast({ seq }: { seq: number }) {
+  const { pick } = useI18n();
+  const [visibleSeq, setVisibleSeq] = useState(0);
+
+  useEffect(() => {
+    if (seq <= 0) {
+      setVisibleSeq(0);
+      return undefined;
+    }
+    setVisibleSeq(seq);
+    const t = window.setTimeout(() => {
+      setVisibleSeq((cur) => (cur === seq ? 0 : cur));
+    }, 2600);
+    return () => window.clearTimeout(t);
+  }, [seq]);
+
+  if (visibleSeq <= 0) return null;
+
+  return (
+    <div key={visibleSeq} className="hud-speed-toast" role="status" aria-live="polite">
+      <span className="hud-speed-toast__icon" aria-hidden="true">
+        🔒
+      </span>
+      <span className="hud-speed-toast__text">
+        {pick({
+          'zh-TW': '於星界軍械商店購買「時光加速沙漏」解鎖 1.5x / 2x / 3x 倍速',
+          en: 'Buy Chrono Hourglass in Armory Shop to unlock 1.5x / 2x / 3x speed',
+          ja: '武器庫ショップで「クロノ砂時計」を購入すると 1.5x / 2x / 3x 倍速を解放',
+        })}
+      </span>
+    </div>
+  );
+});
+
+const HudHitOrigin = memo(function HudHitOrigin({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const seq = useHudSelector(store, (s) => s.lastDamageOrigin?.seq ?? 0);
+  const shrineVisible = useHudSelector(
+    store,
+    (s) => Boolean(s.merchantNearby) && s.battlefieldShopAvailable !== false,
+  );
+  const lastSeqRef = useRef(0);
+  const [activeHit, setActiveHit] = useState<DamageOriginInfo | null>(null);
+
+  useEffect(() => {
+    if (seq <= 0) {
+      lastSeqRef.current = 0;
+      setActiveHit(null);
+      return undefined;
+    }
+    if (seq === lastSeqRef.current) return undefined;
+    const origin = store.getSnapshot().lastDamageOrigin;
+    if (!origin) return undefined;
+    lastSeqRef.current = seq;
+    setActiveHit(origin);
+    const t = window.setTimeout(() => {
+      setActiveHit((cur) => (cur?.seq === origin.seq ? null : cur));
+    }, 1400);
+    return () => window.clearTimeout(t);
+  }, [seq, store]);
+
+  if (!activeHit) return null;
+
+  const dmgAmount = Math.max(1, Math.round(activeHit.amount));
+  return (
+    <div
+      key={activeHit.seq}
+      className={`hud-hit-origin hud-hit-origin--${activeHit.kind} ${
+        shrineVisible ? 'hud-hit-origin--raised' : ''
+      }`}
+      role="status"
+      aria-live="off"
+    >
+      <span className="hud-hit-origin__icon" aria-hidden="true">
+        ⚠
+      </span>
+      <span className="hud-hit-origin__label">{pick(activeHit.label)}</span>
+      <span className="hud-hit-origin__dmg">-{dmgAmount}</span>
+    </div>
+  );
+});
+
 const HudBattlefieldShopBtn = memo(function HudBattlefieldShopBtn({
   store,
   onOpenBattlefieldShop,
@@ -834,6 +980,8 @@ export interface GameHudProps {
   muted: boolean;
   onToggleMute: () => void;
   onTogglePause: () => void;
+  onCycleSpeed: () => void;
+  speedLockedHintSeq?: number;
   onTriggerUltimate?: () => void;
   onOpenBattlefieldShop?: () => void;
   hintKey: string;
@@ -845,6 +993,8 @@ export const GameHud = memo(function GameHud({
   muted,
   onToggleMute,
   onTogglePause,
+  onCycleSpeed,
+  speedLockedHintSeq = 0,
   onTriggerUltimate,
   onOpenBattlefieldShop,
   hintKey,
@@ -883,6 +1033,7 @@ export const GameHud = memo(function GameHud({
               store={store}
               onOpenBattlefieldShop={onOpenBattlefieldShop}
             />
+            <HudSpeedBtn store={store} onCycleSpeed={onCycleSpeed} />
             <button
               type="button"
               className="hud-btn"
@@ -907,6 +1058,7 @@ export const GameHud = memo(function GameHud({
               ⏸
             </button>
           </div>
+          <HudSpeedLockedToast seq={speedLockedHintSeq} />
           <HudNowPlaying store={store} />
         </div>
       </div>
@@ -916,12 +1068,13 @@ export const GameHud = memo(function GameHud({
 
       <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
         {pick({
-          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · 祭壇旁按 B 開啟商店 · Esc 暫停',
-          en: 'WASD / Arrows / Drag to Move · Space Ultimate · B at Shrine for Shop · Esc Pause',
-          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · 祭壇で B 戦地商店 · Esc ポーズ',
+          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · V 倍速 · 祭壇旁按 B 開啟商店 · Esc 暫停',
+          en: 'WASD / Arrows / Drag to Move · Space Ultimate · V Speed · B at Shrine for Shop · Esc Pause',
+          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · V 倍速 · 祭壇で B 戦地商店 · Esc ポーズ',
         })}
       </div>
 
+      <HudHitOrigin store={store} />
       <HudShrinePrompt store={store} />
 
       <HudUltimateDock

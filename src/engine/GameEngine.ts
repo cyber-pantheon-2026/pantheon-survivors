@@ -8,6 +8,7 @@ import { soundEngine } from '../systems/soundEngine';
 import {
   BOSS_INTERVAL_SEC,
   CAMPAIGN_DURATION_SEC,
+  GAME_SPEED_TIERS,
   type ActivePassiveSlot,
   type ActiveWeaponSlot,
   type BattlefieldShopItem,
@@ -17,6 +18,7 @@ import {
   type CharacterDef,
   type ChestReward,
   type ChestRewardItem,
+  type DamageOriginInfo,
   type DestructiblePropEntity,
   type DifficultyRampDef,
   type DraftState,
@@ -28,6 +30,7 @@ import {
   type FlatStatKind,
   type GameEngineOptions,
   type GameEventDef,
+  type GameSpeedMultiplier,
   type HudSnapshot,
   type LocalizedText,
   type MerchantShrineState,
@@ -74,7 +77,7 @@ import { endlessBossScale } from './systems/contentSource';
 import { compactInPlace, createRng, normalizeAngle, Pool, SpatialHash } from './systems/core';
 import { EventDirector, type EventHost } from './systems/eventDirector';
 import { HazardDirector } from './systems/hazardDirector';
-import type { SpecialSpawn } from './systems/host';
+import type { DamageSourceMeta, SpecialSpawn } from './systems/host';
 import { TelegraphSystem } from './systems/telegraphs';
 
 export interface GameEngineCallbacks {
@@ -123,8 +126,8 @@ const BASE_PASSIVE_SLOTS = 4;
 const MAX_SLOTS = 6;
 const HARD_MAX_ENEMIES = 560;
 const STRESS_MAX_ENEMIES = 1050;
-const MAX_PICKUPS = 360;
-const GEM_MERGE_THRESHOLD = 160;
+const MAX_PICKUPS = 520;
+const GEM_MERGE_THRESHOLD = 220;
 const MAX_PROJECTILES = 700;
 const MAX_ENEMY_PROJECTILES = 520;
 const MAX_EFFECTS = 180;
@@ -175,6 +178,9 @@ function readFlag(name: string): boolean {
 }
 
 const L = (zh: string, en: string, ja: string): LocalizedText => ({ 'zh-TW': zh, en, ja });
+
+const ENEMY_BOLT_LABEL: LocalizedText = L('敵人彈幕', 'Enemy Bolt', '敵弾幕');
+const UNKNOWN_DAMAGE_LABEL: LocalizedText = L('未知傷害', 'Unknown Source', '不明なダメージ');
 
 const REWARD_META: Record<RewardKind, { icon: string; color: string }> = {
   multi_level_up: { icon: '⬆', color: '#a5b4fc' },
@@ -442,6 +448,27 @@ export class GameEngine {
   private battlefieldShopOpen = false;
   private ended = false;
   private destroyed = false;
+  private speedMultiplier: GameSpeedMultiplier = 1;
+  private unlockedSpeeds: GameSpeedMultiplier[] = [1];
+
+  // Background-tab simulation (inline Blob Web Worker ticker)
+  private backgroundRun = false;
+  private tabHidden = false;
+  private bgWorker: Worker | null = null;
+  private bgWorkerUrl: string | null = null;
+  private bgLastTickMs = 0;
+  private bgHudAccum = 0;
+
+  // Damage attribution & directional indicator
+  private lastDamageOrigin: DamageOriginInfo | null = null;
+  private damageOriginTimer = 0;
+  private damageOriginSeq = 0;
+  private damageIndicatorAngle = 0;
+  private damageIndicatorTimer = 0;
+  private readonly damageIndicatorState = { angle: 0, alpha: 0 };
+  private readonly damageAuditLog: Array<
+    DamageOriginInfo & { playerX: number; playerY: number; visibleOnScreen: boolean }
+  > = [];
 
   // Player state
   private playerX = 0;
@@ -625,6 +652,7 @@ export class GameEngine {
   private readonly handleKeyDownBound: (e: KeyboardEvent) => void;
   private readonly handleKeyUpBound: (e: KeyboardEvent) => void;
   private readonly handleBlurBound: () => void;
+  private readonly handleVisibilityChangeBound: () => void;
   private readonly handlePointerDownBound: (e: PointerEvent) => void;
   private readonly handlePointerMoveBound: (e: PointerEvent) => void;
   private readonly handlePointerUpBound: (e: PointerEvent) => void;
@@ -656,12 +684,22 @@ export class GameEngine {
     this.perfEnabled = options?.perf ?? readFlag('perf');
     this.stress = options?.stress ?? readFlag('stress');
     this.reduceEffects = options?.reduceEffects ?? !!save.settings?.reduceEffects;
+    this.backgroundRun = options?.backgroundRun ?? !!save.settings?.backgroundRun;
     const seed = options?.seed ?? (this.stress ? 1337 : (Math.random() * 0x7fffffff) | 0);
     this.rng = createRng(seed);
     this.applyQuality();
 
     this.talentBonuses = computeTalentBonuses(save.talents);
     this.shopBonuses = computeShopBonuses(save.shop);
+    const rawUnlocked = (this.shopBonuses as ShopBonuses & { unlockedSpeeds?: readonly GameSpeedMultiplier[] })
+      .unlockedSpeeds;
+    if (Array.isArray(rawUnlocked) && rawUnlocked.length > 0) {
+      const valid = GAME_SPEED_TIERS.filter((tier) => rawUnlocked.includes(tier));
+      this.unlockedSpeeds = valid.length > 0 ? valid : [1];
+    } else {
+      this.unlockedSpeeds = [1];
+    }
+    this.speedMultiplier = this.unlockedSpeeds[0] ?? 1;
     this.rerollsMax = 1 + Math.max(0, this.shopBonuses.extraRerolls ?? 0);
     this.rerollsLeft = this.rerollsMax;
     this.holdsMax = 1 + Math.max(0, this.shopBonuses.extraHolds ?? 0);
@@ -802,6 +840,7 @@ export class GameEngine {
     this.handleKeyDownBound = this.onKeyDown.bind(this);
     this.handleKeyUpBound = this.onKeyUp.bind(this);
     this.handleBlurBound = this.clearInputs.bind(this);
+    this.handleVisibilityChangeBound = this.onVisibilityChange.bind(this);
     this.handlePointerDownBound = this.onPointerDown.bind(this);
     this.handlePointerMoveBound = this.onPointerMove.bind(this);
     this.handlePointerUpBound = this.onPointerUp.bind(this);
@@ -809,7 +848,7 @@ export class GameEngine {
     window.addEventListener('keydown', this.handleKeyDownBound);
     window.addEventListener('keyup', this.handleKeyUpBound);
     window.addEventListener('blur', this.handleBlurBound);
-    document.addEventListener('visibilitychange', this.handleBlurBound);
+    document.addEventListener('visibilitychange', this.handleVisibilityChangeBound);
     canvas.addEventListener('pointerdown', this.handlePointerDownBound);
     window.addEventListener('pointermove', this.handlePointerMoveBound);
     window.addEventListener('pointerup', this.handlePointerUpBound);
@@ -871,10 +910,11 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.stopBgWorker();
     window.removeEventListener('keydown', this.handleKeyDownBound);
     window.removeEventListener('keyup', this.handleKeyUpBound);
     window.removeEventListener('blur', this.handleBlurBound);
-    document.removeEventListener('visibilitychange', this.handleBlurBound);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChangeBound);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDownBound);
     window.removeEventListener('pointermove', this.handlePointerMoveBound);
     window.removeEventListener('pointerup', this.handlePointerUpBound);
@@ -894,6 +934,32 @@ export class GameEngine {
 
   public isPaused(): boolean {
     return this.userPaused || this.awaitingUpgrade || this.awaitingChest || this.battlefieldShopOpen;
+  }
+
+  public getGameSpeed(): GameSpeedMultiplier {
+    return this.speedMultiplier;
+  }
+
+  public getUnlockedSpeeds(): GameSpeedMultiplier[] {
+    return [...this.unlockedSpeeds];
+  }
+
+  public setGameSpeed(speed: GameSpeedMultiplier): boolean {
+    if (!this.unlockedSpeeds.includes(speed)) return false;
+    this.speedMultiplier = speed;
+    this.lastFrameMs = performance.now();
+    this.emitHud();
+    return true;
+  }
+
+  public cycleGameSpeed(): GameSpeedMultiplier {
+    if (this.unlockedSpeeds.length <= 1) return this.speedMultiplier;
+    const idx = this.unlockedSpeeds.indexOf(this.speedMultiplier);
+    const next = this.unlockedSpeeds[(idx + 1) % this.unlockedSpeeds.length];
+    this.speedMultiplier = next;
+    this.lastFrameMs = performance.now();
+    this.emitHud();
+    return next;
   }
 
   public isPlayerNearMerchant(): boolean {
@@ -1312,6 +1378,99 @@ export class GameEngine {
     this.world.reduceEffects = reduce;
     this.applyQuality();
     this.resize(this.width, this.height);
+  }
+
+  public setBackgroundRun(enabled: boolean): void {
+    this.backgroundRun = Boolean(enabled);
+    if (this.tabHidden) {
+      if (this.backgroundRun) {
+        this.startBgWorker();
+      } else {
+        this.stopBgWorker();
+        this.accumulator = 0;
+      }
+    }
+  }
+
+  public isBackgroundRunEnabled(): boolean {
+    return this.backgroundRun;
+  }
+
+  private onVisibilityChange(): void {
+    this.clearInputs();
+    this.applyTabHidden(typeof document !== 'undefined' && document.hidden);
+  }
+
+  private applyTabHidden(hidden: boolean): void {
+    this.tabHidden = hidden;
+    if (hidden) {
+      if (this.backgroundRun) {
+        this.startBgWorker();
+      } else {
+        this.stopBgWorker();
+        this.accumulator = 0;
+      }
+    } else {
+      this.stopBgWorker();
+      this.lastFrameMs = performance.now();
+      this.accumulator = 0;
+      this.emitHud();
+    }
+  }
+
+  private startBgWorker(): void {
+    if (this.bgWorker || this.destroyed || typeof Worker === 'undefined') return;
+    try {
+      const blob = new Blob(
+        ['var _t = setInterval(function(){ postMessage(1); }, 50); self.onmessage = function(e){ if(e.data === "stop"){ clearInterval(_t); } };'],
+        { type: 'application/javascript' }
+      );
+      this.bgWorkerUrl = URL.createObjectURL(blob);
+      const worker = new Worker(this.bgWorkerUrl);
+      this.bgLastTickMs = performance.now();
+      this.bgHudAccum = 0;
+      worker.onmessage = () => {
+        if (this.destroyed || !this.tabHidden || !this.backgroundRun) return;
+        const now = performance.now();
+        const wallDt = Math.min(0.25, Math.max(0, (now - this.bgLastTickMs) / 1000));
+        this.bgLastTickMs = now;
+        this.lastFrameMs = now;
+        if (this.isPaused() || this.ended) return;
+        try {
+          this.advance(wallDt, true);
+          this.bgHudAccum += wallDt;
+          if (this.bgHudAccum >= 0.25) {
+            this.bgHudAccum = 0;
+            this.emitHud();
+          }
+        } catch (err) {
+          console.error('[GameEngine] bgWorker advance error:', err);
+        }
+      };
+      this.bgWorker = worker;
+    } catch {
+      this.stopBgWorker();
+    }
+  }
+
+  private stopBgWorker(): void {
+    if (this.bgWorker) {
+      try {
+        this.bgWorker.postMessage('stop');
+        this.bgWorker.terminate();
+      } catch {
+        // Ignore worker shutdown errors
+      }
+      this.bgWorker = null;
+    }
+    if (this.bgWorkerUrl) {
+      try {
+        URL.revokeObjectURL(this.bgWorkerUrl);
+      } catch {
+        // Ignore revoke errors
+      }
+      this.bgWorkerUrl = null;
+    }
   }
 
   /** UI finished showing the chest reward screen. */
@@ -2027,6 +2186,15 @@ export class GameEngine {
         }
       }
 
+      // When tab is hidden: if Background Run is active, the Blob Web Worker drives simulation
+      // and we skip GPU rendering; if Background Run is off, pause cleanly with zero catch-up jump.
+      if (this.tabHidden) {
+        if (!this.backgroundRun) {
+          this.accumulator = 0;
+        }
+        return;
+      }
+
       // Clamp wall dt (tab switches / hitches) so the sim never spirals.
       const dt = Math.min(0.1, Math.max(0, rawDt));
       const t0 = this.perfEnabled ? performance.now() : 0;
@@ -2038,7 +2206,7 @@ export class GameEngine {
       }
       const t1 = this.perfEnabled ? performance.now() : 0;
       try {
-        this.render(dt);
+        this.render(this.isPaused() || this.ended ? dt : dt * this.speedMultiplier);
       } catch (err) {
         console.error('[GameEngine] render error:', err);
       }
@@ -2054,12 +2222,15 @@ export class GameEngine {
   };
 
   /** Runs fixed 1/60 s simulation steps for `dt` of wall time; returns the step count. */
-  private advance(dt: number): number {
+  private advance(dt: number, fromBgWorker = false): number {
     let steps = 0;
     if (this.isPaused() || this.ended) return 0;
-    const simDt = this.fx.hitstop.filter(dt);
-    this.accumulator = Math.min(this.accumulator + simDt, STEP_SEC * MAX_STEPS_PER_FRAME);
-    while (this.accumulator >= STEP_SEC && steps < MAX_STEPS_PER_FRAME) {
+    const simDt = this.fx.hitstop.filter(dt) * this.speedMultiplier;
+    const maxSteps = fromBgWorker
+      ? Math.max(12, Math.ceil(simDt / STEP_SEC + 2))
+      : Math.max(MAX_STEPS_PER_FRAME, Math.ceil(this.speedMultiplier * 2.5));
+    this.accumulator = Math.min(this.accumulator + simDt, STEP_SEC * maxSteps);
+    while (this.accumulator >= STEP_SEC && steps < maxSteps) {
       this.step(STEP_SEC);
       this.accumulator -= STEP_SEC;
       steps++;
@@ -2068,7 +2239,7 @@ export class GameEngine {
         break;
       }
     }
-    this.fx.update(dt);
+    this.fx.update(dt * this.speedMultiplier);
     return steps;
   }
 
@@ -2137,6 +2308,8 @@ export class GameEngine {
 
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.damageOriginTimer > 0) this.damageOriginTimer = Math.max(0, this.damageOriginTimer - dt);
+    if (this.damageIndicatorTimer > 0) this.damageIndicatorTimer = Math.max(0, this.damageIndicatorTimer - dt);
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) {
@@ -2517,24 +2690,12 @@ export class GameEngine {
   private edgeSpawnPoint(margin: number): { x: number; y: number } {
     const halfW = this.width * 0.5;
     const halfH = this.height * 0.5;
-    const side = Math.floor(this.rng() * 4);
-    let sx = this.cameraX;
-    let sy = this.cameraY;
-    if (side === 0) {
-      sx += (this.rng() * 2 - 1) * (halfW + margin);
-      sy -= halfH + margin;
-    } else if (side === 1) {
-      sx += halfW + margin;
-      sy += (this.rng() * 2 - 1) * (halfH + margin);
-    } else if (side === 2) {
-      sx += (this.rng() * 2 - 1) * (halfW + margin);
-      sy += halfH + margin;
-    } else {
-      sx -= halfW + margin;
-      sy += (this.rng() * 2 - 1) * (halfH + margin);
-    }
-    this.spawnPoint.x = sx;
-    this.spawnPoint.y = sy;
+    // True circular 360° spawn ring (always safely outside viewport corners/edges, never a rectangular box)
+    const minOffscreenR = Math.max(halfW, halfH) + Math.max(36, margin * 0.65);
+    const ringR = minOffscreenR + this.rng() * Math.max(40, margin);
+    const angle = this.rng() * Math.PI * 2;
+    this.spawnPoint.x = this.cameraX + Math.cos(angle) * ringR;
+    this.spawnPoint.y = this.cameraY + Math.sin(angle) * ringR;
     return this.spawnPoint;
   }
 
@@ -2738,7 +2899,7 @@ export class GameEngine {
       },
       fireEnemyBullet: (x, y, angle, speed, radius, damage, color, core) =>
         this.spawnEnemyProjectile(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, radius, damage, color, core),
-      hurtPlayer: (d) => this.damagePlayer(d, this.computeStats()),
+      hurtPlayer: (d, source) => this.damagePlayer(d, this.computeStats(), source),
       healPlayer: (a) => this.healPlayer(a),
       damageEnemy: (e, d, kx, ky, c) => this.damageEnemy(e, d, kx, ky, c),
       pushPlayer: (vx, vy) => {
@@ -2754,7 +2915,6 @@ export class GameEngine {
       shake: (m) => this.addCameraShake(m),
       flash: (c, a) => this.triggerScreenFlash(c, a),
       impact: (x, y, r) => {
-        this.addCameraShake(3);
         this.fx.onHazardImpact(x, y, r);
       },
       nextId: () => this.nextEntityId++,
@@ -3856,7 +4016,6 @@ export class GameEngine {
         }
         this.damagePropsInCircle(tx, ty, zoneR, impactDmg);
         if (!this.reduceEffects) emitLegacy(this.fx.particles, tx, ty, '#fbbf24', 10, 'star');
-        this.addCameraShake(3.5);
         const zone = this.pushEffect('meteor_zone', tx, ty, 0, zoneR, Math.PI * 2, ef.zoneDuration ?? 2.4, ef.color, ef.accentColor);
         if (zone) {
           zone.damage = Math.max(1, Math.round(impactDmg * 0.42));
@@ -3943,7 +4102,6 @@ export class GameEngine {
           this.damagePropsInCircle(ef.x, ef.y, implodeR, implodeDmg);
           this.fx.spectacle.ring(ef.x, ef.y, 12, implodeR, 0.42, '#a855f7', 6, 0.85);
           if (!this.reduceEffects) emitLegacy(this.fx.particles, ef.x, ef.y, '#c084fc', 12, 'star');
-          this.addCameraShake(3.2);
           this.effectPool.release(ef);
           continue;
         }
@@ -4097,7 +4255,14 @@ export class GameEngine {
             e.speed = isFrozen ? e.baseSpeed * 0.55 : e.baseSpeed;
           }
           const hitDist = e.radius + this.playerRadius * 0.85;
-          if (e.hp > 0 && d2 <= hitDist * hitDist) this.damagePlayer(e.damage, stats);
+          if (e.hp > 0 && d2 <= hitDist * hitDist) {
+            this.damagePlayer(e.damage, stats, {
+              kind: 'boss',
+              sourceX: e.x,
+              sourceY: e.y,
+              label: e.archetype.name,
+            });
+          }
         } else if (e.role !== 'treasure_runner') {
           if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
           e.knockX = 0;
@@ -4178,7 +4343,12 @@ export class GameEngine {
 
       const hitDist = e.radius + this.playerRadius * 0.85;
       if (e.hp > 0 && dist <= hitDist) {
-        this.damagePlayer(buff > 1 ? e.damage * buff : e.damage, stats);
+        this.damagePlayer(buff > 1 ? e.damage * buff : e.damage, stats, {
+          kind: e.bossKind ? 'boss' : 'enemy',
+          sourceX: e.x,
+          sourceY: e.y,
+          label: e.archetype.name,
+        });
       }
     }
   }
@@ -4245,7 +4415,12 @@ export class GameEngine {
         const dy = ep.y - this.playerY;
         const rr = ep.radius + hitR;
         if (dx * dx + dy * dy <= rr * rr) {
-          this.damagePlayer(ep.damage, stats);
+          this.damagePlayer(ep.damage, stats, {
+            kind: 'projectile',
+            sourceX: ep.x,
+            sourceY: ep.y,
+            label: ENEMY_BOLT_LABEL,
+          });
           if (!this.reduceEffects) emitLegacy(this.fx.particles, ep.x, ep.y, '#fb7185', 5, 'circle');
           alive = false;
         }
@@ -4372,7 +4547,7 @@ export class GameEngine {
     // Boss rewards / stage clear are handled in onBossDefeated (after reap).
   }
 
-  private damagePlayer(rawDamage: number, stats: EffectiveStats): void {
+  private damagePlayer(rawDamage: number, stats: EffectiveStats, source?: DamageSourceMeta): void {
     if (this.invulnTimer > 0 || this.ended || this.stress) return;
 
     // Aegis Mirrors shield charge absorbs incoming hit with golden reflect shockwave + brief i-frame
@@ -4424,6 +4599,41 @@ export class GameEngine {
     this.hp = Math.max(0, this.hp - dmg);
     this.hitFlashTimer = 0.16;
     this.invulnTimer = 0.48;
+
+    const srcX = source && Number.isFinite(source.sourceX) ? source.sourceX : this.playerX;
+    const srcY = source && Number.isFinite(source.sourceY) ? source.sourceY : this.playerY - 1;
+    const sdx = srcX - this.playerX;
+    const sdy = srcY - this.playerY;
+    const angle = sdx * sdx + sdy * sdy > 0.0001 ? Math.atan2(sdy, sdx) : -Math.PI / 2;
+    const origin: DamageOriginInfo = {
+      seq: ++this.damageOriginSeq,
+      kind: source?.kind ?? 'enemy',
+      amount: dmg,
+      sourceX: Math.round(srcX * 10) / 10,
+      sourceY: Math.round(srcY * 10) / 10,
+      angle,
+      label: source?.label ?? UNKNOWN_DAMAGE_LABEL,
+      atSec: Math.round(this.elapsedSec * 100) / 100,
+    };
+    this.lastDamageOrigin = origin;
+    this.damageOriginTimer = 1.65;
+    this.damageIndicatorAngle = angle;
+    this.damageIndicatorTimer = 0.65;
+
+    const halfW = this.width * 0.5 + 32;
+    const halfH = this.height * 0.5 + 32;
+    const visibleOnScreen =
+      Math.abs(srcX - this.cameraX) <= halfW && Math.abs(srcY - this.cameraY) <= halfH;
+    this.damageAuditLog.push({
+      ...origin,
+      playerX: Math.round(this.playerX * 10) / 10,
+      playerY: Math.round(this.playerY * 10) / 10,
+      visibleOnScreen,
+    });
+    if (this.damageAuditLog.length > 40) {
+      this.damageAuditLog.shift();
+    }
+
     this.fx.onPlayerHurt();
     FxPresets.playerHurt(this.fx.particles, this.playerX, this.playerY);
     this.triggerScreenFlash('#f43f5e', 0.22);
@@ -4436,6 +4646,8 @@ export class GameEngine {
       } else {
         this.finishRun(false);
       }
+    } else {
+      this.emitHud();
     }
   }
 
@@ -4578,24 +4790,26 @@ export class GameEngine {
     let w = 0;
     for (let r = 0; r < list.length; r++) {
       const p = list[r];
-      p.life -= dt;
+      // Magnetized pickups never expire mid-flight while streaming toward the player
+      if (!p.magnetized) p.life -= dt;
       let keep = p.life > 0;
       if (keep && !this.isPaused()) {
         const dx = this.playerX - p.x;
         const dy = this.playerY - p.y;
         const dist2 = dx * dx + dy * dy;
         if (p.kind === 'chest') {
-          if (dist2 < 46 * 46) {
+          if (dist2 < 52 * 52) {
             const dist = Math.sqrt(dist2) || 1;
-            p.x += (dx / dist) * 240 * dt;
-            p.y += (dy / dist) * 240 * dt;
+            p.x += (dx / dist) * 260 * dt;
+            p.y += (dy / dist) * 260 * dt;
           }
         } else {
           if (!p.magnetized && dist2 <= magnetR2) p.magnetized = true;
           if (p.magnetized) {
             const dist = Math.sqrt(dist2) || 1;
-            p.x += (dx / dist) * 520 * dt;
-            p.y += (dy / dist) * 520 * dt;
+            const pullSpeed = Math.min(920, 540 + dist * 0.45);
+            p.x += (dx / dist) * pullSpeed * dt;
+            p.y += (dy / dist) * pullSpeed * dt;
           }
         }
         if (dist2 <= collectR2) {
@@ -4714,7 +4928,14 @@ export class GameEngine {
 
   private magnetizeAll(): void {
     for (const other of this.pickups) {
-      if (other.kind === 'xp_small' || other.kind === 'xp_mid' || other.kind === 'xp_large') other.magnetized = true;
+      if (
+        other.kind === 'xp_small' ||
+        other.kind === 'xp_mid' ||
+        other.kind === 'xp_large' ||
+        other.kind === 'gold'
+      ) {
+        other.magnetized = true;
+      }
     }
     soundEngine.playChest();
     this.pushEffect('chest_burst', this.playerX, this.playerY, 0, 260, Math.PI * 2, 0.5, '#38bdf8', '#a78bfa');
@@ -4893,8 +5114,9 @@ export class GameEngine {
   }
 
   private addCameraShake(mag: number): void {
-    const m = this.reduceEffects ? mag * 0.4 : mag;
-    this.fx.shake.addTrauma(Math.min(1, m / 16));
+    const m = this.reduceEffects ? mag * 0.35 : mag;
+    if (m < 4) return;
+    this.fx.shake.addTrauma(Math.min(0.75, m / 22));
   }
 
   private triggerScreenFlash(color: string, alpha: number): void {
@@ -4987,18 +5209,20 @@ export class GameEngine {
     return best;
   }
 
-  /** Live enemies inside the camera view into targetsOut; returns the count. */
+  /** Live enemies within a true circular combat radius around the player (breaks rectangular viewport bias). */
   private findVisibleEnemies(): number {
-    const halfW = this.width * 0.5 + 30;
-    const halfH = this.height * 0.5 + 30;
+    const radius = Math.max(520, Math.hypot(this.width * 0.5, this.height * 0.5) * 0.88 + 40);
+    const r2 = radius * radius;
     const out = this.scratchB;
-    const n = this.hash.query(this.cameraX, this.cameraY, Math.hypot(halfW, halfH), out);
+    const n = this.hash.query(this.playerX, this.playerY, radius, out);
     const res = this.targetsOut;
     let k = 0;
     for (let i = 0; i < n; i++) {
       const e = out[i];
       if (e.hp <= 0) continue;
-      if (Math.abs(e.x - this.cameraX) <= halfW && Math.abs(e.y - this.cameraY) <= halfH) res[k++] = e;
+      const dx = e.x - this.playerX;
+      const dy = e.y - this.playerY;
+      if (dx * dx + dy * dy <= r2) res[k++] = e;
     }
     return k;
   }
@@ -5076,6 +5300,9 @@ export class GameEngine {
       ultimate: ultimateHud,
       merchantNearby: this.isPlayerNearMerchant(),
       battlefieldShopAvailable: true,
+      gameSpeed: this.speedMultiplier,
+      unlockedSpeeds: [...this.unlockedSpeeds],
+      lastDamageOrigin: this.damageOriginTimer > 0 && this.lastDamageOrigin ? { ...this.lastDamageOrigin } : null,
     });
   }
 
@@ -5153,6 +5380,13 @@ export class GameEngine {
     pl.walkPhase = this.walkPhase;
     pl.sprite = this.playerSprite;
     pl.spriteLoaded = this.playerSpriteLoaded;
+    if (this.damageIndicatorTimer > 0) {
+      this.damageIndicatorState.angle = this.damageIndicatorAngle;
+      this.damageIndicatorState.alpha = Math.min(1, this.damageIndicatorTimer / 0.65);
+      s.damageIndicator = this.damageIndicatorState;
+    } else {
+      s.damageIndicator = null;
+    }
     this.sanctuaryAura.pulsePhase = this.simTime;
     if (this.pixiReady && this.pixi) {
       try {
@@ -5306,6 +5540,29 @@ export class GameEngine {
         return this.getDraftState();
       },
       getDraftState: () => this.getDraftState(),
+      setGameSpeed: (s: GameSpeedMultiplier) => this.setGameSpeed(s),
+      cycleGameSpeed: () => this.cycleGameSpeed(),
+      setBackgroundRun: (enabled: boolean) => this.setBackgroundRun(enabled),
+      simulateTabHidden: (hidden: boolean) => this.applyTabHidden(Boolean(hidden)),
+      getDamageAuditLog: () => this.damageAuditLog.map((entry) => ({ ...entry })),
+      fastForwardToSec: (sec: number) => {
+        const target = Math.max(0, Number(sec) || 0);
+        this.elapsedSec = target;
+        this.refreshTimer();
+        this.step(STEP_SEC);
+        this.emitHud();
+        return {
+          elapsedSec: this.elapsedSec,
+          hazards: this.hazardDirector.states.map((h) => ({
+            kind: h.kind,
+            phase: h.phase,
+            progress: h.progress,
+            x: h.x,
+            y: h.y,
+            heal: h.heal,
+          })),
+        };
+      },
       getXpCurveSample: () =>
         [1, 5, 10, 20, 30, 40, 50].map((lv) => ({
           level: lv,
@@ -5322,6 +5579,22 @@ export class GameEngine {
         flatAttack: this.flatAttack,
         runGold: this.goldCollected,
         props: this.props.length,
+        gameSpeed: this.speedMultiplier,
+        unlockedSpeeds: [...this.unlockedSpeeds],
+        elapsedSec: this.elapsedSec,
+        hp: this.hp,
+        maxHp: this.maxHp,
+        backgroundRun: this.backgroundRun,
+        tabHidden: this.tabHidden,
+        bgWorkerActive: Boolean(this.bgWorker),
+        hazards: this.hazardDirector.states.map((h) => ({
+          kind: h.kind,
+          phase: h.phase,
+          progress: h.progress,
+          x: h.x,
+          y: h.y,
+          heal: h.heal,
+        })),
       }),
     };
     this.debugHandle = handle;

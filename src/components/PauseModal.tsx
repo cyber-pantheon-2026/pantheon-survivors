@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import { ReduceEffectsToggle } from './ReduceEffectsToggle';
+import { BackgroundRunToggle } from './BackgroundRunToggle';
 
 export interface PauseModalProps {
   muted: boolean;
@@ -18,6 +19,7 @@ export interface PauseModalProps {
   bgmVolume: number;
   bgmTrack?: BgmTrackInfo | null;
   reduceEffects: boolean;
+  backgroundRun: boolean;
   weapons: ActiveWeaponSlot[];
   passives: ActivePassiveSlot[];
   onResume: () => void;
@@ -26,6 +28,7 @@ export interface PauseModalProps {
   onToggleBgmMute: () => void;
   onChangeBgmVolume: (volume: number) => void;
   onToggleReduceEffects: () => void;
+  onToggleBackgroundRun: () => void;
   onRetreat: () => void;
 }
 
@@ -43,6 +46,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   bgmVolume,
   bgmTrack,
   reduceEffects,
+  backgroundRun,
   weapons,
   passives,
   onResume,
@@ -51,6 +55,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onToggleBgmMute,
   onChangeBgmVolume,
   onToggleReduceEffects,
+  onToggleBackgroundRun,
   onRetreat,
 }) => {
   const { pick } = useI18n();
@@ -168,6 +173,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             </div>
 
             <ReduceEffectsToggle value={reduceEffects} onToggle={onToggleReduceEffects} />
+            <BackgroundRunToggle value={backgroundRun} onToggle={onToggleBackgroundRun} />
           </div>
 
           <div className="build-overview">

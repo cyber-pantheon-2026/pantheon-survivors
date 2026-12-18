@@ -35,6 +35,7 @@ export type ShopItemId =
   | 'relic_gilded_satchel'
   | 'relic_fate_dice'
   | 'relic_temporal_bookmark'
+  | 'relic_chrono_hourglass'
   | 'armory_cryo_grimoire'
   | 'armory_reaper_blueprint'
   | 'armory_singularity_core'
@@ -433,6 +434,7 @@ export interface SaveData {
     bgmVolume?: number;
     googleClientId: string;
     reduceEffects?: boolean;
+    backgroundRun?: boolean;
   };
 }
 
@@ -481,6 +483,22 @@ export interface ActivePassiveSlot {
   level: number;
 }
 
+export const GAME_SPEED_TIERS = [1, 1.5, 2, 3] as const;
+export type GameSpeedMultiplier = (typeof GAME_SPEED_TIERS)[number];
+
+export type DamageOriginKind = 'enemy' | 'boss' | 'projectile' | 'hazard' | 'telegraph';
+
+export interface DamageOriginInfo {
+  seq: number;
+  kind: DamageOriginKind;
+  amount: number;
+  sourceX: number;
+  sourceY: number;
+  angle: number;
+  label: LocalizedText;
+  atSec: number;
+}
+
 export interface HudSnapshot {
   hp: number;
   maxHp: number;
@@ -524,6 +542,9 @@ export interface HudSnapshot {
   ultimate?: UltimateHudState | null;
   merchantNearby?: boolean;
   battlefieldShopAvailable?: boolean;
+  gameSpeed?: GameSpeedMultiplier;
+  unlockedSpeeds?: GameSpeedMultiplier[];
+  lastDamageOrigin?: DamageOriginInfo | null;
 }
 
 export interface RunResult {
@@ -589,6 +610,7 @@ export interface RunTimerState {
 export interface GameEngineOptions {
   mode: RunMode;
   reduceEffects?: boolean;
+  backgroundRun?: boolean;
   /** Override URL flags (default: read `?perf=1` / `?stress=1` from location.search). */
   perf?: boolean;
   stress?: boolean;

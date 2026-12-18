@@ -196,9 +196,14 @@ export class BossDirector {
         e.x += d.vx * dt;
         e.y += d.vy * dt;
         d.time -= dt;
-        if (!d.hit && dist <= e.radius + 20) {
+        if (!d.hit && dist <= e.radius + 14) {
           d.hit = true;
-          host.hurtPlayer(d.damage);
+          host.hurtPlayer(d.damage, {
+            kind: 'boss',
+            sourceX: e.x,
+            sourceY: e.y,
+            label: rt.def.name,
+          });
         }
         if (d.time <= 0) rt.dash = null;
       } else {

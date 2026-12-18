@@ -115,6 +115,8 @@ export interface RenderFrameState {
   joystick: VirtualJoystickState;
   sanctuaryAura: SanctuaryAuraState;
   screenFlash: { color: string; alpha: number };
+  /** directional hit indicator around player pointing toward attacker */
+  damageIndicator?: { angle: number; alpha: number } | null;
   /** campaign / hazard / event / boss state published by the engine */
   world?: EngineWorldState;
   /** optional live entity counts (if the engine uses pooled arrays with a live length) */
@@ -1019,10 +1021,18 @@ export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameSta
   const S = PICKUP_SPRITE_SCALE;
   let chestCount = 0;
 
+  const pPad = 260;
   // Pass 1: draw all pickup bodies in source-over (zero composite-mode toggling)
   for (let i = 0; i < n; i++) {
     const p = pickups[i];
-    if (p.x < viewBounds.minX || p.x > viewBounds.maxX || p.y < viewBounds.minY || p.y > viewBounds.maxY) continue;
+    if (
+      !p.magnetized &&
+      (p.x < viewBounds.minX - pPad ||
+        p.x > viewBounds.maxX + pPad ||
+        p.y < viewBounds.minY - pPad ||
+        p.y > viewBounds.maxY + pPad)
+    )
+      continue;
     const bob = Math.sin(time * 4 + p.bobPhase) * 3;
     const px = p.x;
     const py = p.y + bob;
@@ -1559,6 +1569,65 @@ export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFram
   ctx.strokeRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
   ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : hpRatio > 0.5 ? '#6ee7b7' : hpRatio > 0.25 ? '#fbbf24' : '#f43f5e';
   ctx.fillRect(bx, by, barW * hpRatio, barH);
+
+  // Directional crimson impact arc pointing toward attacker
+  const ind = state.damageIndicator;
+  if (ind && ind.alpha > 0.01) {
+    const a = Math.max(0, Math.min(1, ind.alpha));
+    const ang = ind.angle;
+    const r = 34;
+    const span = 0.55;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    const nx = -s;
+    const ny = c;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    // Soft outer crimson glow arc
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 7;
+    ctx.globalAlpha = 0.42 * a;
+    ctx.beginPath();
+    ctx.arc(x, y, r, ang - span, ang + span);
+    ctx.stroke();
+
+    // Crisp crimson arc
+    ctx.strokeStyle = '#ff2a55';
+    ctx.lineWidth = 3.6;
+    ctx.globalAlpha = 0.95 * a;
+    ctx.beginPath();
+    ctx.arc(x, y, r, ang - span, ang + span);
+    ctx.stroke();
+
+    // White-rose core highlight
+    ctx.strokeStyle = '#ffe4e6';
+    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.85 * a;
+    ctx.beginPath();
+    ctx.arc(x, y, r, ang - span * 0.72, ang + span * 0.72);
+    ctx.stroke();
+
+    // Outward chevron arrow pointing toward attacker
+    const tipX = x + c * (r + 12);
+    const tipY = y + s * (r + 12);
+    const base1X = x + c * (r + 1.5) + nx * 7;
+    const base1Y = y + s * (r + 1.5) + ny * 7;
+    const base2X = x + c * (r + 1.5) - nx * 7;
+    const base2Y = y + s * (r + 1.5) - ny * 7;
+    ctx.fillStyle = '#ff2a55';
+    ctx.strokeStyle = '#ffe4e6';
+    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.95 * a;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(base1X, base1Y);
+    ctx.lineTo(base2X, base2Y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 // ---------------------------------------------------------------- orbitals
@@ -1795,6 +1864,11 @@ function getProjectileSprite(p: ProjectileEntity): HTMLCanvasElement {
 function getEnemyBulletSprite(color: string, core: string): HTMLCanvasElement {
   return getKeyedSprite(color, hashStr(core) & 0xfffff, () =>
     bakeCentered(32, (g) => {
+      // Subtle dark outer contrast ring so bullets pop cleanly on bright backgrounds
+      g.fillStyle = 'rgba(15, 4, 18, 0.72)';
+      g.beginPath();
+      g.arc(0, 0, 12.2, 0, TAU);
+      g.fill();
       const grad = g.createRadialGradient(0, 0, 1, 0, 0, 14);
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.4, core);
@@ -1804,9 +1878,14 @@ function getEnemyBulletSprite(color: string, core: string): HTMLCanvasElement {
       g.beginPath();
       g.arc(0, 0, 14, 0, TAU);
       g.fill();
+      g.strokeStyle = '#ffe4e6';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(0, 0, 8.2, 0, TAU);
+      g.stroke();
       g.fillStyle = '#ffffff';
       g.beginPath();
-      g.arc(0, 0, 3.6, 0, TAU);
+      g.arc(0, 0, 4.2, 0, TAU);
       g.fill();
     })
   );
@@ -1867,14 +1946,18 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFram
     resetWorldTransform(ctx);
   }
 
-  // enemy bullets: one blit each
+  // enemy bullets: one blit each (48px expanded culling margin so fast bolts never pop in late)
   const m = state.enemyProjectileCount ?? enemyProjectiles.length;
+  const ebMinX = viewBounds.minX - 48;
+  const ebMaxX = viewBounds.maxX + 48;
+  const ebMinY = viewBounds.minY - 48;
+  const ebMaxY = viewBounds.maxY + 48;
   for (let i = 0; i < m; i++) {
     const ep = enemyProjectiles[i];
-    if (ep.x < viewBounds.minX || ep.x > viewBounds.maxX || ep.y < viewBounds.minY || ep.y > viewBounds.maxY) continue;
+    if (ep.x < ebMinX || ep.x > ebMaxX || ep.y < ebMinY || ep.y > ebMaxY) continue;
     const spr = getEnemyBulletSprite(ep.color, ep.coreColor);
     const s = ep.radius / 7.8;
-    const w = 32 * s;
+    const w = 34 * s;
     ctx.drawImage(spr, ep.x - w / 2, ep.y - w / 2, w, w);
   }
 }

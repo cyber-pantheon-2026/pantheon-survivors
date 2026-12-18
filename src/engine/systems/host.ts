@@ -3,6 +3,7 @@
  * telegraphs). Keeps engine internals private while letting systems live in their own files.
  */
 import type {
+  DamageOriginKind,
   EnemyArchetypeDef,
   EnemyArchetypeId,
   EnemyEntity,
@@ -10,6 +11,13 @@ import type {
   PickupKind,
   RewardChestId,
 } from '../../types/game';
+
+export interface DamageSourceMeta {
+  kind: DamageOriginKind;
+  sourceX: number;
+  sourceY: number;
+  label: LocalizedText;
+}
 
 export interface SpecialSpawn {
   archetype: EnemyArchetypeDef;
@@ -53,7 +61,7 @@ export interface SimHost {
   /** removes an enemy without kill rewards (despawn / escape) */
   despawnEnemy(e: EnemyEntity): void;
   fireEnemyBullet(x: number, y: number, angle: number, speed: number, radius: number, damage: number, color: string, core: string): void;
-  hurtPlayer(damage: number): void;
+  hurtPlayer(damage: number, source?: DamageSourceMeta): void;
   healPlayer(amount: number): void;
   damageEnemy(e: EnemyEntity, damage: number, kx: number, ky: number, color: string): void;
   /** adds an external velocity (px/s) to the player for this step */

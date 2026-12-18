@@ -7,6 +7,7 @@ import type {
   ShopItemDef,
   ShopItemId,
 } from '../types/game';
+import { GAME_SPEED_TIERS } from '../types/game';
 import { SHOP_ITEMS, getShopItemCost, getShopItemRank } from '../data/shop';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
@@ -241,6 +242,31 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     />
                   ))}
                 </div>
+                {item.id === 'relic_chrono_hourglass' && (
+                  <span
+                    className={`shop-rank-tier-pill ${
+                      isMaxRank ? 'shop-rank-tier-pill--maxed' : ''
+                    }`}
+                  >
+                    {isMaxRank
+                      ? pick({
+                          'zh-TW': '⏩ 最高 3x',
+                          en: '⏩ Max 3x',
+                          ja: '⏩ 最大 3x',
+                        })
+                      : (() => {
+                          const nextSpeed =
+                            GAME_SPEED_TIERS[
+                              Math.min(GAME_SPEED_TIERS.length - 1, currentRank + 1)
+                            ];
+                          return pick({
+                            'zh-TW': `下一階：解鎖 ${nextSpeed}x`,
+                            en: `Next: ${nextSpeed}x`,
+                            ja: `次：${nextSpeed}x`,
+                          });
+                        })()}
+                  </span>
+                )}
               </div>
             ) : isModifier ? (
               isOwned ? (

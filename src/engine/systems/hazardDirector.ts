@@ -2,13 +2,45 @@
  * Generic stage hazard behaviours (spec §5). Content supplies StageHazardDef; this
  * system simulates it and publishes render-facing HazardState objects.
  */
-import type { EnemyEntity, HazardState, StageHazardDef } from '../../types/game';
+import type { EnemyEntity, HazardState, LocalizedText, StageHazardDef } from '../../types/game';
 import { distSqToSegment, Pool } from './core';
 import type { SimHost } from './host';
 import type { TelegraphSystem } from './telegraphs';
 
 const TAU = Math.PI * 2;
 const SCRATCH: EnemyEntity[] = [];
+const BEAM_WARN_SEC = 1.4;
+const PILLAR_WARN_SEC = 1.0;
+
+const HAZARD_LABELS = {
+  light_beams: { 'zh-TW': '紅光射線', en: 'Crimson Beam', ja: '紅光ビーム' },
+  laser_grid: { 'zh-TW': '雷射網格', en: 'Laser Grid', ja: 'レーザー格子' },
+  meteor_impacts: { 'zh-TW': '隕石衝擊', en: 'Meteor Impact', ja: '隕石衝撃' },
+  divine_pillars: { 'zh-TW': '神罰光柱', en: 'Divine Pillar', ja: '神罰の柱' },
+  gravity_wells: { 'zh-TW': '重力核心', en: 'Gravity Core', ja: '重力コア' },
+} satisfies Record<string, LocalizedText>;
+
+function closestPointOnSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  fallbackX: number,
+  fallbackY: number
+): [number, number] {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const len2 = abx * abx + aby * aby;
+  let t = len2 > 0 ? ((px - ax) * abx + (py - ay) * aby) / len2 : 0.5;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const cx = ax + abx * t;
+  const cy = ay + aby * t;
+  const dx = cx - px;
+  const dy = cy - py;
+  return dx * dx + dy * dy > 4 ? [cx, cy] : [fallbackX, fallbackY];
+}
 
 function makeState(): HazardState {
   return {
@@ -137,10 +169,12 @@ export class HazardDirector {
     const healEvery = p.healRatio && p.healRatio > 0 ? Math.max(1, Math.round(1 / p.healRatio)) : 0;
     const px = host.playerX();
     const py = host.playerY();
+    const warming = this.timer < BEAM_WARN_SEC;
+    const sweepTime = Math.max(0, this.timer - BEAM_WARN_SEC);
     for (let i = 0; i < n; i++) {
       const s = this.states[i];
       s.heal = healEvery > 0 && i % healEvery === healEvery - 1;
-      s.angle = this.timer * speed * (i % 2 === 0 ? 1 : -0.8) + (i * TAU) / n;
+      s.angle = sweepTime * speed * (i % 2 === 0 ? 1 : -0.8) + (i * TAU) / n;
       // beam = band centred on the anchor, sweeping around it; (x,y) = band centre
       s.x = this.anchorX;
       s.y = this.anchorY;
@@ -149,16 +183,29 @@ export class HazardDirector {
       s.radius = w * 0.5;
       s.dirX = Math.cos(s.angle);
       s.dirY = Math.sin(s.angle);
-      s.phase = 'active';
-      s.progress = 1;
+      s.phase = warming ? 'warn' : 'active';
+      s.progress = warming ? Math.min(1, this.timer / BEAM_WARN_SEC) : 1;
       s.strength = 0;
-      if (tick) {
+      if (!warming && tick) {
         const hx = s.dirX * len * 0.5;
         const hy = s.dirY * len * 0.5;
-        const hw = w * 0.5 + 12;
-        if (distSqToSegment(px, py, s.x - hx, s.y - hy, s.x + hx, s.y + hy) <= hw * hw) {
-          if (s.heal) host.healPlayer(Math.round((p.heal ?? 4) * Math.max(1, k * 0.8)));
-          else host.hurtPlayer(Math.round((p.damage ?? 9) * k));
+        const hw = w * 0.5 + 8;
+        const ax = s.x - hx;
+        const ay = s.y - hy;
+        const bx = s.x + hx;
+        const by = s.y + hy;
+        if (distSqToSegment(px, py, ax, ay, bx, by) <= hw * hw) {
+          if (s.heal) {
+            host.healPlayer(Math.round((p.heal ?? 4) * Math.max(1, k * 0.8)));
+          } else {
+            const [sourceX, sourceY] = closestPointOnSegment(px, py, ax, ay, bx, by, s.x, s.y);
+            host.hurtPlayer(Math.round((p.damage ?? 9) * k), {
+              kind: 'hazard',
+              sourceX,
+              sourceY,
+              label: HAZARD_LABELS.light_beams,
+            });
+          }
         }
       }
     }
@@ -215,12 +262,22 @@ export class HazardDirector {
         continue;
       }
       s.width = w;
-      if (isActive) {
+      if (isActive && s.progress < 0.92) {
         const hx = Math.cos(s.angle) * s.length * 0.5;
         const hy = Math.sin(s.angle) * s.length * 0.5;
-        const hw = w * 0.5 + 12;
-        if (distSqToSegment(px, py, s.x - hx, s.y - hy, s.x + hx, s.y + hy) <= hw * hw) {
-          host.hurtPlayer(Math.round((p.damage ?? 14) * k));
+        const hw = w * 0.5 + 8;
+        const ax = s.x - hx;
+        const ay = s.y - hy;
+        const bx = s.x + hx;
+        const by = s.y + hy;
+        if (distSqToSegment(px, py, ax, ay, bx, by) <= hw * hw) {
+          const [sourceX, sourceY] = closestPointOnSegment(px, py, ax, ay, bx, by, s.x, s.y);
+          host.hurtPlayer(Math.round((p.damage ?? 14) * k), {
+            kind: 'hazard',
+            sourceX,
+            sourceY,
+            label: HAZARD_LABELS.laser_grid,
+          });
         }
       }
     }
@@ -320,7 +377,14 @@ export class HazardDirector {
           const dx = px - s.x;
           const dy = py - s.y;
           const rr = s.radius + 14;
-          if (dx * dx + dy * dy <= rr * rr) host.hurtPlayer(dmg);
+          if (dx * dx + dy * dy <= rr * rr) {
+            host.hurtPlayer(dmg, {
+              kind: 'hazard',
+              sourceX: s.x,
+              sourceY: s.y,
+              label: HAZARD_LABELS.meteor_impacts,
+            });
+          }
           const m = host.queryEnemies(s.x, s.y, s.radius, SCRATCH);
           for (let j = 0; j < m; j++) {
             const e = SCRATCH[j];
@@ -363,9 +427,11 @@ export class HazardDirector {
     const lerp = 1 - Math.exp(-0.35 * dt);
     this.anchorX += (px - this.anchorX) * lerp;
     this.anchorY += (py - this.anchorY) * lerp;
+    const warming = this.timer < PILLAR_WARN_SEC;
+    const orbitTime = Math.max(0, this.timer - PILLAR_WARN_SEC);
     for (let i = 0; i < n; i++) {
       const s = this.states[i];
-      s.angle = this.timer * speed + (i * TAU) / n;
+      s.angle = orbitTime * speed + (i * TAU) / n;
       s.x = this.anchorX + Math.cos(s.angle) * orbit;
       s.y = this.anchorY + Math.sin(s.angle) * orbit;
       s.radius = r;
@@ -373,13 +439,22 @@ export class HazardDirector {
       s.length = orbit;
       s.dirX = -Math.sin(s.angle);
       s.dirY = Math.cos(s.angle);
-      s.phase = 'active';
-      s.progress = 1;
+      s.phase = warming ? 'warn' : 'active';
+      s.progress = warming ? Math.min(1, this.timer / PILLAR_WARN_SEC) : 1;
       s.strength = speed;
-      const dx = px - s.x;
-      const dy = py - s.y;
-      const rr = r + 14;
-      if (dx * dx + dy * dy <= rr * rr) host.hurtPlayer(Math.round((p.damage ?? 16) * k));
+      if (!warming) {
+        const dx = px - s.x;
+        const dy = py - s.y;
+        const rr = r + 14;
+        if (dx * dx + dy * dy <= rr * rr) {
+          host.hurtPlayer(Math.round((p.damage ?? 16) * k), {
+            kind: 'hazard',
+            sourceX: s.x,
+            sourceY: s.y,
+            label: HAZARD_LABELS.divine_pillars,
+          });
+        }
+      }
     }
     // judgment rings
     const interval = Math.max(3, (p.intervalSec ?? 7) / Math.min(1.6, k));
@@ -443,7 +518,14 @@ export class HazardDirector {
         s.dirX = dx / dist;
         s.dirY = dy / dist;
         host.pushPlayer(s.dirX * f, s.dirY * f);
-        if (tick && dist < s.radius * 0.18) host.hurtPlayer(Math.round((p.damage ?? 10) * k));
+        if (tick && dist < s.radius * 0.18) {
+          host.hurtPlayer(Math.round((p.damage ?? 10) * k), {
+            kind: 'hazard',
+            sourceX: s.x,
+            sourceY: s.y,
+            label: HAZARD_LABELS.gravity_wells,
+          });
+        }
       }
       if (p.affectsEnemies) {
         const m = host.queryEnemies(s.x, s.y, s.radius, SCRATCH);

@@ -1332,12 +1332,20 @@ export class PixiGameRenderer {
       if (!validCircle(t.x, t.y, t.radius)) continue;
       const p = Math.max(0, Math.min(1, safeFin(t.progress, 0)));
       const colHex = parseHexColor(t.color, t.danger ? 0xf43f5e : 0x86efac);
-      const urgent = p > 0.85;
-      const strokeCol = urgent && Math.floor(time * 18) % 2 === 0 ? 0xffffff : colHex;
-      const strokeW = urgent ? 3 : 2;
-      const fillAlpha = t.danger ? 0.1 : 0.08;
-      const innerAlpha = (t.danger ? 0.22 : 0.18) + 0.18 * p;
-      const strokeAlpha = 0.55 + 0.4 * p;
+      const isActive = !!t.active;
+      const urgent = isActive || p > 0.85;
+      const activePulse = isActive ? 0.88 + 0.12 * Math.sin(time * 22 + t.id) : 1;
+      const strokeCol = isActive
+        ? Math.floor(time * 20) % 2 === 0
+          ? 0xffffff
+          : 0xfda4af
+        : urgent && Math.floor(time * 18) % 2 === 0
+          ? 0xffffff
+          : colHex;
+      const strokeW = isActive ? 3.5 : urgent ? 3 : 2;
+      const fillAlpha = isActive ? 0.42 * activePulse : t.danger ? 0.1 : 0.08;
+      const innerAlpha = isActive ? 0.42 * activePulse : (t.danger ? 0.22 : 0.18) + 0.18 * p;
+      const strokeAlpha = isActive ? 0.98 : 0.55 + 0.4 * p;
 
       if (t.shape === 'circle') {
         g.circle(t.x, t.y, t.radius).fill({ color: colHex, alpha: fillAlpha });
@@ -1465,11 +1473,26 @@ export class PixiGameRenderer {
           glow.alpha = (active ? 0.55 : 0.25) * grow;
           glow.rotation = -time * (active ? 2.2 : 0.9) - h.id;
         }
-        g.circle(h.x, h.y, R * 0.18 * (1 + 0.1 * Math.sin(time * 7))).stroke({
-          width: 2,
-          color: parseHexColor(h.accentColor, 0xe9d5ff),
-          alpha: 0.5 + 0.3 * Math.sin(time * 5 + h.id),
-        });
+        const coreR = R * 0.18 * (1 + 0.08 * Math.sin(time * 7));
+        if (active) {
+          g.circle(h.x, h.y, coreR).fill({ color: 0xf43f5e, alpha: 0.24 + 0.12 * Math.sin(time * 8 + h.id) });
+          g.circle(h.x, h.y, coreR).stroke({
+            width: 2.8,
+            color: 0xf43f5e,
+            alpha: 0.85,
+          });
+          g.circle(h.x, h.y, coreR * 0.72).stroke({
+            width: 1.5,
+            color: 0xfda4af,
+            alpha: 0.78 + 0.18 * Math.sin(time * 10 + h.id),
+          });
+        } else {
+          g.circle(h.x, h.y, coreR).stroke({
+            width: 2,
+            color: parseHexColor(h.accentColor, 0xe9d5ff),
+            alpha: 0.5 + 0.3 * Math.sin(time * 5 + h.id),
+          });
+        }
       } else if (h.kind === 'meteor_impacts') {
         if (!Number.isFinite(h.radius) || h.radius <= 0) continue;
         const R = h.radius;
@@ -1622,7 +1645,7 @@ export class PixiGameRenderer {
         const uy = s * h.length * 0.5;
         const nx = -s * h.width * 0.5;
         const ny = c * h.width * 0.5;
-        const fade = h.progress > 0.85 ? Math.max(0, (1 - h.progress) / 0.15) : Math.min(1, h.progress * 6 + 0.3);
+        const fade = Math.max(0.65, Math.min(1, h.progress));
         const flick = 0.88 + 0.12 * Math.sin(time * 14 + h.id);
 
         if (h.heal) {
@@ -1665,7 +1688,7 @@ export class PixiGameRenderer {
         const ux = c * h.length * 0.5;
         const uy = s * h.length * 0.5;
         const jitter = 0.85 + 0.15 * Math.sin(time * 60 + h.id * 3);
-        const fade = h.progress > 0.9 ? (1 - h.progress) / 0.1 : 1;
+        const fade = h.progress > 0.92 ? Math.max(0, (1 - h.progress) / 0.08) : 1;
         const colHex = parseHexColor(h.color, 0xff2a6d);
         g.moveTo(h.x - ux, h.y - uy)
           .lineTo(h.x + ux, h.y + uy)
@@ -2047,9 +2070,10 @@ export class PixiGameRenderer {
     const n = state.pickupCount ?? pickups.length;
     let used = 0;
 
+    const pPad = 260;
     for (let i = 0; i < n && used < PICKUP_POOL_CAP; i++) {
       const p = pickups[i];
-      if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
+      if (!p.magnetized && (p.x < minX - pPad || p.x > maxX + pPad || p.y < minY - pPad || p.y > maxY + pPad)) continue;
       const bob = Math.sin(time * 4 + p.bobPhase) * 3;
       const py = p.y + bob;
       const tier = p.chestTier ?? 'common';
@@ -2623,6 +2647,50 @@ export class PixiGameRenderer {
     const barCol =
       p.hitFlashTimer > 0 ? 0xffffff : hpRatio > 0.5 ? 0x6ee7b7 : hpRatio > 0.25 ? 0xfbbf24 : 0xf43f5e;
     g.rect(bx, by, barW * hpRatio, barH).fill({ color: barCol, alpha: 1 });
+
+    // Directional crimson impact arc pointing toward attacker
+    const ind = state.damageIndicator;
+    if (ind && ind.alpha > 0.01 && Number.isFinite(ind.angle)) {
+      const a = Math.max(0, Math.min(1, ind.alpha));
+      const ang = ind.angle;
+      const r = 34;
+      const span = 0.55;
+      const a0 = ang - span;
+      const a1 = ang + span;
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      const nx = -s;
+      const ny = c;
+
+      // Soft outer crimson glow arc
+      g.moveTo(p.x + Math.cos(a0) * r, p.y + Math.sin(a0) * r)
+        .arc(p.x, p.y, r, a0, a1)
+        .stroke({ width: 7, color: 0xf43f5e, alpha: 0.42 * a, cap: 'round' });
+      // Vivid crimson core arc
+      g.moveTo(p.x + Math.cos(a0) * r, p.y + Math.sin(a0) * r)
+        .arc(p.x, p.y, r, a0, a1)
+        .stroke({ width: 3.6, color: 0xff2a55, alpha: 0.95 * a, cap: 'round' });
+      // White-rose hot inner arc
+      const ha0 = ang - span * 0.72;
+      const ha1 = ang + span * 0.72;
+      g.moveTo(p.x + Math.cos(ha0) * r, p.y + Math.sin(ha0) * r)
+        .arc(p.x, p.y, r, ha0, ha1)
+        .stroke({ width: 1.4, color: 0xffe4e6, alpha: 0.85 * a, cap: 'round' });
+
+      // Outward chevron arrow pointing toward attacker
+      const tipX = p.x + c * (r + 12);
+      const tipY = p.y + s * (r + 12);
+      const base1X = p.x + c * (r + 1.5) + nx * 7;
+      const base1Y = p.y + s * (r + 1.5) + ny * 7;
+      const base2X = p.x + c * (r + 1.5) - nx * 7;
+      const base2Y = p.y + s * (r + 1.5) - ny * 7;
+      g.moveTo(tipX, tipY)
+        .lineTo(base1X, base1Y)
+        .lineTo(base2X, base2Y)
+        .closePath()
+        .fill({ color: 0xff2a55, alpha: 0.95 * a })
+        .stroke({ width: 1.4, color: 0xffe4e6, alpha: 0.9 * a });
+    }
   }
 
   // ------------------------------------------------------------------ Orbitals & Projectiles
@@ -2699,14 +2767,18 @@ export class PixiGameRenderer {
     for (let i = pUsed; i < PROJ_POOL_CAP; i++) this.projPool[i].visible = false;
 
     const m = state.enemyProjectileCount ?? enemyProjectiles.length;
+    const ebMinX = minX - 48;
+    const ebMaxX = maxX + 48;
+    const ebMinY = minY - 48;
+    const ebMaxY = maxY + 48;
     let eUsed = 0;
     for (let i = 0; i < m && eUsed < ENEMY_PROJ_POOL_CAP; i++) {
       const ep = enemyProjectiles[i];
-      if (ep.x < minX || ep.x > maxX || ep.y < minY || ep.y > maxY) continue;
+      if (ep.x < ebMinX || ep.x > ebMaxX || ep.y < ebMinY || ep.y > ebMaxY) continue;
       const sp = this.enemyProjPool[eUsed++];
       sp.visible = true;
       sp.texture = textures.getEnemyBulletTexture(ep.color, ep.coreColor);
-      const w = 32 * (ep.radius / 7.8);
+      const w = 35 * (ep.radius / 7.8);
       sp.x = ep.x;
       sp.y = ep.y;
       sp.width = w;
@@ -2714,6 +2786,11 @@ export class PixiGameRenderer {
       sp.rotation = 0;
       sp.alpha = 1;
       sp.tint = 0xffffff;
+      if (eUsed <= 200) {
+        // Subtle dark outer contrast ring + crisp rose rim so enemy bolts pop against any ground/VFX
+        g.circle(ep.x, ep.y, ep.radius + 2.2).stroke({ width: 2, color: 0x160512, alpha: 0.72 });
+        g.circle(ep.x, ep.y, ep.radius + 0.6).stroke({ width: 1.1, color: 0xffe4e6, alpha: 0.78 });
+      }
     }
     for (let i = eUsed; i < ENEMY_PROJ_POOL_CAP; i++) this.enemyProjPool[i].visible = false;
   }

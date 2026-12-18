@@ -460,6 +460,7 @@ export function createDefaultSave(): SaveData {
       bgmVolume: 0.45,
       googleClientId: '',
       reduceEffects: false,
+      backgroundRun: false,
     },
   };
 }
@@ -628,6 +629,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
           ? rawSettings.googleClientId.trim()
           : '',
       reduceEffects: Boolean(rawSettings.reduceEffects),
+      backgroundRun: Boolean(rawSettings.backgroundRun),
     },
   };
 }
@@ -1118,6 +1120,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       googleClientId:
         local.settings.googleClientId || remote.settings.googleClientId,
       reduceEffects: Boolean(local.settings.reduceEffects),
+      backgroundRun: Boolean(local.settings.backgroundRun),
     },
   };
 }

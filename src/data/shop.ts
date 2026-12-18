@@ -1,8 +1,10 @@
-import type {
-  ShopItemDef,
-  ShopItemId,
-  ShopSaveState,
-  WeaponId,
+import {
+  GAME_SPEED_TIERS,
+  type GameSpeedMultiplier,
+  type ShopItemDef,
+  type ShopItemId,
+  type ShopSaveState,
+  type WeaponId,
 } from '../types/game';
 
 export interface ShopBonuses {
@@ -13,6 +15,8 @@ export interface ShopBonuses {
   startingGoldBonus: number;
   extraRerolls: number;
   extraHolds: number;
+  unlockedSpeeds: GameSpeedMultiplier[];
+  maxGameSpeed: GameSpeedMultiplier;
   weaponMastery: Partial<Record<WeaponId, number>>;
   unlockedUltras: Set<WeaponId>;
   extraRevives: number;
@@ -80,6 +84,31 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     accentColor: '#f59e0b',
     cost: 360,
     maxQuantity: 1,
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'relic_chrono_hourglass',
+    category: 'relic',
+    name: {
+      'zh-TW': '時光加速沙漏',
+      en: 'Chrono Hourglass',
+      ja: 'クロノ砂時計',
+    },
+    description: {
+      'zh-TW': '注入星界加速流沙的雙頭沙漏。Lv.1 解鎖 1.5x、Lv.2 解鎖 2x、Lv.3 解鎖 3x 戰鬥速度（場內按 V 或點擊倍速鈕切換）。',
+      en: 'An astral twin-bulb hourglass infused with accelerating sands. Rank 1 unlocks 1.5x, Rank 2 unlocks 2x, Rank 3 unlocks 3x game speed (toggle in-game with V or HUD button).',
+      ja: '星界の加速砂を封じた双頭砂時計。ランク1で1.5x、ランク2で2x、ランク3で3xの戦闘倍速を解放（戦闘中 V キーまたはHUDで切替）。',
+    },
+    effectLabel: {
+      'zh-TW': '依階解鎖 1.5x / 2x / 3x 戰鬥倍速',
+      en: 'Unlocks 1.5x / 2x / 3x Game Speed by rank',
+      ja: 'ランク毎に 1.5x / 2x / 3x 戦闘倍速を解放',
+    },
+    icon: '⏳',
+    accentColor: '#38bdf8',
+    cost: 350,
+    costStep: 350,
+    maxQuantity: 3,
     requiredAccountLevel: 1,
   },
   {
@@ -722,6 +751,12 @@ export function getShopItemCost(def: ShopItemDef, currentRank: number): number {
   return def.cost + (def.costStep ?? 0) * Math.max(0, Math.floor(currentRank));
 }
 
+export function getUnlockedGameSpeeds(shop?: ShopSaveState): GameSpeedMultiplier[] {
+  const rank = getShopItemRank(shop, 'relic_chrono_hourglass');
+  const count = Math.min(GAME_SPEED_TIERS.length, Math.max(1, rank + 1));
+  return GAME_SPEED_TIERS.slice(0, count);
+}
+
 export function getDefaultShopState(): ShopSaveState {
   return {
     owned: [],
@@ -776,6 +811,8 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     startingGoldBonus: 0,
     extraRerolls: 0,
     extraHolds: 0,
+    unlockedSpeeds: [1],
+    maxGameSpeed: 1,
     weaponMastery: {},
     unlockedUltras: new Set<WeaponId>(),
     extraRevives: 0,
@@ -807,6 +844,9 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
   }
   bonuses.extraRerolls += getShopItemRank(shop, 'relic_fate_dice');
   bonuses.extraHolds += getShopItemRank(shop, 'relic_temporal_bookmark');
+  const unlockedSpeeds = getUnlockedGameSpeeds(shop);
+  bonuses.unlockedSpeeds = unlockedSpeeds;
+  bonuses.maxGameSpeed = unlockedSpeeds[unlockedSpeeds.length - 1] ?? 1;
 
   // Permanent Armory Masteries (+20% Might) & ULTRA Blueprints
   for (const item of SHOP_ITEMS) {
