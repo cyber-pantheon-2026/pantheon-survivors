@@ -1,5 +1,6 @@
 import React from 'react';
-import type { RunMode, RunResult } from '../types/game';
+import type { AccountProgress, RunMode, RunResult } from '../types/game';
+import { ACCOUNT_MAX_LEVEL, getXpForAccountLevel } from '../data/account';
 import { getCharacterById } from '../data/characters';
 import { getStageById } from '../data/stages';
 import { PASSIVES, WEAPONS } from '../data/weapons';
@@ -11,6 +12,7 @@ import { soundEngine } from '../systems/soundEngine';
 export interface ResultModalProps {
   result: RunResult;
   mode: RunMode;
+  account?: AccountProgress;
   unlocks: ProgressUnlock[];
   isNewBestClear: boolean;
   reduceEffects: boolean;
@@ -27,6 +29,7 @@ const CONFETTI_COLORS = ['#f7dfa4', '#f3b8d0', '#a78bfa', '#7dd3fc', '#6ee7b7', 
 export const ResultModal: React.FC<ResultModalProps> = ({
   result,
   mode,
+  account,
   unlocks,
   isNewBestClear,
   reduceEffects,
@@ -42,6 +45,18 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   const isEndless = mode === 'endless';
   const isClear = result.victory && !isEndless;
   const clearTime = result.clearTimeSec ?? result.elapsedSec;
+
+  const accountXpEarned = result.accountXpEarned ?? 0;
+  const accountLevelBefore = result.accountLevelBefore ?? account?.level ?? 1;
+  const accountLevelAfter = result.accountLevelAfter ?? account?.level ?? accountLevelBefore;
+  const leveledUpAccount = accountLevelAfter > accountLevelBefore;
+  const acLevel = account?.level ?? accountLevelAfter;
+  const acIsMax = acLevel >= ACCOUNT_MAX_LEVEL;
+  const acXpNeeded = getXpForAccountLevel(acLevel);
+  const acXpCurrent = account?.xp ?? 0;
+  const acXpRatio = acIsMax
+    ? 1
+    : Math.max(0, Math.min(1, acXpNeeded > 0 ? acXpCurrent / acXpNeeded : 0));
 
   const headline = isEndless
     ? fmt(pick(CS.endlessSummary), { stage: pick(stage.name) })
@@ -177,6 +192,47 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             </div>
           )}
 
+          {(accountXpEarned > 0 || account) && (
+            <div
+              className={`result-account-card ${
+                leveledUpAccount ? 'result-account-card--levelup' : ''
+              }`}
+            >
+              {leveledUpAccount && (
+                <div className="result-account-banner">
+                  ★{' '}
+                  {pick({
+                    'zh-TW': `ACCOUNT LEVEL UP! · 帳號等級 LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
+                    en: `ACCOUNT LEVEL UP! · LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
+                    ja: `ACCOUNT LEVEL UP! · アカウント LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
+                  })}{' '}
+                  ★
+                </div>
+              )}
+
+              <div className="result-account-row">
+                <span className="result-account-row__lv">★ AC LV {acLevel}</span>
+                {accountXpEarned > 0 && (
+                  <span className="result-account-row__gain">
+                    +{accountXpEarned.toLocaleString()} XP
+                  </span>
+                )}
+                <span className="result-account-row__cap">
+                  {acIsMax
+                    ? 'MAX'
+                    : `${acXpCurrent.toLocaleString()} / ${acXpNeeded.toLocaleString()} XP`}
+                </span>
+              </div>
+
+              <div className="account-meter-bar account-meter-bar--sm" aria-hidden="true">
+                <div
+                  className="account-meter-bar__fill"
+                  style={{ transform: `scaleX(${acXpRatio})` }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="gold-breakdown">
             <div className="gold-breakdown__row">
               <span>
@@ -218,11 +274,19 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             <div className="build-chips">
               {result.weapons.map((slot) => {
                 const w = WEAPONS[slot.id];
+                const isUltra = Boolean(slot.isUltra);
                 return (
-                  <span key={`w-${slot.id}`} className="build-chip">
+                  <span
+                    key={`w-${slot.id}`}
+                    className={`build-chip ${isUltra ? 'build-chip--ultra' : ''}`}
+                  >
                     <span>{w?.icon ?? '✦'}</span>
-                    <span>{w ? pick(w.name) : slot.id}</span>
-                    <span className="build-chip__lv">Lv {slot.level}</span>
+                    <span>
+                      {w ? pick(isUltra && w.evolvedName ? w.evolvedName : w.name) : slot.id}
+                    </span>
+                    <span className="build-chip__lv">
+                      {isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
+                    </span>
                   </span>
                 );
               })}

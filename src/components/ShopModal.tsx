@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
+  AccountProgress,
   LocalizedText,
   SaveData,
   ShopCategory,
@@ -7,11 +8,13 @@ import type {
   ShopItemId,
 } from '../types/game';
 import { SHOP_ITEMS } from '../data/shop';
+import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
 export interface ShopModalProps {
   save: SaveData;
+  account?: AccountProgress;
   onPurchaseItem: (itemId: ShopItemId) => void;
   onToggleItem: (itemId: ShopItemId) => void;
   onClose: () => void;
@@ -21,6 +24,7 @@ type ShopFilterTab = 'all' | ShopCategory;
 
 const FILTER_TABS: Array<{ id: ShopFilterTab; label: LocalizedText }> = [
   { id: 'all', label: { 'zh-TW': '全部', en: 'All', ja: 'すべて' } },
+  { id: 'ultra', label: { 'zh-TW': '超限藍圖', en: 'Ultra', ja: 'ULTRA設計図' } },
   { id: 'relic', label: { 'zh-TW': '聖遺物', en: 'Relics', ja: '聖遺物' } },
   { id: 'armory', label: { 'zh-TW': '軍械專精', en: 'Armory', ja: '武器庫' } },
   { id: 'consumable', label: { 'zh-TW': '戰備道具', en: 'Consumables', ja: '消耗品' } },
@@ -30,18 +34,22 @@ const FILTER_TABS: Array<{ id: ShopFilterTab; label: LocalizedText }> = [
 const CATEGORY_LABELS: Record<ShopCategory, LocalizedText> = {
   relic: { 'zh-TW': '永久聖遺物', en: 'Relic', ja: '聖遺物' },
   armory: { 'zh-TW': '武裝專精', en: 'Armory', ja: '武器庫' },
+  ultra: { 'zh-TW': '★ 超限藍圖', en: '★ Ultra Blueprint', ja: '★ ULTRA設計図' },
   consumable: { 'zh-TW': '單場戰備', en: 'Consumable', ja: '消耗品' },
   modifier: { 'zh-TW': '試煉契約', en: 'Modifier', ja: '試練契約' },
 };
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   save,
+  account,
   onPurchaseItem,
   onToggleItem,
   onClose,
 }) => {
   const { pick } = useI18n();
   const [activeTab, setActiveTab] = useState<ShopFilterTab>('all');
+
+  const accountLevel = account?.level ?? save.account?.level ?? 1;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -71,6 +79,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       all: SHOP_ITEMS.length,
       relic: 0,
       armory: 0,
+      ultra: 0,
       consumable: 0,
       modifier: 0,
     };
@@ -105,7 +114,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const renderCard = (item: ShopItemDef) => {
     const isConsumable = item.category === 'consumable';
     const isModifier = item.category === 'modifier';
+    const isUltra = item.category === 'ultra';
     const isOwned = ownedSet.has(item.id);
+    const reqLevel = item.requiredAccountLevel ?? 1;
+    const isLevelLocked = !isOwned && reqLevel > accountLevel;
     const stock = isConsumable ? Math.max(0, consumables[item.id] ?? 0) : 0;
     const isArmed = isConsumable
       ? stock > 0 && enabledSet.has(item.id)
@@ -113,12 +125,24 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         ? isOwned && enabledSet.has(item.id)
         : false;
     const isMaxStock = isConsumable ? stock >= item.maxQuantity : isOwned;
-    const canAfford = !isMaxStock && save.gold >= item.cost;
+    const canAfford = !isMaxStock && !isLevelLocked && save.gold >= item.cost;
+
+    const ultraWeapon = isUltra && item.ultraWeaponId ? WEAPONS[item.ultraWeaponId] : undefined;
+    const synergyPassive =
+      ultraWeapon?.synergyPassive ? PASSIVES[ultraWeapon.synergyPassive] : undefined;
+
+    const lockLabel = pick({
+      'zh-TW': `需要帳號等級 LV ${reqLevel}`,
+      en: `Requires Account LV ${reqLevel}`,
+      ja: `アカウント LV ${reqLevel} が必要`,
+    });
 
     const cardClass = [
       'shop-card',
+      isUltra ? 'shop-card--ultra' : '',
       !isConsumable && isOwned && !isArmed ? 'shop-card--owned' : '',
       isArmed ? 'shop-card--armed' : '',
+      isLevelLocked ? 'shop-card--locked' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -136,16 +160,37 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <div className="shop-card__meta">
             <div className="shop-card__head-row">
               <div className="shop-card__name">{pick(item.name)}</div>
-              <span className="shop-card__cat">{pick(CATEGORY_LABELS[item.category])}</span>
+              <span className={`shop-card__cat ${isUltra ? 'shop-card__cat--ultra' : ''}`}>
+                {pick(CATEGORY_LABELS[item.category])}
+              </span>
             </div>
             <span className="shop-card__effect">{pick(item.effectLabel)}</span>
+
+            {isUltra && (
+              <div className="shop-card__ultra-req">
+                <span className="shop-card__ultra-pill">
+                  ⚔ {ultraWeapon ? pick(ultraWeapon.name) : ''} Lv 6
+                </span>
+                {synergyPassive && (
+                  <span className="shop-card__ultra-pill shop-card__ultra-pill--synergy">
+                    ✦ {pick({ 'zh-TW': '搭配秘寶', en: 'Synergy', ja: '共鳴秘宝' })}：
+                    {synergyPassive.icon} {pick(synergyPassive.name)}
+                  </span>
+                )}
+              </div>
+            )}
+
             <p className="shop-card__desc">{pick(item.description)}</p>
           </div>
         </div>
 
         <div className="shop-card__bottom">
           <div className="shop-card__stock">
-            {isConsumable ? (
+            {isLevelLocked ? (
+              <span className="shop-lock-badge" title={lockLabel}>
+                🔒 {lockLabel}
+              </span>
+            ) : isConsumable ? (
               <>
                 <span>
                   {pick({ 'zh-TW': '庫存', en: 'Stock', ja: '所持' })} x{stock} /{' '}
@@ -165,7 +210,27 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     : `○ ${pick({ 'zh-TW': '已解鎖（關閉）', en: 'UNLOCKED (OFF)', ja: '解放済（OFF）' })}`}
                 </span>
               ) : (
-                <span>{pick({ 'zh-TW': '永久解鎖・可自由切換', en: 'Permanent · Toggleable', ja: '恒久解放・切替可能' })}</span>
+                <span>
+                  {pick({
+                    'zh-TW': '永久解鎖・可自由切換',
+                    en: 'Permanent · Toggleable',
+                    ja: '恒久解放・切替可能',
+                  })}
+                </span>
+              )
+            ) : isUltra ? (
+              isOwned ? (
+                <span className="status-badge">
+                  ★ {pick({ 'zh-TW': '已解鎖超限進化', en: 'ULTRA UNLOCKED', ja: 'ULTRA解放済' })}
+                </span>
+              ) : (
+                <span>
+                  {pick({
+                    'zh-TW': `AC LV ${reqLevel} 解鎖購買`,
+                    en: `Unlocked at AC LV ${reqLevel}`,
+                    ja: `AC LV ${reqLevel} で購入可能`,
+                  })}
+                </span>
               )
             ) : isOwned ? (
               <span className="status-badge">
@@ -216,16 +281,24 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             {!isMaxStock ? (
               <button
                 type="button"
-                className="btn-gold shop-card__btn"
+                className={`btn-gold shop-card__btn ${
+                  isLevelLocked ? 'shop-card__btn--locked' : ''
+                }`}
                 disabled={!canAfford}
+                title={isLevelLocked ? lockLabel : undefined}
                 onClick={() => {
                   soundEngine.unlock();
+                  if (!canAfford) return;
                   soundEngine.playGold();
                   onPurchaseItem(item.id);
                 }}
               >
-                <span>🪙</span>
-                <span>{item.cost.toLocaleString()}</span>
+                <span>{isLevelLocked ? '🔒' : '🪙'}</span>
+                <span>
+                  {isLevelLocked
+                    ? `LV ${reqLevel}`
+                    : item.cost.toLocaleString()}
+                </span>
               </button>
             ) : isConsumable ? (
               <span className="status-badge">
@@ -265,14 +338,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </h2>
             <p className="modal-header__sub">
               {pick({
-                'zh-TW': '收藏永久聖遺物與武裝專精，或為下場出擊裝填戰備道具與試煉印記',
-                en: 'Acquire permanent relics & weapon masteries, or arm consumables & challenge seals for your next run',
-                ja: '恒久的な聖遺物・武装熟練を獲得し、次の出撃に向けて消耗品や試練の印を装備しよう',
+                'zh-TW': '解鎖超限武器藍圖、收藏永久聖遺物與武裝專精，或裝填下場戰備道具',
+                en: 'Unlock Ultra weapon blueprints, acquire permanent relics & masteries, or arm consumables for your next run',
+                ja: 'ULTRA武器設計図・恒久聖遺物・武装熟練を解放し、次の出撃に備えよう',
               })}
             </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              className="gold-pill shop-ac-pill"
+              title={pick({ 'zh-TW': '目前帳號等級', en: 'Current Account Level', ja: '現在のアカウントレベル' })}
+            >
+              <span aria-hidden="true">★</span>
+              <span>AC LV {accountLevel}</span>
+            </div>
             <div className="gold-pill">
               <span aria-hidden="true">🪙</span>
               <span>{save.gold.toLocaleString()}</span>
@@ -305,7 +385,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  className={`shop-tab ${active ? 'shop-tab--active' : ''}`}
+                  className={`shop-tab ${tab.id === 'ultra' ? 'shop-tab--ultra' : ''} ${
+                    active ? 'shop-tab--active' : ''
+                  }`}
                   onClick={() => {
                     soundEngine.unlock();
                     soundEngine.playUiClick();

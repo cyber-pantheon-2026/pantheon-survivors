@@ -1,12 +1,15 @@
 import React from 'react';
-import type { Locale } from '../types/game';
+import type { AccountProgress, Locale } from '../types/game';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
+import { AccountBadge } from './AccountMeter';
 
 export interface TopBarProps {
   gold: number;
+  account: AccountProgress;
   muted: boolean;
   onGoHome: () => void;
+  onOpenAccountMeter: () => void;
   onOpenShop: () => void;
   onOpenTalents: () => void;
   onOpenSave: () => void;
@@ -22,8 +25,10 @@ const LOCALE_OPTIONS: { code: Locale; label: string }[] = [
 
 export const TopBar: React.FC<TopBarProps> = ({
   gold,
+  account,
   muted,
   onGoHome,
+  onOpenAccountMeter,
   onOpenShop,
   onOpenTalents,
   onOpenSave,
@@ -60,6 +65,8 @@ export const TopBar: React.FC<TopBarProps> = ({
       </button>
 
       <div className="top-bar__actions">
+        <AccountBadge account={account} onClick={onOpenAccountMeter} compact />
+
         <div
           className="gold-pill"
           title={pick({ 'zh-TW': '持有星界金幣', en: 'Starlight Gold', ja: '所持ゴールド' })}

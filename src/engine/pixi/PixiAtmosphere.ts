@@ -204,6 +204,9 @@ export class PixiAtmosphere {
   private addLight(x: number, y: number, r: number, colorHex: number, intensity: number): void {
     const cap = Math.min(renderQuality.maxLights, MAX_LIGHTS);
     if (this.lightCount >= cap) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r <= 0 || !Number.isFinite(intensity) || intensity <= 0) {
+      return;
+    }
     const slot = this.lights[this.lightCount++];
     slot.x = x;
     slot.y = y;
@@ -237,7 +240,20 @@ export class PixiAtmosphere {
             ? Math.max(h.width * 3, 120)
             : h.radius * 1.4;
         if (h.x + r > minX && h.x - r < maxX && h.y + r > minY && h.y - r < maxY) {
-          this.addLight(h.x, h.y, r, parseHexColor(h.color, 0xfbbf24), 0.72);
+          const lightHex =
+            h.kind === 'light_beams'
+              ? h.heal
+                ? 0x4ade80
+                : 0xf43f5e
+              : parseHexColor(h.color, 0xfbbf24);
+          this.addLight(h.x, h.y, r, lightHex, h.kind === 'light_beams' && !h.heal ? 0.92 : 0.72);
+        }
+      }
+      if (w.merchantShrine) {
+        const ms = w.merchantShrine;
+        const mr = Math.max(160, ms.radius * 3.0);
+        if (ms.x + mr > minX && ms.x - mr < maxX && ms.y + mr > minY && ms.y - mr < maxY) {
+          this.addLight(ms.x, ms.y, mr * flick, 0xfbbf24, ms.playerInside ? 1.15 : 0.88);
         }
       }
       for (let i = 0; i < w.eventObjects.length; i++) {
@@ -276,6 +292,14 @@ export class PixiAtmosphere {
         this.addLight(ef.x, ef.y, ef.radius * 1.7, 0xa855f7, 0.85);
       } else if (ef.kind === 'revive_nova' || ef.kind === 'chest_burst' || ef.kind === 'shield_reflect') {
         this.addLight(ef.x, ef.y, ef.radius * 2, parseHexColor(ef.color, 0xfbbf24), ratio);
+      } else if (ef.kind === 'ult_supernova') {
+        this.addLight(ef.x, ef.y, ef.radius * 1.45, 0xfb7299, 1.5 * ratio);
+      } else if (ef.kind === 'ult_dragon_judgment') {
+        this.addLight(ef.x, ef.y, ef.radius * 1.35, 0x93c5fd, 1.45 * ratio);
+      } else if (ef.kind === 'ult_codex_sanctuary') {
+        this.addLight(ef.x, ef.y, ef.radius * 1.45, 0xfde68a, 1.4 * ratio);
+      } else if (ef.kind === 'ult_abyssal_singularity') {
+        this.addLight(ef.x, ef.y, ef.radius * 1.35, 0xa855f7, 1.35 * Math.max(0.45, ratio));
       }
     }
 
@@ -358,12 +382,14 @@ export class PixiAtmosphere {
     }
 
     const ambientHex = parseHexColor(art.ambient, 0x8a7cb2);
-    renderer.render({
-      container: this.lightScene,
-      target: this.lightRT,
-      clear: true,
-      clearColor: ambientHex,
-    });
+    if (!this.lightRT.destroyed && this.rtW > 0 && this.rtH > 0) {
+      renderer.render({
+        container: this.lightScene,
+        target: this.lightRT,
+        clear: true,
+        clearColor: ambientHex,
+      });
+    }
 
     // 2) Drifting fog tiling sprite
     const fogTex = this.textures.getFogTexture();
@@ -490,7 +516,7 @@ export class PixiAtmosphere {
 
     // 8) Abyss vision circle
     const vision = state.world?.visionRadius;
-    if (vision && vision > 0) {
+    if (vision && Number.isFinite(vision) && vision > 0 && Number.isFinite(state.player.x) && Number.isFinite(state.player.y)) {
       const px = state.player.x - camX + halfW;
       const py = state.player.y - camY + halfH;
       const R = vision * 1.25;

@@ -63,6 +63,24 @@ export const CHARACTER_REGISTRY: CharacterDef[] = [
       hpRegen: 0.3,
       projectileBonus: 1,
     },
+    ultimate: {
+      id: 'twin_star_supernova',
+      name: {
+        'zh-TW': '雙星超新星',
+        en: 'Twin-Star Supernova',
+        ja: 'ツインスター・スーパーノヴァ',
+      },
+      description: {
+        'zh-TW':
+          '引爆星輝粉金超新星衝擊波重創並擊退周遭敵潮，同時齊射追蹤星矢並進入 8 秒【星光超頻】（攻速 +45%、全武器彈數 +2）。',
+        en: 'Detonates a massive starry rose-gold supernova shockwave with homing star salvos, then grants 8s of Starlight Overdrive (+45% attack speed & +2 projectiles).',
+        ja: '星輝の薔薇金スーパーノヴァ衝撃波と追尾星矢を一斉炸裂させ、8秒間【スターライト・オーバードライブ】（攻撃速度 +45%・全弾数 +2）へ突入する。',
+      },
+      icon: '✦',
+      color: '#FB7299',
+      accentColor: '#FBBF24',
+      cooldownSec: 40,
+    },
     unlockCost: 0,
     tags: ['agile', 'projectile', 'starlight'],
   },
@@ -117,6 +135,24 @@ export const CHARACTER_REGISTRY: CharacterDef[] = [
       pickupRadius: 110,
       hpRegen: 0.5,
       projectileBonus: 0,
+    },
+    ultimate: {
+      id: 'white_dragon_judgment',
+      name: {
+        'zh-TW': '白龍審判・蒼穹裁決',
+        en: "White Dragon's Judgment",
+        ja: '白竜の審判',
+      },
+      description: {
+        'zh-TW':
+          '橫掃蒼穹的純白龍威裁決光束與 360° 龍翼風暴，猛烈擊退並焚燒周遭敵潮，同時向八方釋放無限穿透龍息波！',
+        en: 'Unleashes a sweeping draconic judgment beam & 360° wing-storm that blasts back and incinerates swarms while firing 8 radial piercing dragon waves.',
+        ja: '蒼穹を切り裂く白龍の裁決光線と360°龍翼暴風を放ち、周囲の敵潮を吹き飛ばして焼き払い、8方向へ貫通龍息波を放射する。',
+      },
+      icon: '❖',
+      color: '#E8E6F5',
+      accentColor: '#93C5FD',
+      cooldownSec: 45,
     },
     unlockCost: 0,
     tags: ['power', 'cleave', 'dragon'],
@@ -173,6 +209,24 @@ export const CHARACTER_REGISTRY: CharacterDef[] = [
       hpRegen: 1.5,
       projectileBonus: 0,
     },
+    ultimate: {
+      id: 'sacred_codex_sanctuary',
+      name: {
+        'zh-TW': '聖典輝光聖域',
+        en: 'Sacred Codex Sanctuary',
+        ja: '聖典サンクチュアリ',
+      },
+      description: {
+        'zh-TW':
+          '展開金色星芒大聖堂聖域，即時回復 40% 最大生命並賦予 4.5 秒無敵庇護，同時降下神聖天罰重創、緩速並感電周遭敵群。',
+        en: 'Restores 40% Max HP and grants 4.5s of invulnerability while calling down a golden starburst cathedral smite that slows and shocks nearby foes.',
+        ja: '黄金星芒の大聖堂聖域を展開し、最大HPの40%を即時回復＋4.5秒間無敵化しつつ、周囲の敵へ神聖天罰と減速・感電を叩き込む。',
+      },
+      icon: '☀',
+      color: '#EA580C',
+      accentColor: '#FDE68A',
+      cooldownSec: 35,
+    },
     unlockCost: 0,
     tags: ['sustain', 'cooldown', 'tank'],
   },
@@ -227,6 +281,24 @@ export const CHARACTER_REGISTRY: CharacterDef[] = [
       pickupRadius: 155,
       hpRegen: 0.4,
       projectileBonus: 0,
+    },
+    ultimate: {
+      id: 'abyssal_singularity',
+      name: {
+        'zh-TW': '深淵奇點・歸墟吞噬',
+        en: 'Abyssal Singularity',
+        ja: '深淵シンギュラリティ',
+      },
+      description: {
+        'zh-TW':
+          '於戰場召喚巨型量子深海黑洞，持續將周遭敵潮強行吸聚並冰蝕重創，於奇點坍縮時引爆毀滅性延遲內爆！',
+        en: 'Manifests a colossal quantum black hole that relentlessly drags nearby swarms inward with freezing abyssal ticks before a devastating delayed implosion!',
+        ja: '戦場に巨大な量子深海ブラックホールを召喚し、周囲の敵を容赦なく引きずり込んで氷蝕した後、崩壊時に壊滅的な遅延内爆を引き起こす！',
+      },
+      icon: '◉',
+      color: '#38BDF8',
+      accentColor: '#A855F7',
+      cooldownSec: 50,
     },
     unlockCost: 0,
     tags: ['aoe', 'magnet', 'abyss'],

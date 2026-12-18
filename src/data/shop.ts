@@ -12,6 +12,7 @@ export interface ShopBonuses {
   propDropMul: number;
   startingGoldBonus: number;
   weaponMastery: Partial<Record<WeaponId, number>>;
+  unlockedUltras: Set<WeaponId>;
   extraRevives: number;
   startMagnetDouble: boolean;
   goldRunMul: number;
@@ -25,6 +26,7 @@ export interface ShopBonuses {
  * Categories:
  * - `relic`: Permanent passive blessings active on every run once owned.
  * - `armory`: Permanent +20% Might weapon masteries for the 4 arcane armory weapons.
+ * - `ultra`: Permanent Lv 6 → ULTRA Weapon Evolution Blueprints gated by Account Level.
  * - `consumable`: Stackable (max 5) run-prep provisions; toggle Armed/Disarmed before launching.
  * - `modifier`: Permanent toggleable challenge seals for high-risk, high-reward runs.
  */
@@ -50,54 +52,9 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '✦',
     accentColor: '#fde047',
-    cost: 220,
+    cost: 280,
     maxQuantity: 1,
-  },
-  {
-    id: 'relic_valkyrie_signet',
-    category: 'relic',
-    name: {
-      'zh-TW': '女武神印戒',
-      en: 'Valkyrie Signet',
-      ja: 'ヴァルキリーの印章',
-    },
-    description: {
-      'zh-TW': '萬神殿近衛騎士配戴的緋金戰戒，讓所有攻擊更容易命中敵陣要害。',
-      en: 'A crimson-gold war signet worn by Pantheon valkyries, sharpening every strike into lethal crits.',
-      ja: '万神殿の戦乙女が帯びた緋金の印章。あらゆる攻撃の急所命中率を引き上げる。',
-    },
-    effectLabel: {
-      'zh-TW': '全武器暴擊率 +10%',
-      en: '+10% Crit Chance',
-      ja: 'クリティカル率 +10%',
-    },
-    icon: '⚔',
-    accentColor: '#fb7185',
-    cost: 340,
-    maxQuantity: 1,
-  },
-  {
-    id: 'relic_chrono_watch',
-    category: 'relic',
-    name: {
-      'zh-TW': '時序懷錶',
-      en: 'Chrono Pocket Watch',
-      ja: 'クロノ懐中時計',
-    },
-    description: {
-      'zh-TW': '撥快半刻時光的秘銀懷錶，出擊瞬間便以 Lv.2 姿態搶佔先機。',
-      en: 'A silver timepiece wound half a beat ahead, launching every run at Level 2 with an immediate upgrade draft.',
-      ja: '時を半拍進める銀の懐中時計。出撃と同時に Lv.2 から開始し先手を取る。',
-    },
-    effectLabel: {
-      'zh-TW': '開局直接從 Lv.2 開始',
-      en: 'Start Every Run at Lv.2',
-      ja: '出撃時に Lv.2 から開始',
-    },
-    icon: '⏱',
-    accentColor: '#a78bfa',
-    cost: 480,
-    maxQuantity: 1,
+    requiredAccountLevel: 1,
   },
   {
     id: 'relic_gilded_satchel',
@@ -119,8 +76,57 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '⚱',
     accentColor: '#f59e0b',
-    cost: 300,
+    cost: 360,
     maxQuantity: 1,
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'relic_valkyrie_signet',
+    category: 'relic',
+    name: {
+      'zh-TW': '女武神印戒',
+      en: 'Valkyrie Signet',
+      ja: 'ヴァルキリーの印章',
+    },
+    description: {
+      'zh-TW': '萬神殿近衛騎士配戴的緋金戰戒，讓所有攻擊更容易命中敵陣要害。',
+      en: 'A crimson-gold war signet worn by Pantheon valkyries, sharpening every strike into lethal crits.',
+      ja: '万神殿の戦乙女が帯びた緋金の印章。あらゆる攻撃の急所命中率を引き上げる。',
+    },
+    effectLabel: {
+      'zh-TW': '全武器暴擊率 +10%',
+      en: '+10% Crit Chance',
+      ja: 'クリティカル率 +10%',
+    },
+    icon: '⚔',
+    accentColor: '#fb7185',
+    cost: 540,
+    maxQuantity: 1,
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'relic_chrono_watch',
+    category: 'relic',
+    name: {
+      'zh-TW': '時序懷錶',
+      en: 'Chrono Pocket Watch',
+      ja: 'クロノ懐中時計',
+    },
+    description: {
+      'zh-TW': '撥快半刻時光的秘銀懷錶，出擊瞬間便以 Lv.2 姿態搶佔先機。',
+      en: 'A silver timepiece wound half a beat ahead, launching every run at Level 2 with an immediate upgrade draft.',
+      ja: '時を半拍進める銀の懐中時計。出撃と同時に Lv.2 から開始し先手を取る。',
+    },
+    effectLabel: {
+      'zh-TW': '開局直接從 Lv.2 開始',
+      en: 'Start Every Run at Lv.2',
+      ja: '出撃時に Lv.2 から開始',
+    },
+    icon: '⏱',
+    accentColor: '#a78bfa',
+    cost: 750,
+    maxQuantity: 1,
+    requiredAccountLevel: 3,
   },
 
   // --------------------------------------------------------- Armory Masteries
@@ -144,9 +150,10 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '❄',
     accentColor: '#7dd3fc',
-    cost: 360,
+    cost: 650,
     maxQuantity: 1,
     weaponMasteryId: 'frost_nova_ring',
+    requiredAccountLevel: 3,
   },
   {
     id: 'armory_reaper_blueprint',
@@ -168,33 +175,10 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '☽',
     accentColor: '#f43f5e',
-    cost: 380,
+    cost: 820,
     maxQuantity: 1,
     weaponMasteryId: 'crimson_scythe',
-  },
-  {
-    id: 'armory_singularity_core',
-    category: 'armory',
-    name: {
-      'zh-TW': '奇點重力核心',
-      en: 'Singularity Core',
-      ja: '特異点コア',
-    },
-    description: {
-      'zh-TW': '封存微型星核的紫晶容器，永久強化「重力奇點漩渦」的引力灼燒與內爆威力。',
-      en: 'An amethyst containment vessel permanently amplifying Gravity Singularity vortex burn and implosions.',
-      ja: '極小の星核を封じた紫晶コア。「グラビティ・シンギュラリティ」の渦と内爆威力を永久強化。',
-    },
-    effectLabel: {
-      'zh-TW': '重力奇點漩渦 威力 +20%',
-      en: 'Gravity Singularity +20% Might',
-      ja: 'グラビティ・シンギュラリティ 威力 +20%',
-    },
-    icon: '◉',
-    accentColor: '#a855f7',
-    cost: 420,
-    maxQuantity: 1,
-    weaponMasteryId: 'gravity_singularity',
+    requiredAccountLevel: 4,
   },
   {
     id: 'armory_aegis_codex',
@@ -216,35 +200,340 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '◈',
     accentColor: '#fbbf24',
-    cost: 400,
+    cost: 960,
     maxQuantity: 1,
     weaponMasteryId: 'aegis_mirrors',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'armory_singularity_core',
+    category: 'armory',
+    name: {
+      'zh-TW': '奇點重力核心',
+      en: 'Singularity Core',
+      ja: '特異点コア',
+    },
+    description: {
+      'zh-TW': '封存微型星核的紫晶容器，永久強化「重力奇點漩渦」的引力灼燒與內爆威力。',
+      en: 'An amethyst containment vessel permanently amplifying Gravity Singularity vortex burn and implosions.',
+      ja: '極小の星核を封じた紫晶コア。「グラビティ・シンギュラリティ」の渦と内爆威力を永久強化。',
+    },
+    effectLabel: {
+      'zh-TW': '重力奇點漩渦 威力 +20%',
+      en: 'Gravity Singularity +20% Might',
+      ja: 'グラビティ・シンギュラリティ 威力 +20%',
+    },
+    icon: '◉',
+    accentColor: '#a855f7',
+    cost: 1200,
+    maxQuantity: 1,
+    weaponMasteryId: 'gravity_singularity',
+    requiredAccountLevel: 5,
+  },
+
+  // ------------------------------------------------ Weapon Ultra Blueprints
+  {
+    id: 'ultra_twin_star',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：星冕極光陣',
+      en: 'ULTRA Blueprint: Astral Crown Constellation',
+      ja: 'ULTRA設計図：星冠極光陣',
+    },
+    description: {
+      'zh-TW': '解鎖「雙星軌輪」Lv.6 → ULTRA 終極覺醒！局內達成雙星軌輪 Lv.6 並持有「星輝王冠」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Twin Star Orbit! Reach Lv.6 and own Starlight Crown in-run to evolve.',
+      ja: '「ツインスター・オービット」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「スターライトクラウン」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖雙星軌輪 ULTRA · 需搭配星輝王冠',
+      en: 'Unlocks Twin Star ULTRA · Pairs w/ Starlight Crown',
+      ja: '双星軌輪 ULTRA 解放・共鳴：星輝王冠',
+    },
+    icon: '✦',
+    accentColor: '#fb7299',
+    cost: 650,
+    maxQuantity: 1,
+    ultraWeaponId: 'twin_star_orbit',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'ultra_dragon_arc',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：真龍蒼穹破',
+      en: 'ULTRA Blueprint: Sovereign Dragon Cleave',
+      ja: 'ULTRA設計図：真龍蒼穹破',
+    },
+    description: {
+      'zh-TW': '解鎖「白龍弧光斬」Lv.6 → ULTRA 終極覺醒！局內達成白龍弧光斬 Lv.6 並持有「熾焰餘燼」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Dragon Arc Breath! Reach Lv.6 and own Inferno Ember in-run to evolve.',
+      ja: '「白龍の弧光ブレス」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「インフェルノ・エンバー」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖白龍弧光斬 ULTRA · 需搭配熾焰餘燼',
+      en: 'Unlocks Dragon Arc ULTRA · Pairs w/ Inferno Ember',
+      ja: '白龍弧光斬 ULTRA 解放・共鳴：熾焰餘燼',
+    },
+    icon: '◈',
+    accentColor: '#93c5fd',
+    cost: 650,
+    maxQuantity: 1,
+    ultraWeaponId: 'dragon_arc_breath',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'ultra_saintess',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：神聖大聖堂',
+      en: 'ULTRA Blueprint: Cathedral of Radiance',
+      ja: 'ULTRA設計図：神聖大聖堂',
+    },
+    description: {
+      'zh-TW': '解鎖「聖女輝光聖域」Lv.6 → ULTRA 終極覺醒！局內達成聖女輝光聖域 Lv.6 並持有「聖盾聖杯」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Saintess Sanctuary! Reach Lv.6 and own Aegis Chalice in-run to evolve.',
+      ja: '「聖女の輝光聖域」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「イージスの聖杯」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖聖女輝光聖域 ULTRA · 需搭配聖盾聖杯',
+      en: 'Unlocks Saintess ULTRA · Pairs w/ Aegis Chalice',
+      ja: '聖女聖域 ULTRA 解放・共鳴：聖盾聖杯',
+    },
+    icon: '☀',
+    accentColor: '#f59e0b',
+    cost: 900,
+    maxQuantity: 1,
+    ultraWeaponId: 'saintess_sanctuary',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'ultra_abyssal',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：蒼淵冰海嘯',
+      en: 'ULTRA Blueprint: Abyssal Leviathan Surge',
+      ja: 'ULTRA設計図：蒼淵氷海嘯',
+    },
+    description: {
+      'zh-TW': '解鎖「深淵潮汐貫流」Lv.6 → ULTRA 終極覺醒！局內達成深淵潮汐貫流 Lv.6 並持有「永凍稜晶」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Abyssal Tidal Wave! Reach Lv.6 and own Frost Crystal in-run to evolve.',
+      ja: '「深淵の潮汐ビーム」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「フロスト・クリスタル」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖深淵潮汐貫流 ULTRA · 需搭配永凍稜晶',
+      en: 'Unlocks Abyssal Wave ULTRA · Pairs w/ Frost Crystal',
+      ja: '深淵潮汐 ULTRA 解放・共鳴：永凍稜晶',
+    },
+    icon: '〰',
+    accentColor: '#38bdf8',
+    cost: 900,
+    maxQuantity: 1,
+    ultraWeaponId: 'abyssal_tidal_wave',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'ultra_celestial_lance',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：極星貫穹槍',
+      en: 'ULTRA Blueprint: Hyperion Star Lance',
+      ja: 'ULTRA設計図：極星貫穹槍',
+    },
+    description: {
+      'zh-TW': '解鎖「天界貫星槍」Lv.6 → ULTRA 終極覺醒！局內達成天界貫星槍 Lv.6 並持有「時光沙漏」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Celestial Lance! Reach Lv.6 and own Chrono Hourglass in-run to evolve.',
+      ja: '「天界の貫星槍」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「クロノ・アワーグラス」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖天界貫星槍 ULTRA · 需搭配時光沙漏',
+      en: 'Unlocks Celestial Lance ULTRA · Pairs w/ Chrono Hourglass',
+      ja: '貫星槍 ULTRA 解放・共鳴：時光沙漏',
+    },
+    icon: '✧',
+    accentColor: '#fbbf24',
+    cost: 1300,
+    maxQuantity: 1,
+    ultraWeaponId: 'celestial_lance',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'ultra_void_lightning',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：雷霆天罰柱',
+      en: 'ULTRA Blueprint: Cataclysmic Void Tempest',
+      ja: 'ULTRA設計図：雷霆天罰柱',
+    },
+    description: {
+      'zh-TW': '解鎖「虛空天雷」Lv.6 → ULTRA 終極覺醒！局內達成虛空天雷 Lv.6 並持有「時光沙漏」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Void Lightning! Reach Lv.6 and own Chrono Hourglass in-run to evolve.',
+      ja: '「ヴォイド・ライトニング」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「クロノ・アワーグラス」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖虛空天雷 ULTRA · 需搭配時光沙漏',
+      en: 'Unlocks Void Lightning ULTRA · Pairs w/ Chrono Hourglass',
+      ja: '虚空天雷 ULTRA 解放・共鳴：時光沙漏',
+    },
+    icon: '⚡',
+    accentColor: '#a78bfa',
+    cost: 1750,
+    maxQuantity: 1,
+    ultraWeaponId: 'void_lightning',
+    requiredAccountLevel: 5,
+  },
+  {
+    id: 'ultra_meteor_butterfly',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：蝶火焚星雨',
+      en: 'ULTRA Blueprint: Starfire Seraphim Rain',
+      ja: 'ULTRA設計図：蝶火焚星雨',
+    },
+    description: {
+      'zh-TW': '解鎖「金蝶星隕雨」Lv.6 → ULTRA 終極覺醒！局內達成金蝶星隕雨 Lv.6 並持有「熾焰餘燼」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Meteor Butterfly! Reach Lv.6 and own Inferno Ember in-run to evolve.',
+      ja: '「金蝶の流星雨」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「インフェルノ・エンバー」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖金蝶星隕雨 ULTRA · 需搭配熾焰餘燼',
+      en: 'Unlocks Meteor Butterfly ULTRA · Pairs w/ Inferno Ember',
+      ja: '金蝶星隕雨 ULTRA 解放・共鳴：熾焰餘燼',
+    },
+    icon: '❖',
+    accentColor: '#f59e0b',
+    cost: 2300,
+    maxQuantity: 1,
+    ultraWeaponId: 'meteor_butterfly',
+    requiredAccountLevel: 6,
+  },
+  {
+    id: 'ultra_prism_boomerang',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：萬華鏡斬輪',
+      en: 'ULTRA Blueprint: Kaleidoscope Chakram',
+      ja: 'ULTRA設計図：万華鏡斬輪',
+    },
+    description: {
+      'zh-TW': '解鎖「稜鏡迴旋輪」Lv.6 → ULTRA 終極覺醒！局內達成稜鏡迴旋輪 Lv.6 並持有「疾風羽翼」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Prism Boomerang! Reach Lv.6 and own Hermes Wings in-run to evolve.',
+      ja: '「プリズム・ブーメラン」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「ヘルメスの翼」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖稜鏡迴旋輪 ULTRA · 需搭配疾風羽翼',
+      en: 'Unlocks Prism Boomerang ULTRA · Pairs w/ Hermes Wings',
+      ja: '稜鏡輪 ULTRA 解放・共鳴：疾風羽翼',
+    },
+    icon: '✴',
+    accentColor: '#6ee7b7',
+    cost: 2900,
+    maxQuantity: 1,
+    ultraWeaponId: 'prism_boomerang',
+    requiredAccountLevel: 7,
+  },
+  {
+    id: 'ultra_frost_nova',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：絕對零度冰獄',
+      en: 'ULTRA Blueprint: Absolute Zero Glacier',
+      ja: 'ULTRA設計図：絶対零度・氷獄',
+    },
+    description: {
+      'zh-TW': '解鎖「極霜冰環」Lv.6 → ULTRA 終極覺醒！局內達成極霜冰環 Lv.6 並持有「永凍稜晶」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Frost Nova Ring! Reach Lv.6 and own Frost Crystal in-run to evolve.',
+      ja: '「フロストノヴァ・リング」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「フロスト・クリスタル」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖極霜冰環 ULTRA · 需搭配永凍稜晶',
+      en: 'Unlocks Frost Nova ULTRA · Pairs w/ Frost Crystal',
+      ja: '極霜冰環 ULTRA 解放・共鳴：永凍稜晶',
+    },
+    icon: '❄',
+    accentColor: '#7dd3fc',
+    cost: 3400,
+    maxQuantity: 1,
+    ultraWeaponId: 'frost_nova_ring',
+    requiredAccountLevel: 8,
+  },
+  {
+    id: 'ultra_crimson_scythe',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：血月處決雙鐮',
+      en: 'ULTRA Blueprint: Bloodmoon Reaper Scythe',
+      ja: 'ULTRA設計図：血月処刑の大鎌',
+    },
+    description: {
+      'zh-TW': '解鎖「緋紅奪命鐮」Lv.6 → ULTRA 終極覺醒！局內達成緋紅奪命鐮 Lv.6 並持有「熾焰餘燼」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Crimson Scythe! Reach Lv.6 and own Inferno Ember in-run to evolve.',
+      ja: '「クリムゾン・サイズ」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「インフェルノ・エンバー」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖緋紅奪命鐮 ULTRA · 需搭配熾焰餘燼',
+      en: 'Unlocks Crimson Scythe ULTRA · Pairs w/ Inferno Ember',
+      ja: '緋紅奪命鐮 ULTRA 解放・共鳴：熾焰餘燼',
+    },
+    icon: '☽',
+    accentColor: '#f43f5e',
+    cost: 4000,
+    maxQuantity: 1,
+    ultraWeaponId: 'crimson_scythe',
+    requiredAccountLevel: 9,
+  },
+  {
+    id: 'ultra_gravity_singularity',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：虛無坍縮黑洞',
+      en: 'ULTRA Blueprint: Event Horizon Collapse',
+      ja: 'ULTRA設計図：事象の地平線・崩壊',
+    },
+    description: {
+      'zh-TW': '解鎖「重力奇點漩渦」Lv.6 → ULTRA 終極覺醒！局內達成重力奇點漩渦 Lv.6 並持有「星海羅盤」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Gravity Singularity! Reach Lv.6 and own Magnet Compass in-run to evolve.',
+      ja: '「グラビティ・シンギュラリティ」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「星海コンパス」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖重力奇點漩渦 ULTRA · 需搭配星海羅盤',
+      en: 'Unlocks Gravity Singularity ULTRA · Pairs w/ Magnet Compass',
+      ja: '重力奇點 ULTRA 解放・共鳴：星海羅盤',
+    },
+    icon: '◉',
+    accentColor: '#a855f7',
+    cost: 4800,
+    maxQuantity: 1,
+    ultraWeaponId: 'gravity_singularity',
+    requiredAccountLevel: 10,
+  },
+  {
+    id: 'ultra_aegis_mirrors',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：神輝雷鏡壁壘',
+      en: 'ULTRA Blueprint: Celestial Thunder Aegis',
+      ja: 'ULTRA設計図：神輝雷鏡の防壁',
+    },
+    description: {
+      'zh-TW': '解鎖「天盾星鏡陣」Lv.6 → ULTRA 終極覺醒！局內達成天盾星鏡陣 Lv.6 並持有「聖盾聖杯」即可觸發超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Aegis Mirrors! Reach Lv.6 and own Aegis Chalice in-run to evolve.',
+      ja: '「イージス・ミラーズ」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「イージスの聖杯」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖天盾星鏡陣 ULTRA · 需搭配聖盾聖杯',
+      en: 'Unlocks Aegis Mirrors ULTRA · Pairs w/ Aegis Chalice',
+      ja: '天盾星鏡陣 ULTRA 解放・共鳴：聖盾聖杯',
+    },
+    icon: '◈',
+    accentColor: '#fde047',
+    cost: 5800,
+    maxQuantity: 1,
+    ultraWeaponId: 'aegis_mirrors',
+    requiredAccountLevel: 12,
   },
 
   // ------------------------------------------------------------- Consumables
-  {
-    id: 'consumable_dawn_elixir',
-    category: 'consumable',
-    name: {
-      'zh-TW': '晨曦復甦藥水',
-      en: 'Dawn Revival Elixir',
-      ja: '暁の蘇生薬',
-    },
-    description: {
-      'zh-TW': '裝備後於下場出擊時消耗 1 瓶，賦予額外 1 次戰場復活機會。',
-      en: 'Arm for your next run (consumes 1 charge on deploy) to gain +1 extra Revival on the battlefield.',
-      ja: '装備して出撃すると1本消費し、その挑戦中のみ復活回数を +1 追加する。',
-    },
-    effectLabel: {
-      'zh-TW': '下場出擊 復活次數 +1',
-      en: '+1 Extra Revive (Next Run)',
-      ja: '次回出撃 復活回数 +1',
-    },
-    icon: '⚗',
-    accentColor: '#34d399',
-    cost: 160,
-    maxQuantity: 5,
-  },
   {
     id: 'consumable_magnet_scroll',
     category: 'consumable',
@@ -265,8 +554,33 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '📜',
     accentColor: '#38bdf8',
-    cost: 120,
+    cost: 240,
     maxQuantity: 5,
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'consumable_dawn_elixir',
+    category: 'consumable',
+    name: {
+      'zh-TW': '晨曦復甦藥水',
+      en: 'Dawn Revival Elixir',
+      ja: '暁の蘇生薬',
+    },
+    description: {
+      'zh-TW': '裝備後於下場出擊時消耗 1 瓶，賦予額外 1 次戰場復活機會。',
+      en: 'Arm for your next run (consumes 1 charge on deploy) to gain +1 extra Revival on the battlefield.',
+      ja: '装備して出撃すると1本消費し、その挑戦中のみ復活回数を +1 追加する。',
+    },
+    effectLabel: {
+      'zh-TW': '下場出擊 復活次數 +1',
+      en: '+1 Extra Revive (Next Run)',
+      ja: '次回出撃 復活回数 +1',
+    },
+    icon: '⚗',
+    accentColor: '#34d399',
+    cost: 320,
+    maxQuantity: 5,
+    requiredAccountLevel: 2,
   },
   {
     id: 'consumable_fortune_charm',
@@ -288,8 +602,9 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '✧',
     accentColor: '#facc15',
-    cost: 180,
+    cost: 420,
     maxQuantity: 5,
+    requiredAccountLevel: 3,
   },
 
   // ------------------------------------------------------ Challenge Modifiers
@@ -313,8 +628,9 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     icon: '🩸',
     accentColor: '#dc2626',
-    cost: 650,
+    cost: 1800,
     maxQuantity: 1,
+    requiredAccountLevel: 6,
   },
 ];
 
@@ -365,7 +681,7 @@ export function getTotalSpentShopGold(shop?: ShopSaveState): number {
 
 /**
  * Aggregates all active run bonuses from owned Relics, Armory Masteries,
- * armed Consumables (with stock > 0), and enabled Challenge Modifiers.
+ * ULTRA Blueprints, armed Consumables (with stock > 0), and enabled Challenge Modifiers.
  */
 export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
   const bonuses: ShopBonuses = {
@@ -375,6 +691,7 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     propDropMul: 1,
     startingGoldBonus: 0,
     weaponMastery: {},
+    unlockedUltras: new Set<WeaponId>(),
     extraRevives: 0,
     startMagnetDouble: false,
     goldRunMul: 1,
@@ -403,11 +720,13 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     bonuses.propDropMul *= 1.25;
   }
 
-  // Permanent Armory Masteries (+20% Might per owned mastery)
+  // Permanent Armory Masteries (+20% Might) & ULTRA Blueprints
   for (const item of SHOP_ITEMS) {
     if (item.category === 'armory' && item.weaponMasteryId && owned.has(item.id)) {
       bonuses.weaponMastery[item.weaponMasteryId] =
         (bonuses.weaponMastery[item.weaponMasteryId] ?? 0) + 0.2;
+    } else if (item.category === 'ultra' && item.ultraWeaponId && owned.has(item.id)) {
+      bonuses.unlockedUltras.add(item.ultraWeaponId);
     }
   }
 

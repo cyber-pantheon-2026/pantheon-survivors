@@ -22,6 +22,7 @@ import type {
   EnemyEntity,
   EventObjectState,
   HazardState,
+  MerchantShrineState,
   StageTheme,
   TelegraphState,
 } from '../../types/game';
@@ -136,8 +137,34 @@ function byY(a: EnemyEntity, b: EnemyEntity): number {
   return a.y - b.y;
 }
 
+function safeFin(v: number, fallback = 0): number {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function validPoint(x: number, y: number): boolean {
+  return Number.isFinite(x) && Number.isFinite(y);
+}
+
+function validCircle(x: number, y: number, r: number): boolean {
+  return r > 0 && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r);
+}
+
+function isUltraGoldAccent(color?: string): boolean {
+  if (!color) return false;
+  const c = color.toLowerCase();
+  return (
+    c === '#fde68a' ||
+    c === '#fbbf24' ||
+    c === '#fef08a' ||
+    c === '#f7dfa4' ||
+    c === '#ffd700' ||
+    c === '#fff7d6'
+  );
+}
+
 export class PixiGameRenderer {
   readonly ready: Promise<boolean>;
+  public onFatalError: ((err: unknown) => void) | null = null;
 
   private app: Application | null = null;
   private textures: PixiTextureBank | null = null;
@@ -145,8 +172,31 @@ export class PixiGameRenderer {
   private atmosphere: PixiAtmosphere | null = null;
 
   private _backend: 'webgpu' | 'webgl' | 'canvas2d' = 'canvas2d';
+  private _hasFatalError = false;
+  private consecutiveRenderErrors = 0;
+  private contextLostCanvas: HTMLCanvasElement | null = null;
   private isReady = false;
   private destroyed = false;
+
+  private readonly handleContextLost = (ev: Event): void => {
+    ev.preventDefault();
+    this._hasFatalError = true;
+    this.isReady = false;
+    this.unhookFx();
+    if (this.app?.canvas) this.app.canvas.style.display = 'none';
+    console.error('[PixiGameRenderer] WebGL context lost — signalling fatal error');
+    this.onFatalError?.(new Error('webglcontextlost'));
+  };
+
+  private sortRefX = 0;
+  private sortRefY = 0;
+  private readonly byDistToPlayer = (a: EnemyEntity, b: EnemyEntity): number => {
+    const dax = a.x - this.sortRefX;
+    const day = a.y - this.sortRefY;
+    const dbx = b.x - this.sortRefX;
+    const dby = b.y - this.sortRefY;
+    return dax * dax + day * day - (dbx * dbx + dby * dby);
+  };
 
   private width: number;
   private height: number;
@@ -163,6 +213,7 @@ export class PixiGameRenderer {
   private pickupLayer!: Container;
   private shadowLayer!: Container;
   private propLayer!: Container;
+  private merchantBadgeSprite!: Sprite;
   private enemyLayer!: Container;
   private playerSprite!: Sprite;
   private playerFlashSprite!: Sprite;
@@ -262,6 +313,10 @@ export class PixiGameRenderer {
     return this._backend;
   }
 
+  get hasFatalError(): boolean {
+    return this._hasFatalError;
+  }
+
   get particleCount(): number {
     return this.particles ? this.particles.count : 0;
   }
@@ -308,6 +363,8 @@ export class PixiGameRenderer {
       canvas.style.display = 'block';
       canvas.style.pointerEvents = 'none';
       canvas.style.zIndex = '1';
+      canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
+      this.contextLostCanvas = canvas;
       this.host.appendChild(canvas);
 
       this.app = app;
@@ -376,6 +433,9 @@ export class PixiGameRenderer {
     this.pickupLayer = new Container();
     this.shadowLayer = new Container();
     this.propLayer = new Container();
+    this.merchantBadgeSprite = new Sprite(this.textures?.merchantBadgeTex ?? Texture.EMPTY);
+    this.merchantBadgeSprite.anchor.set(0.5, 0.5);
+    this.merchantBadgeSprite.visible = false;
     this.enemyLayer = new Container();
     this.playerSprite = new Sprite(Texture.EMPTY);
     this.playerSprite.anchor.set(0.5, 1);
@@ -394,6 +454,7 @@ export class PixiGameRenderer {
       this.pickupLayer,
       this.shadowLayer,
       this.propLayer,
+      this.merchantBadgeSprite,
       this.enemyLayer,
       this.playerSprite,
       this.playerFlashSprite,
@@ -535,6 +596,7 @@ export class PixiGameRenderer {
   }
 
   private spawnGpuDamage(x: number, y: number, value: number, opts: SpawnDamageOpts = {}): void {
+    if (!validPoint(x, y) || !Number.isFinite(value)) return;
     const tier = opts.tier ?? 'normal';
     const tid = opts.targetId ?? -1;
     if (tid >= 0) {
@@ -579,6 +641,9 @@ export class PixiGameRenderer {
     width: number,
     squash: number
   ): void {
+    if (!validPoint(x, y) || !Number.isFinite(r0) || !Number.isFinite(r1) || !Number.isFinite(life) || life <= 0) {
+      return;
+    }
     let slot: GpuRingItem | null = null;
     let oldest = this.rings[0];
     for (let i = 0; i < this.rings.length; i++) {
@@ -610,6 +675,7 @@ export class PixiGameRenderer {
     width: number,
     height: number
   ): void {
+    if (!validPoint(x, y) || !Number.isFinite(life) || life <= 0) return;
     let slot: GpuPillarItem | null = null;
     let oldest = this.pillars[0];
     for (let i = 0; i < this.pillars.length; i++) {
@@ -632,163 +698,205 @@ export class PixiGameRenderer {
   }
 
   // ------------------------------------------------------------------ Main Frame Render
-  render(state: RenderFrameState, fx: FxDirector, dt: number): void {
-    if (!this.isReady || !this.app || !this.textures || !this.particles || !this.atmosphere || this.destroyed) {
-      return;
+  render(state: RenderFrameState, fx: FxDirector, dt: number): boolean {
+    if (
+      !this.isReady ||
+      !this.app ||
+      !this.textures ||
+      !this.particles ||
+      !this.atmosphere ||
+      this.destroyed ||
+      this._hasFatalError
+    ) {
+      return false;
     }
 
-    const t0 = performance.now();
-    this.ensureFxHooked(fx);
+    try {
+      const t0 = performance.now();
+      this.ensureFxHooked(fx);
 
-    const { width, height, time } = state;
-    if (width !== this.width || height !== this.height) {
-      this.resize(width, height, this.dpr);
+      // Detach any hidden damagePool sprites BEFORE flushing deferred glyph destroys
+      // so ZERO sprite ever holds a destroyed Texture handle!
+      for (let i = 0; i < this.damagePool.length; i++) {
+        const dsp = this.damagePool[i];
+        if (!dsp.visible && dsp.texture !== Texture.EMPTY) {
+          dsp.texture = Texture.EMPTY;
+        }
+      }
+      this.textures.flushDeferredDestroys();
+
+      const width = Math.max(1, safeFin(state.width, this.width));
+      const height = Math.max(1, safeFin(state.height, this.height));
+      const time = safeFin(state.time, 0);
+      if (width !== this.width || height !== this.height) {
+        this.resize(width, height, this.dpr);
+      }
+
+      const rawDt = safeFin(dt, 0.016);
+      const safeDt = rawDt > 0.05 ? 0.05 : rawDt < 0 ? 0 : rawDt;
+      const textures = this.textures;
+      const art = STAGE_ART[state.theme.tileStyle];
+      const so = fx.shakeOffset;
+      const soX = safeFin(so.x, 0);
+      const soY = safeFin(so.y, 0);
+      const soRot = Math.max(-0.5, Math.min(0.5, safeFin(so.rot, 0)));
+      const camX = safeFin(state.cameraX, 0) + safeFin(state.shakeX, 0) + soX;
+      const camY = safeFin(state.cameraY, 0) + safeFin(state.shakeY, 0) + soY;
+      const halfW = width * 0.5;
+      const halfH = height * 0.5;
+      const margin = 96;
+      const minX = camX - halfW - margin;
+      const maxX = camX + halfW + margin;
+      const minY = camY - halfH - margin;
+      const maxY = camY + halfH + margin;
+
+      // Camera shake rotation around screen center
+      if (Math.abs(soRot) > 0.0002) {
+        this.shakeRoot.pivot.set(halfW, halfH);
+        this.shakeRoot.position.set(halfW, halfH);
+        this.shakeRoot.rotation = soRot;
+      } else {
+        this.shakeRoot.pivot.set(0, 0);
+        this.shakeRoot.position.set(0, 0);
+        this.shakeRoot.rotation = 0;
+      }
+
+      // 1) Floor TilingSprite + anti-tiling macro blotches
+      const tileTex = textures.getStageTileTexture(state.theme.tileStyle);
+      if (tileTex && !tileTex.destroyed) {
+        if (this.floorTile.texture !== tileTex) this.floorTile.texture = tileTex;
+        this.floorTile.visible = true;
+        this.floorTile.tileScale.set(art.tileScale, art.tileScale);
+        this.floorTile.tilePosition.set(halfW - camX, halfH - camY);
+      } else {
+        this.floorTile.visible = false;
+      }
+
+      const fogTex = textures.getFogTexture();
+      if (fogTex && !fogTex.destroyed && art.macroAlpha > 0) {
+        if (this.macroTile.texture !== fogTex) this.macroTile.texture = fogTex;
+        this.macroTile.visible = true;
+        this.macroTile.alpha = art.macroAlpha;
+        this.macroTile.tileScale.set(7, 7);
+        this.macroTile.tilePosition.set(halfW - camX + 97, halfH - camY + 211);
+      } else {
+        this.macroTile.visible = false;
+      }
+
+      // Position world layers
+      const ox = halfW - camX;
+      const oy = halfH - camY;
+      this.worldLayer.position.set(ox, oy);
+      this.emissiveWorldLayer.position.set(ox, oy);
+
+      // Clear per-frame Graphics
+      const groundGfx = this.groundFxGfx;
+      const worldGfx = this.worldFxGfx;
+      const specGfx = this.spectacleGfx;
+      const screenGfx = this.screenOverlayGfx;
+      groundGfx.clear();
+      worldGfx.clear();
+      specGfx.clear();
+      screenGfx.clear();
+
+      let glowIdx = 0;
+      const nextGroundGlow = (): Sprite | null =>
+        glowIdx < GROUND_GLOW_POOL_CAP ? this.groundGlowPool[glowIdx++] : null;
+
+      let shadowIdx = 0;
+      const nextShadow = (): Sprite | null =>
+        shadowIdx < SHADOW_POOL_CAP ? this.shadowPool[shadowIdx++] : null;
+
+      // 2) World-anchored decals (pooled Sprites)
+      this.renderDecals(textures, art, minX, maxX, minY, maxY);
+
+      // 3) Ground hazards, telegraphs, event objects & Merchant Shrine
+      const world = state.world;
+      if (world) {
+        this.renderHazardsGround(groundGfx, world.hazards, time, textures, nextGroundGlow);
+        this.renderTelegraphs(groundGfx, world.telegraphs, time);
+        this.renderEventObjects(groundGfx, world.eventObjects, time, textures, nextGroundGlow);
+        this.renderMerchantShrine(groundGfx, world.merchantShrine, time, textures, nextGroundGlow);
+      } else {
+        this.merchantBadgeSprite.visible = false;
+      }
+
+      // 4) Sanctuary aura & ground effects (meteor zones, pulses, frost nova, gravity vortex, ultimates)
+      this.renderSanctuaryAura(groundGfx, state, textures, nextGroundGlow);
+      this.renderGroundEffects(groundGfx, state, textures, nextGroundGlow);
+
+      // 5) Pickups (pooled Sprites + chest beams)
+      this.renderPickups(state, textures, minX, maxX, minY, maxY, nextGroundGlow);
+
+      // 6) Destructible Props (pooled Sprites + shadows + hit flash + HP bars)
+      this.renderProps(world?.props, time, textures, worldGfx, minX, maxX, minY, maxY, nextShadow, nextGroundGlow);
+
+      // 7) Enemies & Bosses (1,200 pooled Sprites, closest-first prioritized!)
+      const enemiesDrawn = this.renderEnemies(
+        state,
+        fx,
+        textures,
+        worldGfx,
+        minX,
+        maxX,
+        minY,
+        maxY,
+        nextShadow,
+        nextGroundGlow
+      );
+
+      // 8) Player (8-dir outlined sprite + contact shadow + hit flash + HP bar + Aegis/Frenzy)
+      this.renderPlayer(state, fx, textures, worldGfx, nextShadow);
+
+      // 9) Orbitals, Player Projectiles, Enemy Projectiles
+      this.renderOrbitals(state, textures);
+      this.renderProjectiles(state, textures, worldGfx, minX, maxX, minY, maxY);
+
+      // 10) Foreground geometric combat FX & top hazards
+      this.renderForegroundEffects(worldGfx, state);
+      if (world) {
+        this.renderHazardsTop(worldGfx, world.hazards, time, textures, nextGroundGlow);
+      }
+
+      // Hide unused ground glows & shadows
+      for (let i = glowIdx; i < GROUND_GLOW_POOL_CAP; i++) this.groundGlowPool[i].visible = false;
+      for (let i = shadowIdx; i < SHADOW_POOL_CAP; i++) this.shadowPool[i].visible = false;
+
+      // 11) GPU Atmosphere (hardware multiply lightmap + fog + bloom + vignette + specials)
+      this.atmosphere.update(this.app.renderer, state, art, camX, camY, fx.lightingEnabled);
+
+      // 12) Spectacle rings/pillars + 12,000-slot GPU ParticleContainer + Damage Numbers
+      this.renderSpectacleWorld(specGfx, safeDt, textures);
+      this.particles.update(safeDt);
+      this.renderDamageNumbers(safeDt, textures);
+
+      // 13) Screen-space overlays (rays, boss arrival letterbox, flash, offscreen indicators, joystick)
+      this.renderScreenOverlays(screenGfx, state, fx, camX, camY);
+
+      // Flush single PixiJS GPU frame!
+      this.app.render();
+
+      this.consecutiveRenderErrors = 0;
+
+      // Update FxDirector telemetry
+      const renderMs = performance.now() - t0;
+      fx.stats.lastMs = renderMs;
+      fx.stats.renderMs = fx.stats.renderMs === 0 ? renderMs : fx.stats.renderMs * 0.92 + renderMs * 0.08;
+      fx.stats.enemiesDrawn = enemiesDrawn;
+      fx.stats.particles = this.particles.count;
+      fx.stats.lights = this.atmosphere.lastLightCount;
+      return true;
+    } catch (err) {
+      this.consecutiveRenderErrors++;
+      console.error('[PixiGameRenderer] Render frame error:', err);
+      if (this.consecutiveRenderErrors >= 3) {
+        this._hasFatalError = true;
+        this.unhookFx();
+        if (this.app?.canvas) this.app.canvas.style.display = 'none';
+        this.onFatalError?.(err);
+      }
+      return false;
     }
-
-    const safeDt = dt > 0.05 ? 0.05 : dt < 0 ? 0 : dt;
-    const textures = this.textures;
-    const art = STAGE_ART[state.theme.tileStyle];
-    const so = fx.shakeOffset;
-    const camX = state.cameraX + state.shakeX + so.x;
-    const camY = state.cameraY + state.shakeY + so.y;
-    const halfW = width * 0.5;
-    const halfH = height * 0.5;
-    const margin = 96;
-    const minX = camX - halfW - margin;
-    const maxX = camX + halfW + margin;
-    const minY = camY - halfH - margin;
-    const maxY = camY + halfH + margin;
-
-    // Camera shake rotation around screen center
-    if (Math.abs(so.rot) > 0.0002) {
-      this.shakeRoot.pivot.set(halfW, halfH);
-      this.shakeRoot.position.set(halfW, halfH);
-      this.shakeRoot.rotation = so.rot;
-    } else {
-      this.shakeRoot.pivot.set(0, 0);
-      this.shakeRoot.position.set(0, 0);
-      this.shakeRoot.rotation = 0;
-    }
-
-    // 1) Floor TilingSprite + anti-tiling macro blotches
-    const tileTex = textures.getStageTileTexture(state.theme.tileStyle);
-    if (tileTex) {
-      if (this.floorTile.texture !== tileTex) this.floorTile.texture = tileTex;
-      this.floorTile.visible = true;
-      this.floorTile.tileScale.set(art.tileScale, art.tileScale);
-      this.floorTile.tilePosition.set(halfW - camX, halfH - camY);
-    } else {
-      this.floorTile.visible = false;
-    }
-
-    const fogTex = textures.getFogTexture();
-    if (fogTex && art.macroAlpha > 0) {
-      if (this.macroTile.texture !== fogTex) this.macroTile.texture = fogTex;
-      this.macroTile.visible = true;
-      this.macroTile.alpha = art.macroAlpha;
-      this.macroTile.tileScale.set(7, 7);
-      this.macroTile.tilePosition.set(halfW - camX + 97, halfH - camY + 211);
-    } else {
-      this.macroTile.visible = false;
-    }
-
-    // Position world layers
-    const ox = halfW - camX;
-    const oy = halfH - camY;
-    this.worldLayer.position.set(ox, oy);
-    this.emissiveWorldLayer.position.set(ox, oy);
-
-    // Clear per-frame Graphics
-    const groundGfx = this.groundFxGfx;
-    const worldGfx = this.worldFxGfx;
-    const specGfx = this.spectacleGfx;
-    const screenGfx = this.screenOverlayGfx;
-    groundGfx.clear();
-    worldGfx.clear();
-    specGfx.clear();
-    screenGfx.clear();
-
-    let glowIdx = 0;
-    const nextGroundGlow = (): Sprite | null =>
-      glowIdx < GROUND_GLOW_POOL_CAP ? this.groundGlowPool[glowIdx++] : null;
-
-    let shadowIdx = 0;
-    const nextShadow = (): Sprite | null =>
-      shadowIdx < SHADOW_POOL_CAP ? this.shadowPool[shadowIdx++] : null;
-
-    // 2) World-anchored decals (pooled Sprites)
-    this.renderDecals(textures, art, minX, maxX, minY, maxY);
-
-    // 3) Ground hazards, telegraphs, event objects
-    const world = state.world;
-    if (world) {
-      this.renderHazardsGround(groundGfx, world.hazards, time, textures, nextGroundGlow);
-      this.renderTelegraphs(groundGfx, world.telegraphs, time);
-      this.renderEventObjects(groundGfx, world.eventObjects, time, textures, nextGroundGlow);
-    }
-
-    // 4) Sanctuary aura & ground effects (meteor zones, pulses, frost nova, gravity vortex)
-    this.renderSanctuaryAura(groundGfx, state, textures, nextGroundGlow);
-    this.renderGroundEffects(groundGfx, state, textures, nextGroundGlow);
-
-    // 5) Pickups (pooled Sprites + chest beams)
-    this.renderPickups(state, textures, minX, maxX, minY, maxY, nextGroundGlow);
-
-    // 6) Destructible Props (pooled Sprites + shadows + hit flash + HP bars)
-    this.renderProps(world?.props, time, textures, worldGfx, minX, maxX, minY, maxY, nextShadow, nextGroundGlow);
-
-    // 7) Enemies & Bosses (1,200 pooled Sprites!)
-    const enemiesDrawn = this.renderEnemies(
-      state,
-      fx,
-      textures,
-      worldGfx,
-      minX,
-      maxX,
-      minY,
-      maxY,
-      nextShadow,
-      nextGroundGlow
-    );
-
-    // 8) Player (8-dir outlined sprite + contact shadow + hit flash + HP bar + Aegis/Frenzy)
-    this.renderPlayer(state, fx, textures, worldGfx, nextShadow);
-
-    // 9) Orbitals, Player Projectiles, Enemy Projectiles
-    this.renderOrbitals(state, textures);
-    this.renderProjectiles(state, textures, worldGfx, minX, maxX, minY, maxY);
-
-    // 10) Foreground geometric combat FX & top hazards
-    this.renderForegroundEffects(worldGfx, state);
-    if (world) {
-      this.renderHazardsTop(worldGfx, world.hazards, time, textures, nextGroundGlow);
-    }
-
-    // Hide unused ground glows & shadows
-    for (let i = glowIdx; i < GROUND_GLOW_POOL_CAP; i++) this.groundGlowPool[i].visible = false;
-    for (let i = shadowIdx; i < SHADOW_POOL_CAP; i++) this.shadowPool[i].visible = false;
-
-    // 11) GPU Atmosphere (hardware multiply lightmap + fog + bloom + vignette + specials)
-    this.atmosphere.update(this.app.renderer, state, art, camX, camY, fx.lightingEnabled);
-
-    // 12) Spectacle rings/pillars + 12,000-slot GPU ParticleContainer + Damage Numbers
-    this.renderSpectacleWorld(specGfx, safeDt, textures);
-    this.particles.update(safeDt);
-    this.renderDamageNumbers(safeDt, textures);
-
-    // 13) Screen-space overlays (rays, boss arrival letterbox, flash, offscreen indicators, joystick)
-    this.renderScreenOverlays(screenGfx, state, fx, camX, camY);
-
-    // Flush single PixiJS GPU frame!
-    this.app.render();
-
-    // Update FxDirector telemetry
-    const renderMs = performance.now() - t0;
-    fx.stats.lastMs = renderMs;
-    fx.stats.renderMs = fx.stats.renderMs === 0 ? renderMs : fx.stats.renderMs * 0.92 + renderMs * 0.08;
-    fx.stats.enemiesDrawn = enemiesDrawn;
-    fx.stats.particles = this.particles.count;
-    fx.stats.lights = this.atmosphere.lastLightCount;
   }
 
   // ------------------------------------------------------------------ Decals
@@ -848,7 +956,7 @@ export class PixiGameRenderer {
     nextGlow: () => Sprite | null
   ): void {
     const aura = state.sanctuaryAura;
-    if (!aura.active || aura.radius <= 0) return;
+    if (!aura.active || !validCircle(state.player.x, state.player.y, aura.radius)) return;
     const { player, time } = state;
     const r = aura.radius;
     const breathe = 1 + 0.025 * Math.sin(time * 2.4);
@@ -895,6 +1003,10 @@ export class PixiGameRenderer {
     }
 
     g.circle(player.x, player.y, r * 0.985 * breathe).stroke({ width: 2.5, color: accHex, alpha: 0.55 });
+    // ULTRA oversized sanctuary celestial halo
+    if (r >= 210) {
+      g.circle(player.x, player.y, r * 1.05 * breathe).stroke({ width: 2.4, color: 0xfde68a, alpha: 0.62 });
+    }
   }
 
   private renderGroundEffects(
@@ -907,10 +1019,13 @@ export class PixiGameRenderer {
     const n = state.effectCount ?? effects.length;
     for (let i = 0; i < n; i++) {
       const ef = effects[i];
-      const progress = 1 - ef.life / Math.max(0.001, ef.maxLife);
+      if (!validCircle(ef.x, ef.y, ef.radius)) continue;
+      const maxLife = Math.max(0.001, safeFin(ef.maxLife, 1));
+      const life = Math.max(0, safeFin(ef.life, 0));
+      const progress = Math.max(0, Math.min(1, 1 - life / maxLife));
 
       if (ef.kind === 'meteor_zone') {
-        const fade = Math.min(1, ef.life / 0.5, progress * 5 + 0.2);
+        const fade = Math.max(0, Math.min(1, life / 0.5, progress * 5 + 0.2));
         const r = ef.radius;
         const glow = nextGlow();
         if (glow) {
@@ -929,9 +1044,17 @@ export class PixiGameRenderer {
           color: parseHexColor(ef.accentColor, 0xfef08a),
           alpha: fade * (0.5 + 0.25 * Math.sin(time * 8 + ef.id)),
         });
+        if (r >= 120 || isUltraGoldAccent(ef.accentColor)) {
+          g.circle(ef.x, ef.y, r * 1.04).stroke({
+            width: 2.2,
+            color: 0xfde68a,
+            alpha: fade * 0.55,
+          });
+        }
       } else if (ef.kind === 'sanctuary_pulse' || ef.kind === 'revive_nova' || ef.kind === 'chest_burst') {
         const r = ef.radius * (0.2 + 0.8 * progress);
         const alpha = Math.max(0, 1 - progress);
+        if (!validCircle(ef.x, ef.y, r)) continue;
         g.circle(ef.x, ef.y, r).stroke({
           width: ef.kind === 'revive_nova' ? 8 * alpha + 2 : 4 * alpha + 1.5,
           color: parseHexColor(ef.color, 0xfbbf24),
@@ -942,9 +1065,18 @@ export class PixiGameRenderer {
           color: parseHexColor(ef.accentColor, 0xfef3c7),
           alpha: alpha * 0.55,
         });
+        if (ef.radius >= 190 || isUltraGoldAccent(ef.accentColor)) {
+          g.circle(ef.x, ef.y, r * 1.08).stroke({
+            width: 2.8 * alpha + 0.8,
+            color: 0xfde68a,
+            alpha: alpha * 0.72,
+          });
+        }
       } else if (ef.kind === 'frost_nova') {
         const r = ef.radius * (0.18 + 0.82 * ease.outCubic(progress));
         const alpha = Math.max(0, 1 - progress);
+        if (!validCircle(ef.x, ef.y, r)) continue;
+        const isUltra = ef.radius >= 195 || isUltraGoldAccent(ef.accentColor);
         const glow = nextGlow();
         if (glow) {
           glow.visible = true;
@@ -953,22 +1085,37 @@ export class PixiGameRenderer {
           glow.y = ef.y;
           glow.width = r * 2;
           glow.height = r * 2;
-          glow.tint = 0x7dd3fc;
-          glow.alpha = alpha * 0.35;
+          glow.tint = isUltra ? 0xbae6fd : 0x7dd3fc;
+          glow.alpha = alpha * (isUltra ? 0.48 : 0.35);
           glow.rotation = 0;
         }
         g.circle(ef.x, ef.y, r).stroke({ width: 5 * alpha + 1.5, color: 0x7dd3fc, alpha: alpha * 0.9 });
         g.circle(ef.x, ef.y, r * 0.82).stroke({ width: 2, color: 0xe0f2fe, alpha: alpha * 0.7 });
-        // 6 radial frost crystal spokes
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * TAU + progress * 0.6;
+        // ULTRA celestial-gold outer rim halo & extra frost crystal spokes
+        if (isUltra) {
+          g.circle(ef.x, ef.y, r * 1.07).stroke({
+            width: 3.2 * alpha + 1.2,
+            color: 0xfde68a,
+            alpha: alpha * 0.85,
+          });
+          g.circle(ef.x, ef.y, r * 0.94).stroke({
+            width: 1.8,
+            color: 0xffffff,
+            alpha: alpha * 0.78,
+          });
+        }
+        const spokes = isUltra ? 12 : 6;
+        for (let k = 0; k < spokes; k++) {
+          const a = (k / spokes) * TAU + progress * 0.6;
+          const spokeCol = isUltra && k % 2 === 1 ? 0xfde68a : 0xe0f2fe;
           g.moveTo(ef.x + Math.cos(a) * r * 0.5, ef.y + Math.sin(a) * r * 0.5)
-            .lineTo(ef.x + Math.cos(a) * r * 1.04, ef.y + Math.sin(a) * r * 1.04)
-            .stroke({ width: 2.2, color: 0xe0f2fe, alpha: alpha * 0.75 });
+            .lineTo(ef.x + Math.cos(a) * r * (isUltra ? 1.1 : 1.04), ef.y + Math.sin(a) * r * (isUltra ? 1.1 : 1.04))
+            .stroke({ width: isUltra ? 2.5 : 2.2, color: spokeCol, alpha: alpha * 0.78 });
         }
       } else if (ef.kind === 'gravity_vortex') {
-        const fade = Math.min(1, ef.life / 0.35, progress * 6 + 0.2);
+        const fade = Math.max(0, Math.min(1, life / 0.35, progress * 6 + 0.2));
         const r = ef.radius;
+        const isUltra = r >= 165 || isUltraGoldAccent(ef.accentColor);
         const glow = nextGlow();
         if (glow) {
           glow.visible = true;
@@ -978,20 +1125,191 @@ export class PixiGameRenderer {
           glow.width = r * 2;
           glow.height = r * 2;
           glow.tint = parseHexColor(ef.color, 0xa855f7);
-          glow.alpha = fade * 0.65;
-          glow.rotation = -time * 2.8 - ef.id;
+          glow.alpha = fade * (isUltra ? 0.78 : 0.65);
+          glow.rotation = -time * (isUltra ? 3.5 : 2.8) - ef.id;
         }
         g.circle(ef.x, ef.y, r * 0.22).fill({ color: 0x090214, alpha: 0.8 * fade });
         g.circle(ef.x, ef.y, r * 0.24).stroke({
-          width: 2.2,
-          color: parseHexColor(ef.accentColor, 0xe9d5ff),
-          alpha: 0.85 * fade,
+          width: isUltra ? 3.0 : 2.2,
+          color: isUltra ? 0xfde68a : parseHexColor(ef.accentColor, 0xe9d5ff),
+          alpha: 0.88 * fade,
         });
         g.circle(ef.x, ef.y, r * 0.96).stroke({
           width: 1.8,
           color: parseHexColor(ef.color, 0xa855f7),
           alpha: 0.45 * fade,
         });
+        if (isUltra) {
+          g.circle(ef.x, ef.y, r * 1.05).stroke({
+            width: 2.8,
+            color: 0xfbbf24,
+            alpha: (0.65 + 0.2 * Math.sin(time * 9 + ef.id)) * fade,
+          });
+          g.circle(ef.x, ef.y, r * 0.62).stroke({
+            width: 1.5,
+            color: 0xfde68a,
+            alpha: 0.5 * fade,
+          });
+        }
+      } else if (ef.kind === 'ult_supernova') {
+        const r = ef.radius * (0.14 + 0.86 * ease.outCubic(progress));
+        const fade = Math.max(0, 1 - progress);
+        if (!validCircle(ef.x, ef.y, r)) continue;
+        const glow = nextGlow();
+        if (glow) {
+          glow.visible = true;
+          glow.texture = textures.whiteGlow64;
+          glow.x = ef.x;
+          glow.y = ef.y;
+          glow.width = r * 2.3;
+          glow.height = r * 2.3;
+          glow.tint = 0xfb7299;
+          glow.alpha = fade * 0.52;
+          glow.rotation = 0;
+        }
+        const ring = nextGlow();
+        if (ring) {
+          ring.visible = true;
+          ring.texture = textures.runeRingTex;
+          ring.x = ef.x;
+          ring.y = ef.y;
+          ring.width = r * 1.65;
+          ring.height = r * 1.65;
+          ring.tint = 0xfbbf24;
+          ring.alpha = fade * 0.72;
+          ring.rotation = time * 1.4;
+        }
+      } else if (ef.kind === 'ult_dragon_judgment') {
+        const r = ef.radius * (0.2 + 0.8 * ease.outCubic(progress));
+        const fade = Math.max(0, 1 - progress);
+        if (!validCircle(ef.x, ef.y, r)) continue;
+        const glow = nextGlow();
+        if (glow) {
+          glow.visible = true;
+          glow.texture = textures.whiteGlow64;
+          glow.x = ef.x;
+          glow.y = ef.y;
+          glow.width = r * 1.8;
+          glow.height = r * 1.8;
+          glow.tint = 0x93c5fd;
+          glow.alpha = fade * 0.45;
+          glow.rotation = 0;
+        }
+      } else if (ef.kind === 'ult_codex_sanctuary') {
+        const expand = ease.outCubic(Math.min(1, progress * 2.6));
+        const fade = progress > 0.72 ? Math.max(0, (1 - progress) / 0.28) : 1;
+        const R = ef.radius * (0.25 + 0.75 * expand);
+        if (!validCircle(ef.x, ef.y, R)) continue;
+
+        // Warm golden-terracotta cathedral floor glow
+        const glow = nextGlow();
+        if (glow) {
+          glow.visible = true;
+          glow.texture = textures.whiteGlow64;
+          glow.x = ef.x;
+          glow.y = ef.y;
+          glow.width = R * 2.2;
+          glow.height = R * 2.2;
+          glow.tint = 0xea580c;
+          glow.alpha = 0.36 * fade;
+          glow.rotation = 0;
+        }
+        // Dual counter-rotating engraved cathedral rune circles
+        const outerRune = nextGlow();
+        if (outerRune) {
+          outerRune.visible = true;
+          outerRune.texture = textures.runeRingTex;
+          outerRune.x = ef.x;
+          outerRune.y = ef.y;
+          outerRune.width = R * 2.02;
+          outerRune.height = R * 2.02;
+          outerRune.tint = 0xfde68a;
+          outerRune.alpha = 0.85 * fade;
+          outerRune.rotation = time * 0.45;
+        }
+        const innerRune = nextGlow();
+        if (innerRune) {
+          innerRune.visible = true;
+          innerRune.texture = textures.runeRingTex;
+          innerRune.x = ef.x;
+          innerRune.y = ef.y;
+          innerRune.width = R * 1.32;
+          innerRune.height = R * 1.32;
+          innerRune.tint = 0xf59e0b;
+          innerRune.alpha = 0.65 * fade;
+          innerRune.rotation = -time * 0.7;
+        }
+        // Cathedral floor fill & concentric rings
+        g.circle(ef.x, ef.y, R).fill({ color: 0xea580c, alpha: 0.14 * fade });
+        g.circle(ef.x, ef.y, R).stroke({ width: 6 * fade + 2, color: 0xea580c, alpha: 0.88 * fade });
+        g.circle(ef.x, ef.y, R * 0.88).stroke({ width: 3, color: 0xfde68a, alpha: 0.82 * fade });
+        g.circle(ef.x, ef.y, R * 0.62).stroke({ width: 2, color: 0xfef3c7, alpha: 0.68 * fade });
+
+        // Engraved 8-point starburst (2 overlaid squares)
+        for (let sq = 0; sq < 2; sq++) {
+          const baseA = sq * (Math.PI / 4) + time * 0.18;
+          const sr = R * 0.86;
+          g.moveTo(ef.x + Math.cos(baseA) * sr, ef.y + Math.sin(baseA) * sr);
+          for (let k = 1; k <= 4; k++) {
+            const a = baseA + (k * Math.PI) / 2;
+            g.lineTo(ef.x + Math.cos(a) * sr, ef.y + Math.sin(a) * sr);
+          }
+          g.stroke({ width: 2.6, color: sq === 0 ? 0xfde68a : 0xfbbf24, alpha: 0.78 * fade });
+        }
+        // 8 smite beam pillars descending onto the star vertices
+        const smitePulse = progress < 0.65 ? Math.max(0, 1 - progress / 0.65) : 0;
+        if (smitePulse > 0.02) {
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * TAU + time * 0.18;
+            const bx = ef.x + Math.cos(a) * R * 0.82;
+            const by = ef.y + Math.sin(a) * R * 0.82;
+            const beam = nextGlow();
+            if (beam) {
+              beam.visible = true;
+              beam.texture = textures.whiteBeam;
+              beam.x = bx;
+              beam.y = by - 190;
+              beam.width = 28 * smitePulse + 10;
+              beam.height = 380;
+              beam.tint = k % 2 === 0 ? 0xfde68a : 0xfb923c;
+              beam.alpha = 0.72 * smitePulse;
+              beam.rotation = 0;
+            }
+          }
+        }
+      } else if (ef.kind === 'ult_abyssal_singularity') {
+        const fade = Math.max(0, Math.min(1, life / 0.35, progress * 7 + 0.25));
+        const r = ef.radius;
+        if (!validCircle(ef.x, ef.y, r)) continue;
+        const spinBoost = 1 + progress * 2.2;
+        // Outer abyssal-violet swirling vortex
+        const outerV = nextGlow();
+        if (outerV) {
+          outerV.visible = true;
+          outerV.texture = textures.vortexTex;
+          outerV.x = ef.x;
+          outerV.y = ef.y;
+          outerV.width = r * 2.15;
+          outerV.height = r * 2.15;
+          outerV.tint = 0x7c3aed;
+          outerV.alpha = 0.78 * fade;
+          outerV.rotation = -time * 2.4 * spinBoost;
+        }
+        // Inner counter-spinning quantum cyan vortex
+        const innerV = nextGlow();
+        if (innerV) {
+          innerV.visible = true;
+          innerV.texture = textures.vortexTex;
+          innerV.x = ef.x;
+          innerV.y = ef.y;
+          innerV.width = r * 1.42;
+          innerV.height = r * 1.42;
+          innerV.tint = 0x22d3ee;
+          innerV.alpha = 0.68 * fade;
+          innerV.rotation = time * 3.6 * spinBoost;
+        }
+        // Deep gravity well shadow pool
+        g.circle(ef.x, ef.y, r * 0.98).fill({ color: 0x09021a, alpha: 0.22 * fade });
       }
     }
   }
@@ -1001,7 +1319,8 @@ export class PixiGameRenderer {
     if (!list || list.length === 0) return;
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
-      const p = Math.max(0, Math.min(1, t.progress));
+      if (!validCircle(t.x, t.y, t.radius)) continue;
+      const p = Math.max(0, Math.min(1, safeFin(t.progress, 0)));
       const colHex = parseHexColor(t.color, t.danger ? 0xf43f5e : 0x86efac);
       const urgent = p > 0.85;
       const strokeCol = urgent && Math.floor(time * 18) % 2 === 0 ? 0xffffff : colHex;
@@ -1080,7 +1399,9 @@ export class PixiGameRenderer {
     if (!list || list.length === 0) return;
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
+      if (!validPoint(h.x, h.y)) continue;
       if (h.kind === 'water_current') {
+        if (!Number.isFinite(h.radius) || h.radius <= 0) continue;
         const R = h.radius;
         const glow = nextGlow();
         if (glow) {
@@ -1117,6 +1438,7 @@ export class PixiGameRenderer {
             .stroke({ width: 2, color: accHex, alpha: a });
         }
       } else if (h.kind === 'gravity_wells') {
+        if (!Number.isFinite(h.radius) || h.radius <= 0) continue;
         const R = h.radius;
         const active = h.phase === 'active';
         const grow = active ? 1 : 0.4 + 0.6 * h.progress;
@@ -1139,6 +1461,7 @@ export class PixiGameRenderer {
           alpha: 0.5 + 0.3 * Math.sin(time * 5 + h.id),
         });
       } else if (h.kind === 'meteor_impacts') {
+        if (!Number.isFinite(h.radius) || h.radius <= 0) continue;
         const R = h.radius;
         if (h.phase === 'warn') {
           const p = h.progress;
@@ -1168,6 +1491,7 @@ export class PixiGameRenderer {
           g.ellipse(h.x, h.y, R * 0.55, R * 0.3).fill({ color: 0x1c1022, alpha: 0.55 * fade + 0.2 });
         }
       } else if (h.kind === 'divine_pillars') {
+        if (!Number.isFinite(h.radius) || h.radius <= 0) continue;
         const R = h.radius;
         const active = h.phase === 'active';
         const colHex = parseHexColor(h.color, 0xfbbf24);
@@ -1197,30 +1521,73 @@ export class PixiGameRenderer {
           }
         }
       } else if ((h.kind === 'light_beams' || h.kind === 'laser_grid') && h.phase === 'warn') {
+        if (!validPoint(h.x, h.y) || !Number.isFinite(h.length) || h.length <= 0 || !Number.isFinite(h.width) || h.width <= 0) {
+          continue;
+        }
         const c = Math.cos(h.angle);
         const s = Math.sin(h.angle);
         const ux = c * h.length * 0.5;
         const uy = s * h.length * 0.5;
         const nx = -s * h.width * 0.5;
         const ny = c * h.width * 0.5;
+        const isDangerBeam = h.kind === 'light_beams' && !h.heal;
+        const isHealBeam = h.kind === 'light_beams' && h.heal;
         const colHex =
-          h.kind === 'laser_grid' ? 0xff2a6d : h.heal ? 0x86efac : parseHexColor(h.color, 0xfbbf24);
-        const p = h.progress;
+          h.kind === 'laser_grid'
+            ? 0xff2a6d
+            : isHealBeam
+              ? 0x4ade80
+              : isDangerBeam
+                ? 0xf43f5e
+                : parseHexColor(h.color, 0xfbbf24);
+        const borderHex = isDangerBeam ? 0xfda4af : isHealBeam ? 0x86efac : colHex;
+        const p = Math.max(0, Math.min(1, h.progress));
+        const fillBase = isDangerBeam ? 0.16 + 0.18 * p : 0.09 + 0.13 * p;
+
+        // Lane fill
         g.moveTo(h.x - ux + nx, h.y - uy + ny)
           .lineTo(h.x + ux + nx, h.y + uy + ny)
           .lineTo(h.x + ux - nx, h.y + uy - ny)
           .lineTo(h.x - ux - nx, h.y - uy - ny)
           .closePath()
-          .fill({ color: colHex, alpha: 0.08 + 0.12 * p });
-        const blink = p > 0.7 ? (Math.floor(time * 16) % 2 === 0 ? 1 : 0.35) : 0.6;
-        g.moveTo(h.x - ux + nx, h.y - uy + ny)
-          .lineTo(h.x + ux + nx, h.y + uy + ny)
-          .moveTo(h.x - ux - nx, h.y - uy - ny)
-          .lineTo(h.x + ux - nx, h.y + uy - ny)
-          .stroke({ width: 2, color: colHex, alpha: blink * (0.4 + 0.5 * p) });
+          .fill({ color: colHex, alpha: fillBase });
+
+        // Pulsing edge borders (vivid dashed + solid crimson-rose rails for damaging light_beams)
+        const blink = p > 0.7 ? (Math.floor(time * 18) % 2 === 0 ? 1 : 0.4) : 0.72 + 0.22 * Math.sin(time * 10 + h.id);
+        if (isDangerBeam) {
+          const dashCount = Math.max(6, Math.min(24, Math.floor(h.length / 44)));
+          const dashCol = p > 0.78 && Math.floor(time * 20) % 2 === 0 ? 0xfff1f2 : borderHex;
+          for (let d = 0; d < dashCount; d += 2) {
+            const t0 = d / dashCount;
+            const t1 = Math.min(1, (d + 1.15) / dashCount);
+            const ax = h.x - ux + ux * 2 * t0;
+            const ay = h.y - uy + uy * 2 * t0;
+            const bx = h.x - ux + ux * 2 * t1;
+            const by = h.y - uy + uy * 2 * t1;
+            g.moveTo(ax + nx, ay + ny)
+              .lineTo(bx + nx, by + ny)
+              .moveTo(ax - nx, ay - ny)
+              .lineTo(bx - nx, by - ny)
+              .stroke({ width: 3.2, color: dashCol, alpha: blink * (0.65 + 0.35 * p) });
+          }
+          // Subtle continuous inner crimson rail so exact hitbox edge is unmistakable
+          g.moveTo(h.x - ux + nx, h.y - uy + ny)
+            .lineTo(h.x + ux + nx, h.y + uy + ny)
+            .moveTo(h.x - ux - nx, h.y - uy - ny)
+            .lineTo(h.x + ux - nx, h.y + uy - ny)
+            .stroke({ width: 1.4, color: 0xf43f5e, alpha: 0.45 + 0.35 * p });
+        } else {
+          g.moveTo(h.x - ux + nx, h.y - uy + ny)
+            .lineTo(h.x + ux + nx, h.y + uy + ny)
+            .moveTo(h.x - ux - nx, h.y - uy - ny)
+            .lineTo(h.x + ux - nx, h.y + uy - ny)
+            .stroke({ width: 2.2, color: borderHex, alpha: blink * (0.45 + 0.5 * p) });
+        }
+
+        // Center charge progress bar
         g.moveTo(h.x - ux, h.y - uy)
           .lineTo(h.x - ux + ux * 2 * p, h.y - uy + uy * 2 * p)
-          .stroke({ width: 1.5, color: colHex, alpha: 0.85 });
+          .stroke({ width: isDangerBeam ? 2.6 : 1.8, color: borderHex, alpha: 0.92 });
       }
     }
   }
@@ -1236,19 +1603,52 @@ export class PixiGameRenderer {
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
       if (h.kind === 'light_beams' && h.phase === 'active') {
+        if (!validPoint(h.x, h.y) || !Number.isFinite(h.length) || h.length <= 0 || !Number.isFinite(h.width) || h.width <= 0) {
+          continue;
+        }
         const c = Math.cos(h.angle);
         const s = Math.sin(h.angle);
         const ux = c * h.length * 0.5;
         const uy = s * h.length * 0.5;
-        const colHex = h.heal ? 0xa7f3d0 : parseHexColor(h.color, 0xfbbf24);
-        const fade = h.progress > 0.85 ? (1 - h.progress) / 0.15 : Math.min(1, h.progress * 6 + 0.3);
-        const flick = 0.85 + 0.15 * Math.sin(time * 11 + h.id);
-        g.moveTo(h.x - ux, h.y - uy)
-          .lineTo(h.x + ux, h.y + uy)
-          .stroke({ width: h.width * 1.4, color: colHex, alpha: 0.25 * fade * flick });
-        g.moveTo(h.x - ux, h.y - uy)
-          .lineTo(h.x + ux, h.y + uy)
-          .stroke({ width: h.width * 0.6, color: 0xfff7d6, alpha: 0.48 * fade });
+        const nx = -s * h.width * 0.5;
+        const ny = c * h.width * 0.5;
+        const fade = h.progress > 0.85 ? Math.max(0, (1 - h.progress) / 0.15) : Math.min(1, h.progress * 6 + 0.3);
+        const flick = 0.88 + 0.12 * Math.sin(time * 14 + h.id);
+
+        if (h.heal) {
+          // Clear emerald green healing beam
+          g.moveTo(h.x - ux, h.y - uy)
+            .lineTo(h.x + ux, h.y + uy)
+            .stroke({ width: h.width * 1.18, color: 0x4ade80, alpha: 0.34 * fade * flick });
+          g.moveTo(h.x - ux, h.y - uy)
+            .lineTo(h.x + ux, h.y + uy)
+            .stroke({ width: h.width * 0.78, color: 0x4ade80, alpha: 0.58 * fade });
+          g.moveTo(h.x - ux, h.y - uy)
+            .lineTo(h.x + ux, h.y + uy)
+            .stroke({ width: Math.max(3, h.width * 0.24), color: 0xdcfce7, alpha: 0.82 * fade });
+          g.moveTo(h.x - ux + nx, h.y - uy + ny)
+            .lineTo(h.x + ux + nx, h.y + uy + ny)
+            .moveTo(h.x - ux - nx, h.y - uy - ny)
+            .lineTo(h.x + ux - nx, h.y + uy - ny)
+            .stroke({ width: 2.4, color: 0x86efac, alpha: 0.85 * fade });
+        } else {
+          // Unmistakable vivid crimson-rose danger lane (NEVER blends into decorative god-rays!)
+          g.moveTo(h.x - ux, h.y - uy)
+            .lineTo(h.x + ux, h.y + uy)
+            .stroke({ width: h.width * 1.24, color: 0xf43f5e, alpha: 0.36 * fade * flick });
+          g.moveTo(h.x - ux, h.y - uy)
+            .lineTo(h.x + ux, h.y + uy)
+            .stroke({ width: h.width * 0.9, color: 0xf43f5e, alpha: 0.78 * fade });
+          g.moveTo(h.x - ux, h.y - uy)
+            .lineTo(h.x + ux, h.y + uy)
+            .stroke({ width: Math.max(3, h.width * 0.22), color: 0xffe4e6, alpha: 0.88 * fade });
+          // Crisp rose-pink edge borders marking exact lethal lane boundaries
+          g.moveTo(h.x - ux + nx, h.y - uy + ny)
+            .lineTo(h.x + ux + nx, h.y + uy + ny)
+            .moveTo(h.x - ux - nx, h.y - uy - ny)
+            .lineTo(h.x + ux - nx, h.y + uy - ny)
+            .stroke({ width: 3.2, color: 0xfda4af, alpha: 0.94 * fade });
+        }
       } else if (h.kind === 'laser_grid' && h.phase === 'active') {
         const c = Math.cos(h.angle);
         const s = Math.sin(h.angle);
@@ -1308,7 +1708,8 @@ export class PixiGameRenderer {
     if (!list || list.length === 0) return;
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
-      const R = Math.max(24, o.radius);
+      if (!validPoint(o.x, o.y)) continue;
+      const R = Math.max(24, safeFin(o.radius, 24));
       const colHex = parseHexColor(o.color, 0xfde68a);
       const p = Math.max(0, Math.min(1, o.progress));
 
@@ -1370,7 +1771,115 @@ export class PixiGameRenderer {
     }
   }
 
-  // ------------------------------------------------------------------ Pickups
+  // ------------------------------------------------------------------ Merchant Shrine
+  private renderMerchantShrine(
+    g: Graphics,
+    shrine: MerchantShrineState | null | undefined,
+    time: number,
+    textures: PixiTextureBank,
+    nextGlow: () => Sprite | null
+  ): void {
+    if (!shrine || !validCircle(shrine.x, shrine.y, shrine.radius)) {
+      this.merchantBadgeSprite.visible = false;
+      return;
+    }
+
+    const x = shrine.x;
+    const y = shrine.y;
+    const R = Math.max(52, shrine.radius);
+    const active = shrine.playerInside;
+    const pulse = 1 + 0.045 * Math.sin(time * (active ? 6.5 : 3.2));
+
+    // Luminous golden-brass octagonal sanctuary floor
+    const drawOctagon = (rad: number) => {
+      const pts = this.scratchPoly;
+      pts.length = 0;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU + Math.PI / 8;
+        pts.push(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+      }
+      g.poly(pts, true);
+    };
+
+    drawOctagon(R * pulse);
+    g.fill({ color: 0xfbbf24, alpha: active ? 0.24 : 0.11 });
+    drawOctagon(R * pulse);
+    g.stroke({ width: active ? 3.6 : 2.6, color: active ? 0xfef08a : 0xdfc07b, alpha: active ? 0.96 : 0.74 });
+
+    drawOctagon(R * 0.85 * pulse);
+    g.stroke({ width: 1.6, color: 0xfde68a, alpha: active ? 0.88 : 0.48 });
+
+    // 8 brass corner diamond studs
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU + Math.PI / 8;
+      const vx = x + Math.cos(a) * R * pulse;
+      const vy = y + Math.sin(a) * R * pulse;
+      g.circle(vx, vy, active ? 3.8 : 2.8).fill({ color: active ? 0xfffbeb : 0xf7dfa4, alpha: 0.92 });
+    }
+
+    if (active) {
+      g.circle(x, y, R * 1.12 * pulse).stroke({ width: 2.2, color: 0xfef08a, alpha: 0.7 });
+    }
+
+    // Spinning golden rune circle
+    const rune = nextGlow();
+    if (rune) {
+      rune.visible = true;
+      rune.texture = textures.runeRingTex;
+      rune.x = x;
+      rune.y = y;
+      rune.width = R * 1.92;
+      rune.height = R * 1.92;
+      rune.tint = active ? 0xfef08a : 0xfbbf24;
+      rune.alpha = active ? 0.86 : 0.54;
+      rune.rotation = time * (active ? 0.78 : 0.34);
+    }
+
+    // Warm golden radial floor beacon glow
+    const glow = nextGlow();
+    if (glow) {
+      glow.visible = true;
+      glow.texture = textures.whiteGlow64;
+      glow.x = x;
+      glow.y = y;
+      glow.width = R * 2.55 * pulse;
+      glow.height = R * 2.55 * pulse;
+      glow.tint = 0xfbbf24;
+      glow.alpha = active ? 0.56 : 0.32;
+      glow.rotation = 0;
+    }
+
+    // Rising golden beacon pillar
+    const beam = nextGlow();
+    if (beam) {
+      const bh = active ? 340 : 250;
+      beam.visible = true;
+      beam.texture = textures.whiteBeam;
+      beam.x = x;
+      beam.y = y - bh * 0.5 + 8;
+      beam.width = (active ? 54 : 36) * pulse;
+      beam.height = bh;
+      beam.tint = 0xfde68a;
+      beam.alpha = active ? 0.56 : 0.28;
+      beam.rotation = 0;
+    }
+
+    // Crisp engraved [B] / golden coin sigil pedestal sprite
+    const badge = this.merchantBadgeSprite;
+    if (textures.merchantBadgeTex && !textures.merchantBadgeTex.destroyed) {
+      badge.visible = true;
+      if (badge.texture !== textures.merchantBadgeTex) badge.texture = textures.merchantBadgeTex;
+      badge.x = x;
+      badge.y = y - 6 + Math.sin(time * 3.2) * 3;
+      const sc = active ? 1.12 * pulse : 1.0;
+      badge.width = 72 * sc;
+      badge.height = 88 * sc;
+      badge.alpha = active ? 1 : 0.94;
+      badge.tint = active ? 0xfffbeb : 0xffffff;
+    } else {
+      badge.visible = false;
+    }
+  }
   private renderPickups(
     state: RenderFrameState,
     textures: PixiTextureBank,
@@ -1545,6 +2054,7 @@ export class PixiGameRenderer {
 
     for (let i = 0; i < ne; i++) {
       const e = enemies[i];
+      if (!validCircle(e.x, e.y, e.radius)) continue;
       const big = isBossOrMini(e) || !!e.role;
       const pad = big ? e.radius * 3 : e.radius * 2;
       if (e.x < minX - pad || e.x > maxX + pad || e.y < minY - pad || e.y > maxY + pad) continue;
@@ -1552,7 +2062,17 @@ export class PixiGameRenderer {
       else vis.push(e);
     }
 
-    if (renderQuality.ySort && vis.length > 1 && vis.length <= 260) {
+    // Reserve slots so bosses/roles are NEVER dropped by horde overflow
+    const bossReserve = Math.min(bosses.length, 64);
+    const hordeCap = ENEMY_POOL_CAP - bossReserve;
+
+    if (vis.length > hordeCap) {
+      // Closest enemies to the player are ALWAYS rendered first (zero invisible contact hitboxes!)
+      this.sortRefX = safeFin(state.player.x, 0);
+      this.sortRefY = safeFin(state.player.y, 0);
+      vis.sort(this.byDistToPlayer);
+      vis.length = hordeCap;
+    } else if (renderQuality.ySort && vis.length > 1 && vis.length <= 260) {
       vis.sort(byY);
     }
     if (bosses.length > 1) {
@@ -1564,27 +2084,32 @@ export class PixiGameRenderer {
     const drawMobDecor = vis.length <= 200;
 
     // Horde enemies
-    for (let i = 0; i < vis.length && used < ENEMY_POOL_CAP; i++) {
+    for (let i = 0; i < vis.length && used < hordeCap; i++) {
       const e = vis[i];
       const sp = this.enemyPool[used++];
       const arch = e.archetype;
-      const scale = e.scale ?? 1;
+      const scale = e.scale && Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
       const r = e.radius;
       const rq = Math.max(4, Math.round(r / scale / 2) * 2);
-      const frame = enemyFrameIndex(arch.shape, time, e.animPhase);
+      const frame = enemyFrameIndex(arch.shape, time, safeFin(e.animPhase, 0));
       const baked = textures.getEnemyTexture(arch, rq, frame);
       const [sxRaw, syRaw] = fx.enemySprings.xy(e.id);
-      const sx = sxRaw > 1.6 ? 1.6 : sxRaw < 0.55 ? 0.55 : sxRaw || 1;
-      const sy = syRaw > 1.6 ? 1.6 : syRaw < 0.55 ? 0.55 : syRaw || 1;
+      const sx = sxRaw > 1.6 ? 1.6 : sxRaw < 0.55 ? 0.55 : safeFin(sxRaw, 1) || 1;
+      const sy = syRaw > 1.6 ? 1.6 : syRaw < 0.55 ? 0.55 : safeFin(syRaw, 1) || 1;
       const k = r / rq;
-      const drawSize = baked.ext * 2 * k;
+      const drawSize = Math.max(8, baked.ext * 2 * k);
+
+      let tex = e.hitFlash > 0 ? baked.flashTexture : baked.texture;
+      if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
+        tex = textures.fallbackEnemyTex;
+      }
 
       sp.visible = true;
-      sp.texture = e.hitFlash > 0 ? baked.flashTexture : baked.texture;
+      sp.texture = tex;
       sp.x = e.x;
       sp.y = e.y;
-      const baseScaleX = (drawSize / Math.max(1, sp.texture.width)) * sx;
-      const baseScaleY = (drawSize / Math.max(1, sp.texture.height)) * sy;
+      const baseScaleX = Math.max(0.05, (drawSize / Math.max(1, tex.width)) * sx);
+      const baseScaleY = Math.max(0.05, (drawSize / Math.max(1, tex.height)) * sy);
       sp.scale.set(e.facingX < 0 ? -baseScaleX : baseScaleX, baseScaleY);
       sp.rotation = 0;
       sp.alpha = 1;
@@ -1648,12 +2173,16 @@ export class PixiGameRenderer {
         const baked = textures.getRoleEnemyTexture(e.role);
         const hop = e.role === 'treasure_runner' ? Math.abs(Math.sin(time * 12 + e.id)) * 6 : 0;
         const sc = Math.max(0.8, r / 18);
+        let tex = e.hitFlash > 0 ? baked.flashTexture : baked.texture;
+        if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
+          tex = textures.fallbackEnemyTex;
+        }
         sp.visible = true;
-        sp.texture = e.hitFlash > 0 ? baked.flashTexture : baked.texture;
+        sp.texture = tex;
         sp.x = e.x;
         sp.y = e.y - hop;
-        const bsx = ((baked.w * sc) / Math.max(1, sp.texture.width)) * sx;
-        const bsy = ((baked.h * sc) / Math.max(1, sp.texture.height)) * sy;
+        const bsx = Math.max(0.05, ((baked.w * sc) / Math.max(1, tex.width)) * sx);
+        const bsy = Math.max(0.05, ((baked.h * sc) / Math.max(1, tex.height)) * sy);
         sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
         sp.rotation = 0;
         sp.alpha = 1;
@@ -1718,12 +2247,16 @@ export class PixiGameRenderer {
           gl.rotation = 0;
         }
 
+        let tex = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35 ? baked.flashTexture : baked.texture;
+        if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
+          tex = textures.fallbackEnemyTex;
+        }
         sp.visible = true;
-        sp.texture = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35 ? baked.flashTexture : baked.texture;
+        sp.texture = tex;
         sp.x = e.x;
         sp.y = e.y;
-        const bsx = (drawSize / Math.max(1, sp.texture.width)) * sx;
-        const bsy = (drawSize / Math.max(1, sp.texture.height)) * sy;
+        const bsx = Math.max(0.05, (drawSize / Math.max(1, tex.width)) * sx);
+        const bsy = Math.max(0.05, (drawSize / Math.max(1, tex.height)) * sy);
         sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
         sp.rotation = 0;
         sp.alpha = 1;
@@ -2037,6 +2570,7 @@ export class PixiGameRenderer {
     const n = state.effectCount ?? effects.length;
     for (let i = 0; i < n; i++) {
       const ef = effects[i];
+      if (!validPoint(ef.x, ef.y)) continue;
       if (ef.kind === 'arc_slash' || ef.kind === 'tidal_crescent') {
         this.drawCrescentSlashGfx(g, ef);
       } else if (ef.kind === 'lightning_bolt') {
@@ -2044,42 +2578,292 @@ export class PixiGameRenderer {
       } else if (ef.kind === 'chain_arc') {
         this.drawChainArcGfx(g, ef, time);
       } else if (ef.kind === 'shield_reflect') {
-        const p = 1 - ef.life / Math.max(0.001, ef.maxLife);
+        if (!validCircle(ef.x, ef.y, ef.radius)) continue;
+        const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
         const alpha = Math.max(0, 1 - p);
         const r = ef.radius * (0.4 + 0.8 * ease.outCubic(p));
+        if (!validCircle(ef.x, ef.y, r)) continue;
+        const isUltra = ef.radius >= 140 || isUltraGoldAccent(ef.accentColor);
         g.circle(ef.x, ef.y, r).stroke({ width: 5 * alpha + 1.5, color: 0xfbbf24, alpha: alpha * 0.9 });
         g.circle(ef.x, ef.y, r * 0.85).stroke({ width: 2, color: 0xffffff, alpha: alpha * 0.8 });
+        if (isUltra) {
+          g.circle(ef.x, ef.y, r * 1.12).stroke({ width: 3 * alpha + 1, color: 0xfde68a, alpha: alpha * 0.82 });
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * TAU + p * 1.1;
+            const mx = ef.x + Math.cos(a) * r * 1.04;
+            const my = ef.y + Math.sin(a) * r * 1.04;
+            g.moveTo(mx, my - 5)
+              .lineTo(mx + 4, my)
+              .lineTo(mx, my + 5)
+              .lineTo(mx - 4, my)
+              .closePath()
+              .fill({ color: 0xfef08a, alpha: alpha * 0.9 });
+          }
+        }
       } else if (ef.kind === 'meteor_fall') {
         if (
           ef.startX === undefined ||
           ef.startY === undefined ||
           ef.targetX === undefined ||
-          ef.targetY === undefined
+          ef.targetY === undefined ||
+          !validPoint(ef.startX, ef.startY) ||
+          !validPoint(ef.targetX, ef.targetY)
         ) {
           continue;
         }
-        const t = Math.min(1, 1 - ef.life / Math.max(0.001, ef.maxLife));
+        const t = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
         const cx = ef.startX + (ef.targetX - ef.startX) * t;
         const cy = ef.startY + (ef.targetY - ef.startY) * t;
         const tailT = Math.max(0, t - 0.25);
         const tx = ef.startX + (ef.targetX - ef.startX) * tailT;
         const ty = ef.startY + (ef.targetY - ef.startY) * tailT;
-        g.circle(ef.targetX, ef.targetY, (ef.zoneRadius ?? 64) * (1 - 0.2 * t)).stroke({
-          width: 2,
-          color: parseHexColor(ef.color, 0xf97316),
-          alpha: 0.35 + 0.45 * t,
-        });
+        const zr = (ef.zoneRadius ?? 64) * (1 - 0.2 * t);
+        if (validCircle(ef.targetX, ef.targetY, zr)) {
+          g.circle(ef.targetX, ef.targetY, zr).stroke({
+            width: 2,
+            color: parseHexColor(ef.color, 0xf97316),
+            alpha: 0.35 + 0.45 * t,
+          });
+        }
         g.moveTo(tx, ty).lineTo(cx, cy).stroke({ width: 11, color: 0xf59e0b, alpha: 0.45, cap: 'round' });
         g.moveTo((tx + cx) * 0.5, (ty + cy) * 0.5)
           .lineTo(cx, cy)
           .stroke({ width: 5, color: 0xfef08a, alpha: 0.9, cap: 'round' });
         g.circle(cx, cy, 6).fill({ color: 0xffffff, alpha: 1 });
+      } else if (ef.kind === 'ult_supernova') {
+        this.drawUltSupernovaGfx(g, ef, time);
+      } else if (ef.kind === 'ult_dragon_judgment') {
+        this.drawUltDragonJudgmentGfx(g, ef, time);
+      } else if (ef.kind === 'ult_codex_sanctuary') {
+        this.drawUltCodexSanctuaryGfx(g, ef, time);
+      } else if (ef.kind === 'ult_abyssal_singularity') {
+        this.drawUltAbyssalSingularityGfx(g, ef, time);
+      }
+    }
+  }
+
+  private drawUltSupernovaGfx(g: Graphics, ef: EffectEntity, time: number): void {
+    if (!validCircle(ef.x, ef.y, ef.radius)) return;
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
+    const fade = Math.max(0, 1 - p);
+    const r = ef.radius * (0.12 + 0.88 * ease.outCubic(p));
+    if (!validCircle(ef.x, ef.y, r)) return;
+
+    // Triple-ring supernova: rose-pink -> starlight-blue -> champagne-gold
+    g.circle(ef.x, ef.y, r).stroke({ width: 10 * fade + 2.5, color: 0xfb7299, alpha: fade * 0.92 });
+    g.circle(ef.x, ef.y, r * 0.84).stroke({ width: 6.5 * fade + 2, color: 0x60a5fa, alpha: fade * 0.88 });
+    g.circle(ef.x, ef.y, r * 0.66).stroke({ width: 4.5 * fade + 1.5, color: 0xfbbf24, alpha: fade * 0.85 });
+
+    // Central supernova flash core
+    const coreR = Math.max(6, r * 0.24 * (1 - p * 0.65));
+    g.circle(ef.x, ef.y, coreR).fill({ color: 0xfff7d6, alpha: fade * 0.55 });
+    g.circle(ef.x, ef.y, coreR * 0.6).fill({ color: 0xffffff, alpha: fade * 0.82 });
+
+    // 12 radiating 4-point starbeams
+    const beamCols = [0xfb7299, 0x93c5fd, 0xfde68a];
+    const pts = this.scratchPoly;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * TAU + p * 0.35 + time * 0.25;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const nx = -s;
+      const ny = c;
+      const innerR = r * 0.14;
+      const outerR = r * (k % 2 === 0 ? 1.12 : 0.92);
+      const halfW = (k % 2 === 0 ? 14 : 9) * fade + 2;
+      const midR = innerR + (outerR - innerR) * 0.34;
+      const col = beamCols[k % 3];
+
+      pts.length = 0;
+      pts.push(
+        ef.x + c * innerR,
+        ef.y + s * innerR,
+        ef.x + c * midR + nx * halfW,
+        ef.y + s * midR + ny * halfW,
+        ef.x + c * outerR,
+        ef.y + s * outerR,
+        ef.x + c * midR - nx * halfW,
+        ef.y + s * midR - ny * halfW
+      );
+      g.poly(pts, true).fill({ color: col, alpha: fade * 0.62 });
+
+      // Crisp 4-point star flare near outer tip
+      const sx = ef.x + c * (outerR * 0.88);
+      const sy = ef.y + s * (outerR * 0.88);
+      const starR = (k % 2 === 0 ? 16 : 11) * fade + 3;
+      const starIn = starR * 0.28;
+      pts.length = 0;
+      for (let v = 0; v < 8; v++) {
+        const va = a + (v * Math.PI) / 4;
+        const vr = v % 2 === 0 ? starR : starIn;
+        pts.push(sx + Math.cos(va) * vr, sy + Math.sin(va) * vr);
+      }
+      g.poly(pts, true).fill({ color: 0xffffff, alpha: fade * 0.88 });
+    }
+  }
+
+  private drawUltDragonJudgmentGfx(g: Graphics, ef: EffectEntity, _time: number): void {
+    if (!validCircle(ef.x, ef.y, ef.radius)) return;
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
+    const fade = p < 0.15 ? p / 0.15 : Math.max(0, 1 - (p - 0.15) / 0.85);
+    const sweepAngle = safeFin(ef.angle, 0) + (p - 0.5) * 0.32;
+    const beamLen = ef.radius * 1.18;
+    const beamScale = 0.65 + 0.55 * Math.sin(Math.min(1, p * 2.2) * Math.PI * 0.5);
+    const c = Math.cos(sweepAngle);
+    const s = Math.sin(sweepAngle);
+    const nx = -s;
+    const ny = c;
+    const ex = ef.x + c * beamLen;
+    const ey = ef.y + s * beamLen;
+
+    // 1) Colossal silver-white & azure draconic judgment beam
+    g.moveTo(ef.x, ef.y).lineTo(ex, ey).stroke({ width: 112 * beamScale * fade + 8, color: 0x38bdf8, alpha: 0.34 * fade, cap: 'round' });
+    g.moveTo(ef.x, ef.y).lineTo(ex, ey).stroke({ width: 64 * beamScale * fade + 5, color: 0x93c5fd, alpha: 0.72 * fade, cap: 'round' });
+    g.moveTo(ef.x, ef.y).lineTo(ex, ey).stroke({ width: 26 * beamScale * fade + 3, color: 0xf8fafc, alpha: 0.96 * fade, cap: 'round' });
+
+    // Energy rails & draconic shock chevrons along beam
+    const hw = 44 * beamScale * fade + 4;
+    g.moveTo(ef.x + nx * hw, ef.y + ny * hw)
+      .lineTo(ex + nx * hw, ey + ny * hw)
+      .moveTo(ef.x - nx * hw, ef.y - ny * hw)
+      .lineTo(ex - nx * hw, ey - ny * hw)
+      .stroke({ width: 2.8, color: 0xe0f2fe, alpha: 0.78 * fade });
+
+    for (let k = 1; k <= 5; k++) {
+      const dist = ((k / 5 + p * 1.5) % 1) * beamLen;
+      const cx = ef.x + c * dist;
+      const cy = ef.y + s * dist;
+      const cw = hw * 1.15;
+      g.moveTo(cx - c * 22 + nx * cw, cy - s * 22 + ny * cw)
+        .lineTo(cx + c * 14, cy + s * 14)
+        .lineTo(cx - c * 22 - nx * cw, cy - s * 22 - ny * cw)
+        .stroke({ width: 3.2, color: 0xe8e6f5, alpha: 0.72 * fade });
+    }
+
+    // 2) Twin wing-storm shock arcs expanding 360° around origin
+    const wingR = ef.radius * (0.18 + 0.82 * ease.outCubic(p));
+    if (validCircle(ef.x, ef.y, wingR)) {
+      const pts = this.scratchPoly;
+      const drawWingArc = (centerAng: number, span: number, outerR: number, maxW: number, color: number, alpha: number) => {
+        const seg = 18;
+        pts.length = 0;
+        const a0 = centerAng - span * 0.5;
+        const a1 = centerAng + span * 0.5;
+        for (let i = 0; i <= seg; i++) {
+          const u = i / seg;
+          const a = a0 + (a1 - a0) * u;
+          pts.push(ef.x + Math.cos(a) * outerR, ef.y + Math.sin(a) * outerR);
+        }
+        for (let i = seg; i >= 0; i--) {
+          const u = i / seg;
+          const arch = Math.sin(u * Math.PI);
+          const w = maxW * Math.pow(Math.max(0, arch), 0.65);
+          const a = a0 + (a1 - a0) * u;
+          pts.push(ef.x + Math.cos(a) * Math.max(4, outerR - w), ef.y + Math.sin(a) * Math.max(4, outerR - w));
+        }
+        g.poly(pts, true).fill({ color, alpha });
+      };
+
+      const span = 2.15 + p * 0.55;
+      for (const side of [-1, 1]) {
+        const wAng = sweepAngle + side * (Math.PI * 0.5);
+        drawWingArc(wAng, span, wingR, wingR * 0.22 * fade + 8, 0x93c5fd, 0.52 * fade);
+        drawWingArc(wAng, span * 0.92, wingR * 1.03, wingR * 0.11 * fade + 4, 0xf8fafc, 0.88 * fade);
+      }
+      g.circle(ef.x, ef.y, wingR * 0.92).stroke({ width: 3.5 * fade + 1, color: 0xe8e6f5, alpha: 0.65 * fade });
+    }
+  }
+
+  private drawUltCodexSanctuaryGfx(g: Graphics, ef: EffectEntity, time: number): void {
+    if (!validCircle(ef.x, ef.y, ef.radius)) return;
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
+    const expand = ease.outCubic(Math.min(1, p * 2.6));
+    const fade = p > 0.72 ? Math.max(0, (1 - p) / 0.28) : 1;
+    const R = ef.radius * (0.25 + 0.75 * expand);
+    if (!validCircle(ef.x, ef.y, R)) return;
+
+    // Radiant 8-point starburst smite beams across foreground
+    const smiteFade = p < 0.7 ? Math.max(0, 1 - p / 0.7) : 0;
+    if (smiteFade > 0.02) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU + time * 0.18;
+        const bx = ef.x + Math.cos(a) * R * 0.82;
+        const by = ef.y + Math.sin(a) * R * 0.82;
+        // Vertical cathedral smite shaft
+        g.moveTo(bx, by - 360)
+          .lineTo(bx, by)
+          .stroke({ width: 14 * smiteFade + 3, color: 0xfbbf24, alpha: 0.42 * smiteFade, cap: 'round' });
+        g.moveTo(bx, by - 360)
+          .lineTo(bx, by)
+          .stroke({ width: 4.5 * smiteFade + 1.2, color: 0xfffbeb, alpha: 0.88 * smiteFade, cap: 'round' });
+        // Radial starburst ray connecting center to vertex
+        g.moveTo(ef.x, ef.y)
+          .lineTo(bx, by)
+          .stroke({ width: 3 * smiteFade + 1, color: 0xfde68a, alpha: 0.55 * smiteFade });
+        g.circle(bx, by, 14 * smiteFade + 4).stroke({ width: 2.2, color: 0xfef3c7, alpha: 0.85 * smiteFade });
+      }
+    }
+
+    // Sanctified golden halo dome edge
+    g.circle(ef.x, ef.y, R * 0.99).stroke({ width: 3, color: 0xfffbeb, alpha: 0.65 * fade });
+  }
+
+  private drawUltAbyssalSingularityGfx(g: Graphics, ef: EffectEntity, time: number): void {
+    if (!validCircle(ef.x, ef.y, ef.radius)) return;
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
+    const fade = Math.max(0, Math.min(1, safeFin(ef.life, 0) / 0.35, p * 7 + 0.25));
+    const r = ef.radius;
+    const pulse = 1 + 0.08 * Math.sin(time * 12);
+
+    // Repeating inward gravitational pull rings
+    for (let k = 0; k < 2; k++) {
+      const pullCycle = (p * 3.2 + k * 0.5) % 1;
+      const pullR = Math.max(8, r * (1.02 - 0.82 * pullCycle));
+      const pullA = Math.sin(pullCycle * Math.PI) * 0.65 * fade;
+      g.circle(ef.x, ef.y, pullR).stroke({
+        width: 2.8,
+        color: k === 0 ? 0x38bdf8 : 0xa855f7,
+        alpha: pullA,
+      });
+    }
+
+    // Outer lensing boundary
+    g.circle(ef.x, ef.y, r * 0.98).stroke({ width: 2.6, color: 0xa855f7, alpha: 0.52 * fade });
+    g.circle(ef.x, ef.y, r * 0.94).stroke({ width: 1.5, color: 0x22d3ee, alpha: 0.42 * fade });
+
+    // Orbiting quantum accretion arcs
+    for (let k = 0; k < 4; k++) {
+      const a0 = time * (2.6 + p * 3.5) + (k * TAU) / 4;
+      const arcR = r * (0.28 + (k % 2) * 0.12);
+      g.arc(ef.x, ef.y, arcR, a0, a0 + 1.15).stroke({
+        width: 3.2,
+        color: k % 2 === 0 ? 0x22d3ee : 0xe879f9,
+        alpha: 0.82 * fade,
+        cap: 'round',
+      });
+    }
+
+    // Event-horizon core (pitch black sphere + glowing photon ring)
+    const coreR = Math.max(10, r * 0.18 * pulse * (p > 0.86 ? 1 + (p - 0.86) * 5 : 1));
+    g.circle(ef.x, ef.y, coreR).fill({ color: 0x03000a, alpha: 0.96 * fade });
+    g.circle(ef.x, ef.y, coreR * 1.12).stroke({ width: 5, color: 0x38bdf8, alpha: 0.82 * fade });
+    g.circle(ef.x, ef.y, coreR * 1.02).stroke({ width: 2.2, color: 0xffffff, alpha: 0.95 * fade });
+
+    // Final implosion shockwave ring when p > 0.84
+    if (p > 0.84) {
+      const impT = Math.min(1, (p - 0.84) / 0.16);
+      const impR = r * (0.15 + 1.05 * ease.outCubic(impT));
+      const impA = Math.max(0, 1 - impT);
+      if (validCircle(ef.x, ef.y, impR)) {
+        g.circle(ef.x, ef.y, impR).stroke({ width: 12 * impA + 3, color: 0x38bdf8, alpha: impA * 0.95 });
+        g.circle(ef.x, ef.y, impR * 0.86).stroke({ width: 6 * impA + 2, color: 0xe879f9, alpha: impA * 0.9 });
       }
     }
   }
 
   private drawCrescentSlashGfx(g: Graphics, ef: EffectEntity): void {
-    const p = 1 - ef.life / Math.max(0.001, ef.maxLife);
+    if (!validCircle(ef.x, ef.y, ef.radius) || !Number.isFinite(ef.angle) || !Number.isFinite(ef.arcSpan)) return;
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
     const tidal = ef.kind === 'tidal_crescent';
     const head = ease.outCubic(Math.min(1, p / 0.42));
     const tail = ease.inCubic(Math.max(0, (p - 0.12) / 0.88));
@@ -2090,7 +2874,8 @@ export class PixiGameRenderer {
     const a1 = start + ef.arcSpan * head;
     const r = ef.radius * (0.9 + 0.14 * ease.outQuad(p));
     const thick = ef.radius * (tidal ? 0.34 : 0.26) * (1 - p * 0.35);
-    const fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+    const fade = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
+    const isUltra = ef.radius >= 175 || isUltraGoldAccent(ef.accentColor);
 
     const colHex = parseHexColor(ef.color, 0xfbbf24);
     const accHex = parseHexColor(ef.accentColor, 0xfef3c7);
@@ -2122,15 +2907,19 @@ export class PixiGameRenderer {
       g.poly(pts, true).fill({ color, alpha });
     };
 
+    if (isUltra) {
+      drawCrescent(a0, a1, r + 5, thick * 0.35, 0.85, 0xfde68a, 0.72 * fade);
+    }
     drawCrescent(a0, a1, r - thick * 0.15, thick * 0.85, 0.82, colHex, 0.82 * fade);
     drawCrescent(a0, a1, r, thick * 0.45, 0.82, accHex, 0.9 * fade);
     drawCrescent(a0 + (a1 - a0) * 0.25, a1, r + 1, Math.max(1.8, thick * 0.18), 0.9, 0xfffaf0, fade);
   }
 
   private drawLightningGfx(g: Graphics, ef: EffectEntity, time: number): void {
-    if (!ef.points || ef.points.length < 2) return;
-    const p = 1 - ef.life / Math.max(0.001, ef.maxLife);
+    if (!ef.points || ef.points.length < 2 || !validCircle(ef.x, ef.y, ef.radius)) return;
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
     const alpha = Math.max(0, 1 - p);
+    const isUltra = ef.radius >= 115 || isUltraGoldAccent(ef.accentColor);
     const flick = Math.floor(time * 25) + ef.id * 7;
     const jit = (idx: number) => {
       const v = Math.sin(idx * 91.7 + flick * 13.1) * 43758.5453;
@@ -2144,52 +2933,86 @@ export class PixiGameRenderer {
       const pts = ef.points;
       const colHex = parseHexColor(ef.color, 0xa855f7);
       const strokeBolt = (width: number, color: number, a: number) => {
+        if (!validPoint(pts[0].x, pts[0].y)) return;
         g.moveTo(pts[0].x, pts[0].y);
         for (let k = 1; k < pts.length; k++) {
+          if (!validPoint(pts[k].x, pts[k].y)) continue;
           const last = k === pts.length - 1;
           g.lineTo(pts[k].x + (last ? 0 : jit(k)), pts[k].y);
         }
         g.stroke({ width, color, alpha: a, cap: 'round', join: 'round' });
       };
+      if (isUltra) strokeBolt(16, 0xfde68a, 0.32);
       strokeBolt(12, colHex, 0.35);
       strokeBolt(4, colHex, 0.9);
       strokeBolt(1.6, 0xffffff, 0.95);
     }
 
-    g.ellipse(ef.x, ef.y, ef.radius * (0.3 + 0.9 * ease.outCubic(p)), ef.radius * (0.15 + 0.45 * ease.outCubic(p)))
-      .stroke({
+    const rx = ef.radius * (0.3 + 0.9 * ease.outCubic(p));
+    const ry = ef.radius * (0.15 + 0.45 * ease.outCubic(p));
+    if (rx > 0 && ry > 0) {
+      g.ellipse(ef.x, ef.y, rx, ry).stroke({
         width: 2.5 * alpha + 0.5,
         color: parseHexColor(ef.accentColor, 0xe9d5ff),
         alpha: alpha * 0.8,
       });
+      if (isUltra) {
+        g.ellipse(ef.x, ef.y, rx * 1.12, ry * 1.12).stroke({
+          width: 2.2 * alpha + 0.6,
+          color: 0xfde68a,
+          alpha: alpha * 0.72,
+        });
+      }
+    }
   }
 
   private drawChainArcGfx(g: Graphics, ef: EffectEntity, time: number): void {
-    const p = 1 - ef.life / Math.max(0.001, ef.maxLife);
+    const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
     const alpha = Math.max(0, 1 - p);
     const colHex = parseHexColor(ef.color, 0xc084fc);
+    const isUltra =
+      ef.radius >= 160 || (ef.points && ef.points.length >= 6) || isUltraGoldAccent(ef.accentColor);
 
     if (ef.points && ef.points.length >= 2) {
       const pts = ef.points;
       const drawPath = (width: number, color: number, a: number) => {
+        if (!validPoint(pts[0].x, pts[0].y)) return;
         g.moveTo(pts[0].x, pts[0].y);
         for (let k = 1; k < pts.length; k++) {
+          if (!validPoint(pts[k].x, pts[k].y)) continue;
           const mx = (pts[k - 1].x + pts[k].x) * 0.5 + Math.sin(time * 40 + k * 7 + ef.id) * 8;
           const my = (pts[k - 1].y + pts[k].y) * 0.5 + Math.cos(time * 36 + k * 5 + ef.id) * 8;
           g.lineTo(mx, my).lineTo(pts[k].x, pts[k].y);
         }
         g.stroke({ width, color, alpha: a, cap: 'round', join: 'round' });
       };
+      if (isUltra) {
+        drawPath(11.5, 0xfbbf24, 0.36 * alpha);
+        for (let k = 0; k < pts.length; k++) {
+          if (validPoint(pts[k].x, pts[k].y)) {
+            g.circle(pts[k].x, pts[k].y, 9 * alpha + 3).stroke({ width: 1.8, color: 0xfde68a, alpha: 0.8 * alpha });
+          }
+        }
+      }
       drawPath(7, colHex, 0.42 * alpha);
       drawPath(2.2, 0xffffff, 0.95 * alpha);
     } else if (
       ef.startX !== undefined &&
       ef.startY !== undefined &&
       ef.targetX !== undefined &&
-      ef.targetY !== undefined
+      ef.targetY !== undefined &&
+      validPoint(ef.startX, ef.startY) &&
+      validPoint(ef.targetX, ef.targetY)
     ) {
       const mx = (ef.startX + ef.targetX) * 0.5 + Math.sin(time * 45 + ef.id) * 10;
       const my = (ef.startY + ef.targetY) * 0.5 + Math.cos(time * 45 + ef.id) * 10;
+      if (isUltra) {
+        g.moveTo(ef.startX, ef.startY)
+          .lineTo(mx, my)
+          .lineTo(ef.targetX, ef.targetY)
+          .stroke({ width: 11, color: 0xfbbf24, alpha: 0.36 * alpha, cap: 'round' });
+        g.circle(ef.targetX, ef.targetY, 10 * alpha + 3).stroke({ width: 2, color: 0xfde68a, alpha: 0.85 * alpha });
+      }
       g.moveTo(ef.startX, ef.startY)
         .lineTo(mx, my)
         .lineTo(ef.targetX, ef.targetY)
@@ -2212,11 +3035,15 @@ export class PixiGameRenderer {
         p.active = false;
         continue;
       }
-      const t = 1 - p.life / p.max;
+      if (!validPoint(p.x, p.y) || !Number.isFinite(p.width) || !Number.isFinite(p.height) || p.width <= 0 || p.height <= 0) {
+        p.active = false;
+        continue;
+      }
+      const t = Math.max(0, Math.min(1, 1 - p.life / Math.max(0.01, p.max)));
       const grow = ease.outCubic(Math.min(1, t / 0.18));
-      const fade = t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1;
-      const w = p.width * (0.4 + 0.6 * grow) * (1 + 0.15 * Math.sin(t * 40));
-      const h = p.height * grow;
+      const fade = t > 0.6 ? Math.max(0, 1 - (t - 0.6) / 0.4) : 1;
+      const w = Math.max(1, p.width * (0.4 + 0.6 * grow) * (1 + 0.15 * Math.sin(t * 40)));
+      const h = Math.max(1, p.height * grow);
 
       if (glowUsed < SPECTACLE_GLOW_POOL_CAP) {
         const sp = this.spectacleGlowPool[glowUsed++];
@@ -2255,11 +3082,14 @@ export class PixiGameRenderer {
         r.active = false;
         continue;
       }
-      const t = 1 - r.life / r.max;
+      const t = Math.max(0, Math.min(1, 1 - r.life / Math.max(0.01, r.max)));
       const rr = r.r0 + (r.r1 - r.r0) * ease.outCubic(t);
-      const a = 1 - t;
-      g.ellipse(r.x, r.y, rr, rr * r.squash).stroke({
-        width: r.width * (0.35 + a),
+      const sq = Number.isFinite(r.squash) && r.squash > 0 ? r.squash : 1;
+      if (!validCircle(r.x, r.y, rr)) continue;
+      const a = Math.max(0, 1 - t);
+      const sw = Math.max(0.5, safeFin(r.width, 4) * (0.35 + a));
+      g.ellipse(r.x, r.y, rr, rr * sq).stroke({
+        width: sw,
         color: r.colorHex,
         alpha: a * 0.9,
       });
@@ -2283,28 +3113,40 @@ export class PixiGameRenderer {
       d.vx *= damp;
       if (d.bump > 0) d.bump = Math.max(0, d.bump - dt);
 
-      const age = d.maxLife - d.life;
+      if (used >= DAMAGE_POOL_CAP) break;
+
+      const age = Math.max(0, d.maxLife - d.life);
       const tIn = Math.min(1, age / 0.14);
-      let s = ease.outBack(tIn, 3.2) * d.scale;
+      let s = ease.outBack(tIn, 3.2) * safeFin(d.scale, 1);
       if (d.bump > 0) s *= 1 + (d.bump / 0.12) * 0.28;
-      const fadeT = d.life / d.maxLife;
+      const fadeT = Math.max(0, Math.min(1, d.life / Math.max(0.01, d.maxLife)));
       const alpha = fadeT < 0.35 ? fadeT / 0.35 : 1;
       if (fadeT < 0.35) s *= 0.75 + 0.25 * (fadeT / 0.35);
 
-      const text = `${d.prefix}${Math.round(d.value)}${d.suffix}`;
+      if (!validPoint(d.x, d.y) || !Number.isFinite(s) || s <= 0.01) continue;
+
+      const val = Number.isFinite(d.value) ? Math.round(d.value) : 0;
+      const text = `${d.prefix}${val}${d.suffix}`;
       const glyph = textures.getDamageGlyphTexture(text, d.tier);
+      if (!glyph.texture || glyph.texture.destroyed) continue;
+
       const sp = this.damagePool[used++];
       sp.visible = true;
       sp.texture = glyph.texture;
       sp.x = d.x;
       sp.y = d.y;
-      sp.width = glyph.w * s;
-      sp.height = glyph.h * s;
+      sp.width = Math.max(1, glyph.w * s);
+      sp.height = Math.max(1, glyph.h * s);
       sp.rotation = d.tier === 'crit' ? -0.08 : 0;
       sp.alpha = alpha;
       sp.tint = 0xffffff;
     }
-    for (let i = used; i < DAMAGE_POOL_CAP; i++) this.damagePool[i].visible = false;
+    // Detach ALL unused damage sprites to Texture.EMPTY so evicted glyph textures are never pinned!
+    for (let i = used; i < DAMAGE_POOL_CAP; i++) {
+      const sp = this.damagePool[i];
+      sp.visible = false;
+      if (sp.texture !== Texture.EMPTY) sp.texture = Texture.EMPTY;
+    }
   }
 
   // ------------------------------------------------------------------ Screen Overlays
@@ -2399,6 +3241,7 @@ export class PixiGameRenderer {
 
   private renderOffscreenIndicators(g: Graphics, state: RenderFrameState): void {
     const drawPtr = (wx: number, wy: number, colHex: number, bgHex: number, kind: 'chest' | 'boss' | 'event') => {
+      if (!validPoint(wx, wy)) return;
       const { width, height, cameraX, cameraY, time } = state;
       const halfW = width * 0.5;
       const halfH = height * 0.5;
@@ -2483,6 +3326,10 @@ export class PixiGameRenderer {
         drawPtr(o.x, o.y, parseHexColor(o.color, 0xf0abfc), 0x18102d, 'event');
       }
     }
+    const shrine = state.world?.merchantShrine;
+    if (shrine && validPoint(shrine.x, shrine.y)) {
+      drawPtr(shrine.x, shrine.y, 0xfde68a, 0x3b2308, 'chest');
+    }
   }
 
   destroy(): void {
@@ -2490,6 +3337,11 @@ export class PixiGameRenderer {
     this.destroyed = true;
     this.isReady = false;
     this.unhookFx();
+
+    if (this.contextLostCanvas) {
+      this.contextLostCanvas.removeEventListener('webglcontextlost', this.handleContextLost, false);
+      this.contextLostCanvas = null;
+    }
 
     this.particles?.destroy();
     this.particles = null;

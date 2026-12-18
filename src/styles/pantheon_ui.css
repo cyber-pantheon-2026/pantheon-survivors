@@ -1933,3 +1933,1016 @@ input[type='range']::-moz-range-thumb {
     font-size: 0.58rem;
   }
 }
+
+/* ==========================================================================
+   Account Level Badge, Unlock Meter, Ultimate Dock, Battlefield Shop & ULTRA
+   (Brass / Velvet / Vellum — zero pill radii, zero glassmorphism)
+   ========================================================================== */
+
+/* ---- TopBar Account Badge ---- */
+.account-badge {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 98px;
+  padding: 5px 11px 6px;
+  border-radius: 0;
+  clip-path: var(--chamfer-8);
+  background: var(--velvet-surface);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--brass-500), var(--bevel-out);
+  color: var(--brass-200);
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast);
+}
+.account-badge:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--brass-300), var(--bevel-out);
+  filter: brightness(1.08);
+}
+.account-badge__top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.account-badge__star {
+  color: var(--brass-300);
+  font-size: 0.76rem;
+}
+.account-badge__bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  background: rgba(7, 4, 11, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.35);
+  overflow: hidden;
+}
+.account-badge__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--brass-600), var(--brass-300), #fff4cf);
+}
+
+/* ---- MainMenu Account Quick Strip ---- */
+.account-menu-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: 0;
+  clip-path: var(--chamfer-8);
+  background: var(--velvet-surface);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--brass-500), var(--bevel-out);
+  color: var(--vellum-100);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast);
+}
+.account-menu-strip:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--brass-300), var(--bevel-out);
+  filter: brightness(1.06);
+}
+.account-menu-strip__left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.account-menu-strip__crest {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  clip-path: var(--chamfer-8);
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  font-family: var(--font-engraved);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: var(--bevel-out);
+}
+.account-menu-strip__bar-col {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.account-menu-strip__bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.account-menu-strip__label {
+  font-family: var(--font-engraved);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-200);
+}
+.account-menu-strip__xp {
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ui-text-dim);
+}
+.account-menu-strip__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.account-menu-strip__next {
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  color: var(--ui-text-dim);
+}
+.account-menu-strip__cta {
+  padding: 5px 11px;
+  clip-path: var(--chamfer-8);
+  background: rgba(13, 8, 20, 0.82);
+  box-shadow: inset 0 0 0 1px var(--ui-rule);
+  font-family: var(--font-engraved);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--brass-300);
+}
+
+/* ---- Account Meter Modal ---- */
+.account-meter-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: rgba(13, 8, 20, 0.78);
+  box-shadow: inset 0 0 0 1px var(--brass-500), var(--bevel-in);
+}
+.account-meter-crest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 112px;
+  padding: 10px 14px;
+  clip-path: var(--chamfer-12);
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  box-shadow: var(--bevel-out);
+  flex-shrink: 0;
+}
+.account-meter-crest__eyebrow {
+  font-family: var(--font-engraved);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  opacity: 0.78;
+}
+.account-meter-crest__lv {
+  font-family: var(--font-engraved);
+  font-size: 1.45rem;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.account-meter-crest__cap {
+  font-family: var(--font-engraved);
+  font-size: 0.66rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.account-meter-progress {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.account-meter-progress__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.account-meter-progress__label {
+  font-family: var(--font-engraved);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-200);
+}
+.account-meter-progress__nums {
+  font-family: var(--font-engraved);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--vellum-100);
+}
+.account-meter-bar {
+  width: 100%;
+  height: 12px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 1px),
+      rgba(217, 181, 106, 0.24) calc(10% - 1px) 10%
+    ),
+    linear-gradient(180deg, #06030a, #160c20);
+  box-shadow: inset 0 0 0 1px var(--brass-600), var(--bevel-in);
+  overflow: hidden;
+}
+.account-meter-bar--sm {
+  height: 8px;
+}
+.account-meter-bar__fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--brass-600) 0%, var(--brass-400) 55%, var(--brass-200) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 232, 0.65);
+  transition: transform 320ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.account-meter-progress__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--ui-text-dim);
+}
+.account-meter-progress__meta strong {
+  color: var(--brass-200);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.account-meter-next strong {
+  color: #fde68a;
+}
+
+.account-meter-track {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.account-meter-node {
+  --ms-accent: var(--brass-400);
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgba(13, 8, 20, 0.8);
+  border-left: 3px solid var(--ms-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-rule), var(--bevel-in);
+}
+.account-meter-node--unlocked {
+  background: linear-gradient(135deg, rgba(79, 143, 128, 0.14), rgba(13, 8, 20, 0.86));
+  box-shadow: inset 0 0 0 1px rgba(79, 143, 128, 0.55), var(--bevel-in);
+}
+.account-meter-node--next {
+  background: linear-gradient(135deg, rgba(217, 181, 106, 0.14), rgba(22, 12, 34, 0.9));
+  box-shadow: inset 0 0 0 1px var(--brass-400), var(--bevel-in);
+}
+.account-meter-node--locked {
+  opacity: 0.74;
+}
+.account-meter-node__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-right: 12px;
+  border-right: 1px solid rgba(217, 181, 106, 0.2);
+}
+.account-meter-node__lv {
+  padding: 4px 10px;
+  clip-path: var(--chamfer-8);
+  background: var(--velvet-600);
+  box-shadow: inset 0 0 0 1px var(--brass-400);
+  font-family: var(--font-engraved);
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: var(--brass-200);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.account-meter-node--unlocked .account-meter-node__lv {
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  box-shadow: var(--bevel-out);
+}
+.account-meter-node__state {
+  font-family: var(--font-engraved);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ui-text-dim);
+  text-align: center;
+}
+.account-meter-node--unlocked .account-meter-node__state {
+  color: #9ae6c9;
+}
+.account-meter-node--next .account-meter-node__state {
+  color: var(--brass-200);
+}
+.account-meter-node__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.account-meter-node__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.account-meter-node__icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  background: url('./svg/slot_frame.svg') center / 100% 100% no-repeat;
+  border-bottom: 2px solid var(--ms-accent);
+}
+.account-meter-node__titles {
+  min-width: 0;
+}
+.account-meter-node__title {
+  font-family: var(--font-engraved);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--brass-200);
+}
+.account-meter-node__summary {
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: var(--ui-text-dim);
+}
+.account-meter-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.account-meter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: rgba(7, 4, 11, 0.8);
+  border: 1px solid rgba(217, 181, 106, 0.3);
+  font-size: 0.74rem;
+  color: var(--vellum-100);
+}
+.account-meter-item--ultra {
+  border-color: rgba(246, 227, 173, 0.7);
+  background: linear-gradient(90deg, rgba(184, 144, 74, 0.2), rgba(13, 8, 20, 0.85));
+}
+.account-meter-item--owned {
+  border-color: rgba(79, 143, 128, 0.7);
+  color: #c8f0e4;
+}
+.account-meter-item--locked {
+  opacity: 0.72;
+}
+.account-meter-item__name {
+  font-weight: 700;
+}
+.account-meter-item__cost {
+  font-family: var(--font-engraved);
+  font-size: 0.68rem;
+  color: var(--brass-300);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.account-meter-item--owned .account-meter-item__cost {
+  color: #86efac;
+}
+
+/* ---- ShopModal ULTRA & Level-Locked States ---- */
+.shop-ac-pill {
+  color: var(--brass-200);
+}
+.shop-tab--ultra {
+  color: var(--brass-200);
+  box-shadow: inset 0 0 0 1px var(--brass-400), var(--bevel-out);
+}
+.shop-card--ultra {
+  background: linear-gradient(135deg, rgba(184, 144, 74, 0.16), rgba(18, 10, 28, 0.9));
+  box-shadow: inset 0 0 0 1px rgba(240, 217, 160, 0.52), var(--bevel-in);
+}
+.shop-card__cat--ultra {
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  border-color: var(--brass-200);
+}
+.shop-card__ultra-req {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0;
+}
+.shop-card__ultra-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--brass-200);
+  background: rgba(13, 8, 20, 0.88);
+  border: 1px solid rgba(217, 181, 106, 0.42);
+}
+.shop-card__ultra-pill--synergy {
+  color: var(--vellum-ink);
+  background: linear-gradient(180deg, var(--vellum-100), var(--vellum-200));
+  border-color: var(--brass-600);
+}
+.shop-card--locked {
+  opacity: 0.78;
+  background: linear-gradient(135deg, rgba(20, 12, 26, 0.92), rgba(9, 5, 14, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(194, 58, 74, 0.42), var(--bevel-in);
+}
+.shop-card--locked .shop-card__icon {
+  filter: grayscale(0.55);
+}
+.shop-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: rgba(122, 31, 43, 0.42);
+  border: 1px solid rgba(194, 58, 74, 0.75);
+  color: #ffd6dc;
+  font-family: var(--font-engraved);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.shop-card__btn--locked:disabled {
+  background: var(--velvet-700);
+  color: #e3b4b9;
+  box-shadow: inset 0 0 0 1px rgba(194, 58, 74, 0.6);
+  text-shadow: none;
+  opacity: 0.88;
+}
+
+/* ---- LevelUpModal ULTRA & Flat-Stat Tarot Variants ---- */
+.tarot-card--ultra {
+  border-image: url('./svg/tarot_frame.svg') 64 / 32px / 0 stretch;
+  background:
+    url('./svg/star_lattice.svg') center / 42px 42px,
+    radial-gradient(95% 60% at 50% 18%, rgba(246, 227, 173, 0.42), rgba(184, 144, 74, 0.16) 55%, transparent 78%),
+    linear-gradient(180deg, #4b3112 0%, #2c1910 55%, #160b0f 100%);
+  box-shadow:
+    0 0 0 1px rgba(246, 227, 173, 0.75),
+    0 18px 42px rgba(0, 0, 0, 0.72),
+    0 0 28px rgba(217, 181, 106, 0.28);
+}
+.tarot-card--ultra .tarot-card__badge {
+  color: var(--vellum-ink);
+  background: linear-gradient(90deg, transparent, #f6e3ad 12%, #d9b56a 50%, #f6e3ad 88%, transparent);
+  border-top: 1px solid #fff7dc;
+  border-bottom: 1px solid var(--brass-700);
+  letter-spacing: 0.16em;
+}
+.tarot-card--ultra .tarot-card__title {
+  color: #fff3c4;
+  text-shadow: 0 2px 0 rgba(74, 42, 8, 0.9), 0 0 14px rgba(246, 227, 173, 0.45);
+}
+.tarot-card--ultra .tarot-card__level {
+  color: #fff3c4;
+  border-top-color: var(--brass-300);
+  border-bottom-color: var(--brass-300);
+  font-weight: 900;
+}
+
+.tarot-card--flat {
+  background:
+    var(--grain-soft),
+    linear-gradient(180deg, #ede1c4 0%, #d8c69f 65%, #bfa97c 100%);
+  color: var(--vellum-ink);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.58);
+}
+.tarot-card--flat::before {
+  background: var(--vellum-200);
+  color: var(--vellum-ink);
+  box-shadow: inset 0 0 0 1px var(--brass-600);
+}
+.tarot-card--flat .tarot-card__badge {
+  color: var(--vellum-100);
+  background: linear-gradient(90deg, transparent, var(--velvet-700) 14%, var(--velvet-700) 86%, transparent);
+  border-top-color: var(--brass-600);
+  border-bottom-color: var(--brass-600);
+}
+.tarot-card--flat .tarot-card__title {
+  color: var(--vellum-ink);
+  text-shadow: 0 1px 0 rgba(255, 248, 228, 0.7);
+}
+.tarot-card--flat .tarot-card__level {
+  color: var(--oxblood-600);
+  border-top-color: rgba(110, 81, 36, 0.55);
+  border-bottom-color: rgba(110, 81, 36, 0.55);
+  font-weight: 800;
+}
+.tarot-card--flat .tarot-card__icon {
+  color: #f6e3ad;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.tarot-card--flat .tarot-card__desc {
+  background: rgba(255, 250, 236, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(110, 81, 36, 0.55);
+}
+
+.tarot-card__synergy {
+  width: 100%;
+  margin-top: 2px;
+  padding: 4px 8px;
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--brass-300);
+  background: rgba(13, 8, 20, 0.72);
+  border: 1px solid rgba(217, 181, 106, 0.34);
+  text-align: center;
+}
+.tarot-card__synergy--ultra {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--vellum-ink);
+  background: var(--plate-brass);
+  border-color: var(--brass-200);
+  font-weight: 800;
+}
+
+/* ---- HUD ULTRA Weapon Slot Badge ---- */
+.hud-slot--ultra {
+  border-bottom-color: var(--brass-200) !important;
+  filter: drop-shadow(0 0 3px rgba(255, 240, 190, 0.85)) drop-shadow(0 0 8px rgba(217, 181, 106, 0.55));
+}
+.hud-slot__lv--ultra {
+  background: linear-gradient(180deg, #fff6d2 0%, #f0c96c 55%, #b8842a 100%);
+  color: #3a1d04;
+  font-size: 0.7rem;
+}
+
+/* ---- HUD Top-Right Compact [B] Battlefield Shop Button ---- */
+.hud-bshop-btn {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 0;
+  clip-path: var(--chamfer-8);
+  background: var(--velvet-surface);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--brass-500), var(--bevel-out);
+  color: var(--brass-200);
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast);
+}
+.hud-bshop-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--brass-300), var(--bevel-out);
+  filter: brightness(1.1);
+}
+.hud-bshop-btn__key {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  font-size: 0.64rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: var(--bevel-out);
+}
+.hud-bshop-btn__icon {
+  font-size: 0.88rem;
+  line-height: 1;
+}
+.hud-bshop-btn__dot {
+  width: 7px;
+  height: 7px;
+  background: #fde047;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px #fde047;
+}
+.hud-bshop-btn--nearby {
+  box-shadow: inset 0 0 0 2px var(--brass-200), 0 0 14px rgba(246, 227, 173, 0.55);
+  animation: bshopPulse 1.3s ease-in-out infinite alternate;
+}
+@keyframes bshopPulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.22); }
+}
+
+/* ---- HUD Bottom-Center [SPACE] Ultimate Ability Dock ---- */
+.hud-controls-hint {
+  bottom: 84px; /* Always clears .hud-ult-dock cleanly on 1280x800 */
+}
+.hud-ult-dock {
+  --ult-color: var(--brass-400);
+  --ult-accent: var(--brass-200);
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 280px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 7px 14px 7px 8px;
+  border-radius: 0;
+  clip-path: var(--chamfer-12);
+  background: var(--velvet-surface);
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px var(--brass-600),
+    inset 0 0 0 3px rgba(7, 4, 11, 0.82),
+    inset 0 0 0 4px var(--ui-rule),
+    var(--drop);
+  color: var(--vellum-100);
+  cursor: pointer;
+  transition: transform var(--transition-fast), filter var(--transition-fast), box-shadow var(--transition-fast);
+}
+.hud-ult-dock--cooling {
+  cursor: default;
+  opacity: 0.88;
+}
+.hud-ult-dock--ready {
+  box-shadow:
+    inset 0 0 0 1px var(--brass-200),
+    inset 0 0 0 3px rgba(7, 4, 11, 0.78),
+    inset 0 0 0 4px var(--brass-400),
+    0 0 18px rgba(240, 217, 160, 0.32),
+    var(--drop);
+  animation: ultReadyPulse 1.6s ease-in-out infinite alternate;
+}
+.hud-ult-dock--ready:hover {
+  transform: translateX(-50%) translateY(-2px);
+  filter: brightness(1.12);
+}
+.hud-ult-dock--ready:active {
+  transform: translateX(-50%) translateY(0);
+}
+@keyframes ultReadyPulse {
+  from {
+    box-shadow:
+      inset 0 0 0 1px var(--brass-300),
+      inset 0 0 0 3px rgba(7, 4, 11, 0.78),
+      inset 0 0 0 4px var(--brass-500),
+      0 0 10px rgba(240, 217, 160, 0.2),
+      var(--drop);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 1px #fff4cc,
+      inset 0 0 0 3px rgba(7, 4, 11, 0.72),
+      inset 0 0 0 4px var(--brass-200),
+      0 0 22px rgba(246, 227, 173, 0.45),
+      var(--drop);
+  }
+}
+.hud-ult-dock__emblem {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: url('./svg/slot_frame.svg') center / 100% 100% no-repeat;
+  border-bottom: 2px solid var(--ult-color);
+}
+.hud-ult-dock__icon {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--ult-accent);
+}
+.hud-ult-dock__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hud-ult-dock__top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.hud-ult-dock__key {
+  padding: 2px 6px;
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  font-family: var(--font-engraved);
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  box-shadow: var(--bevel-out);
+  flex-shrink: 0;
+}
+.hud-ult-dock__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-engraved);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--brass-200);
+  text-align: left;
+}
+.hud-ult-dock__status {
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ui-text-dim);
+  flex-shrink: 0;
+}
+.hud-ult-dock--ready .hud-ult-dock__status {
+  color: #fff0b8;
+}
+.hud-ult-dock__track {
+  width: 100%;
+  height: 8px;
+  background: linear-gradient(180deg, #05030a, #170d20);
+  box-shadow: inset 0 0 0 1px var(--brass-600);
+  overflow: hidden;
+}
+.hud-ult-dock__fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ult-color), var(--ult-accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.hud-ult-dock--ready .hud-ult-dock__fill {
+  background: linear-gradient(90deg, var(--brass-500), var(--brass-200), #fff6d6);
+}
+
+/* ---- Battlefield Shop Modal ---- */
+.bshop-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bshop-gold-pill {
+  font-size: 0.92rem;
+}
+.bshop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.bshop-card {
+  --bshop-accent: var(--brass-400);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 0;
+  background: rgba(13, 8, 20, 0.84);
+  border-left: 3px solid var(--bshop-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-rule), var(--bevel-in);
+  transition: box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.bshop-card:hover {
+  background: rgba(24, 12, 34, 0.92);
+  box-shadow: inset 0 0 0 1px var(--brass-400), var(--bevel-in);
+}
+.bshop-card--maxed {
+  background: linear-gradient(135deg, rgba(79, 143, 128, 0.14), rgba(13, 8, 20, 0.88));
+  box-shadow: inset 0 0 0 1px rgba(79, 143, 128, 0.55), var(--bevel-in);
+}
+.bshop-card__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.bshop-card__icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  background: url('./svg/slot_frame.svg') center / 100% 100% no-repeat;
+  border-bottom: 2px solid var(--bshop-accent);
+}
+.bshop-card__meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bshop-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bshop-card__name {
+  font-family: var(--font-engraved);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--brass-200);
+}
+.bshop-card__count {
+  padding: 2px 7px;
+  background: rgba(42, 18, 54, 0.9);
+  border: 1px solid var(--ui-rule);
+  font-family: var(--font-engraved);
+  font-size: 0.66rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--brass-300);
+}
+.bshop-card__desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ui-text-dim);
+}
+.bshop-card__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(217, 181, 106, 0.18);
+}
+.bshop-card__price-hint {
+  font-family: var(--font-engraved);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass-500);
+}
+.bshop-card__btn {
+  padding: 7px 14px;
+  font-size: 0.78rem;
+}
+.bshop-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--ui-text-dim);
+}
+.bshop-keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  padding: 1px 6px;
+  background: var(--velvet-600);
+  border: 1px solid var(--brass-500);
+  font-family: var(--font-engraved);
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--brass-200);
+}
+
+/* ---- ResultModal Account XP & Level-Up Banner ---- */
+.result-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  background: rgba(13, 8, 20, 0.72);
+  box-shadow: inset 0 0 0 1px var(--ui-rule), var(--bevel-in);
+}
+.result-account-card--levelup {
+  background: linear-gradient(135deg, rgba(184, 144, 74, 0.22), rgba(18, 10, 28, 0.88));
+  box-shadow: inset 0 0 0 1px var(--brass-300), var(--bevel-in);
+}
+.result-account-banner {
+  padding: 5px 12px;
+  clip-path: var(--chamfer-8);
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  font-family: var(--font-engraved);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-align: center;
+  box-shadow: var(--bevel-out);
+  text-shadow: 0 1px 0 rgba(255, 245, 215, 0.6);
+}
+.result-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--font-engraved);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.result-account-row__lv {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--brass-200);
+}
+.result-account-row__gain {
+  padding: 2px 8px;
+  background: rgba(79, 143, 128, 0.24);
+  border: 1px solid rgba(79, 143, 128, 0.65);
+  color: #c8f0e4;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.result-account-row__cap {
+  font-size: 0.74rem;
+  color: var(--ui-text-dim);
+}
+.build-chip--ultra {
+  box-shadow: inset 0 0 0 1px var(--brass-300);
+  background: linear-gradient(90deg, rgba(184, 144, 74, 0.25), rgba(13, 8, 20, 0.85));
+}
+.build-chip--ultra .build-chip__lv {
+  color: #fff1b8;
+  font-weight: 900;
+}
+
+@media (max-width: 820px) {
+  .bshop-grid {
+    grid-template-columns: 1fr;
+  }
+  .account-meter-hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .account-meter-node {
+    grid-template-columns: 1fr;
+  }
+  .account-meter-node__rail {
+    flex-direction: row;
+    justify-content: space-between;
+    padding-right: 0;
+    padding-bottom: 8px;
+    border-right: none;
+    border-bottom: 1px solid rgba(217, 181, 106, 0.2);
+  }
+}
+
+@media (max-width: 600px) {
+  .hud-bshop-btn__label {
+    display: none;
+  }
+  .hud-ult-dock {
+    min-width: 220px;
+    padding: 6px 10px 6px 6px;
+  }
+  .hud-controls-hint {
+    bottom: 78px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-ult-dock--ready,
+  .hud-bshop-btn--nearby {
+    animation: none;
+  }
+}

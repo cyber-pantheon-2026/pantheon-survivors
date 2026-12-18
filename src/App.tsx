@@ -15,6 +15,7 @@ import { getStageById } from './data/stages';
 import { I18nProvider } from './i18n/I18nContext';
 import {
   consumeArmedConsumables,
+  getAccountProgress,
   getCampaignOrder,
   isCampaignUnlocked,
   isModeUnlocked,
@@ -28,6 +29,7 @@ import {
 } from './systems/saveManager';
 import { bgmEngine } from './systems/bgmEngine';
 import { soundEngine } from './systems/soundEngine';
+import { AccountMeterModal } from './components/AccountMeter';
 import { TopBar } from './components/TopBar';
 import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
@@ -64,9 +66,12 @@ export const App: React.FC = () => {
   /** Unlock keys earned this session that still need their reveal animation. */
   const [freshUnlocks, setFreshUnlocks] = useState<Set<string>>(() => new Set());
 
+  const [accountMeterOpen, setAccountMeterOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [showTalentsModal, setShowTalentsModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+
+  const account = useMemo(() => getAccountProgress(save), [save]);
 
   const reduceEffects = Boolean(save.settings.reduceEffects);
   const bgmMuted = Boolean(save.settings.bgmMuted);
@@ -269,6 +274,9 @@ export const App: React.FC = () => {
       isNewRecord: outcome.isNewRecord,
       isNewBestClear: outcome.isNewBestClear,
       unlocks: outcome.unlocks,
+      accountXpEarned: outcome.accountXpEarned,
+      accountLevelBefore: outcome.accountLevelBefore,
+      accountLevelAfter: outcome.accountLevelAfter,
     };
   }, []);
 
@@ -317,8 +325,10 @@ export const App: React.FC = () => {
         {screen !== 'playing' && (
           <TopBar
             gold={save.gold}
+            account={account}
             muted={save.settings.muted}
             onGoHome={() => setScreen('menu')}
+            onOpenAccountMeter={() => setAccountMeterOpen(true)}
             onOpenShop={() => setShopOpen(true)}
             onOpenTalents={() => setShowTalentsModal(true)}
             onOpenSave={() => setShowSaveModal(true)}
@@ -331,7 +341,9 @@ export const App: React.FC = () => {
           {screen === 'menu' && (
             <MainMenu
               save={save}
+              account={account}
               onPlay={handleEnterSetup}
+              onOpenAccountMeter={() => setAccountMeterOpen(true)}
               onOpenShop={() => setShopOpen(true)}
               onOpenTalents={() => setShowTalentsModal(true)}
               onOpenSave={() => setShowSaveModal(true)}
@@ -359,6 +371,7 @@ export const App: React.FC = () => {
               stage={selectedStage}
               mode={selectedMode}
               save={save}
+              account={account}
               runKey={runKey}
               muted={save.settings.muted}
               volume={save.settings.volume}
@@ -380,9 +393,19 @@ export const App: React.FC = () => {
           )}
         </main>
 
+        {accountMeterOpen && (
+          <AccountMeterModal
+            account={account}
+            save={save}
+            onOpenShop={() => setShopOpen(true)}
+            onClose={() => setAccountMeterOpen(false)}
+          />
+        )}
+
         {shopOpen && (
           <ShopModal
             save={save}
+            account={account}
             onPurchaseItem={handlePurchaseShopItem}
             onToggleItem={handleToggleShopItem}
             onClose={() => setShopOpen(false)}

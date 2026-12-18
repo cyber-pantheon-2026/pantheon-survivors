@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AccountProgress,
+  BattlefieldShopItemId,
   CharacterDef,
   ChestReward,
   HudSnapshot,
@@ -13,6 +15,7 @@ import { CAMPAIGN_DURATION_SEC } from '../types/game';
 import { GameEngine, type GameEngineCallbacks } from '../engine/GameEngine';
 import { bgmEngine } from '../systems/bgmEngine';
 import type { ProgressUnlock } from '../systems/saveManager';
+import { BattlefieldShopModal } from './BattlefieldShopModal';
 import { LevelUpModal } from './LevelUpModal';
 import { PauseModal } from './PauseModal';
 import { ResultModal } from './ResultModal';
@@ -24,6 +27,9 @@ export interface RunCompleteOutcome {
   isNewRecord: boolean;
   isNewBestClear: boolean;
   unlocks: ProgressUnlock[];
+  accountXpEarned: number;
+  accountLevelBefore: number;
+  accountLevelAfter: number;
 }
 
 export interface GameScreenProps {
@@ -31,6 +37,7 @@ export interface GameScreenProps {
   stage: StageDef;
   mode: RunMode;
   save: SaveData;
+  account: AccountProgress;
   runKey: number;
   muted: boolean;
   volume: number;
@@ -98,6 +105,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   stage,
   mode,
   save,
+  account,
   runKey,
   muted,
   volume,
@@ -137,6 +145,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const [levelUpChoices, setLevelUpChoices] = useState<UpgradeChoice[] | null>(null);
   const [chest, setChest] = useState<ChestReward | null>(null);
   const [paused, setPaused] = useState(false);
+  const [bshopOpen, setBshopOpen] = useState(false);
+  const [bshopVersion, setBshopVersion] = useState(0);
   const [resultState, setResultState] = useState<ResultState | null>(null);
 
   const reduceEffectsRef = useRef(reduceEffects);
@@ -150,6 +160,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     setLevelUpChoices(null);
     setChest(null);
     setPaused(false);
+    setBshopOpen(false);
     setResultState(null);
 
     const callbacks: GameEngineCallbacks = {
@@ -158,10 +169,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       },
       onLevelUpChoices: (choices: UpgradeChoice[]) => {
         store.flushNow();
+        setBshopOpen(false);
+        engineRef.current?.setBattlefieldShopOpen(false);
         setLevelUpChoices(choices);
       },
       onChestOpen: (reward: ChestReward) => {
         store.flushNow();
+        setBshopOpen(false);
+        engineRef.current?.setBattlefieldShopOpen(false);
         setChest(reward);
       },
       onRunEnd: (result: RunResult) => {
@@ -170,8 +185,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         setLevelUpChoices(null);
         setChest(null);
         setPaused(false);
+        setBshopOpen(false);
         setResultState({
-          result: { ...result, newRecord: result.newRecord || outcome.isNewRecord },
+          result: {
+            ...result,
+            newRecord: result.newRecord || outcome.isNewRecord,
+            accountXpEarned: outcome.accountXpEarned,
+            accountLevelBefore: outcome.accountLevelBefore,
+            accountLevelAfter: outcome.accountLevelAfter,
+          },
           outcome,
         });
       },
@@ -212,28 +234,84 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
   const blockingOverlay = Boolean(levelUpChoices || chest || resultState);
 
+  const setBattlefieldShop = useCallback(
+    (open: boolean) => {
+      if (open && (blockingOverlay || paused)) return;
+      const engine = engineRef.current;
+      if (!engine) return;
+      engine.setBattlefieldShopOpen(open);
+      store.flushNow();
+      setBshopOpen(open);
+      if (open) {
+        setBshopVersion((v) => v + 1);
+      }
+    },
+    [blockingOverlay, paused, store],
+  );
+
+  const toggleBattlefieldShop = useCallback(() => {
+    setBattlefieldShop(!bshopOpen);
+  }, [bshopOpen, setBattlefieldShop]);
+
   const togglePause = useCallback(() => {
     if (blockingOverlay) return;
+    if (bshopOpen) {
+      setBattlefieldShop(false);
+      return;
+    }
     const engine = engineRef.current;
     if (!engine) return;
-    const next = !engine.isPaused();
+    const next = !paused;
     engine.setPaused(next);
     store.flushNow();
     setPaused(next);
-  }, [blockingOverlay, store]);
+  }, [blockingOverlay, bshopOpen, paused, setBattlefieldShop, store]);
 
-  // Esc / P pause keyboard shortcut
+  // Esc / P pause & B Battlefield Shop keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'b' || e.key === 'B') {
+        if (blockingOverlay || paused) return;
+        e.preventDefault();
+        toggleBattlefieldShop();
+        return;
+      }
+      if (e.key === 'Escape') {
         if (blockingOverlay) return;
+        e.preventDefault();
+        if (bshopOpen) {
+          setBattlefieldShop(false);
+        } else {
+          togglePause();
+        }
+        return;
+      }
+      if (e.key === 'p' || e.key === 'P') {
+        if (blockingOverlay || bshopOpen) return;
         e.preventDefault();
         togglePause();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePause, blockingOverlay]);
+  }, [togglePause, toggleBattlefieldShop, setBattlefieldShop, blockingOverlay, paused, bshopOpen]);
+
+  const handleTriggerUltimate = useCallback(() => {
+    if (blockingOverlay || paused || bshopOpen) return;
+    engineRef.current?.triggerUltimate();
+  }, [blockingOverlay, paused, bshopOpen]);
+
+  const handleBuyBattlefieldItem = useCallback(
+    (id: BattlefieldShopItemId) => {
+      const ok = engineRef.current?.buyBattlefieldShopItem(id);
+      if (ok) {
+        store.flushNow();
+        setBshopVersion((v) => v + 1);
+      }
+    },
+    [store],
+  );
 
   const handleSelectUpgrade = useCallback((choice: UpgradeChoice) => {
     setLevelUpChoices(null);
@@ -252,10 +330,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
   const handleRetreat = useCallback(() => {
     setPaused(false);
+    setBshopOpen(false);
+    engineRef.current?.setBattlefieldShopOpen(false);
     engineRef.current?.abandonRun();
   }, []);
 
   const snap = store.getSnapshot();
+  void bshopVersion;
+  const bshopRunGold = bshopOpen ? (engineRef.current?.getRunGold() ?? snap.gold) : snap.gold;
+  const bshopItems = bshopOpen ? (engineRef.current?.getBattlefieldShopItems() ?? []) : [];
 
   return (
     <div className={`game-screen ${reduceEffects ? 'fx-reduced' : ''}`}>
@@ -269,6 +352,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         muted={muted}
         onToggleMute={onToggleMute}
         onTogglePause={togglePause}
+        onTriggerUltimate={handleTriggerUltimate}
+        onOpenBattlefieldShop={toggleBattlefieldShop}
         hintKey={runIdentity}
       />
 
@@ -279,6 +364,16 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
       {levelUpChoices && levelUpChoices.length > 0 && !chest && !resultState && (
         <LevelUpModal level={snap.level} choices={levelUpChoices} onSelect={handleSelectUpgrade} />
+      )}
+
+      {bshopOpen && !paused && !levelUpChoices && !chest && !resultState && (
+        <BattlefieldShopModal
+          runGold={bshopRunGold}
+          items={bshopItems}
+          merchantNearby={Boolean(snap.merchantNearby)}
+          onBuy={handleBuyBattlefieldItem}
+          onClose={() => setBattlefieldShop(false)}
+        />
       )}
 
       {paused && !levelUpChoices && !chest && !resultState && (
@@ -305,6 +400,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <ResultModal
           result={resultState.result}
           mode={mode}
+          account={account}
           unlocks={resultState.outcome.unlocks}
           isNewBestClear={resultState.outcome.isNewBestClear}
           reduceEffects={reduceEffects}

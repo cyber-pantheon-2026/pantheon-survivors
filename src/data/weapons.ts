@@ -37,11 +37,26 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#4FACFE',
     accentColor: '#FB7299',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_twin_star',
     synergyPassive: 'starlight_crown',
     evolvedName: {
       'zh-TW': '星冕極光陣',
       en: 'Astral Crown Constellation',
       ja: '星冠極光陣',
+    },
+    ultraSpec: {
+      damage: 92,
+      cooldown: 0.7,
+      count: 8,
+      area: 1.92,
+      speed: 680,
+      pierce: 8,
+      duration: 3.6,
+      description: {
+        'zh-TW': '★ ULTRA【星冕極光陣】8 枚極光星輪超頻環繞，傾瀉 8 穿透雙星流星雨！',
+        en: '★ ULTRA [Astral Crown Constellation] 8 hyper-orbiting aurora star blades unleashing 8-pierce twin star salvos!',
+        ja: '★ ULTRA【星冠極光陣】8基の極光星輪が超高速周回し、8体貫通の双星流星雨を放つ！',
+      },
     },
     levels: [
       {
@@ -150,12 +165,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#E8E6F5',
     accentColor: '#93C5FD',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_dragon_arc',
     statusEffect: 'burn',
     synergyPassive: 'inferno_ember',
     evolvedName: {
       'zh-TW': '真龍蒼穹破',
       en: 'Sovereign Dragon Cleave',
       ja: '真龍蒼穹破',
+    },
+    ultraSpec: {
+      damage: 148,
+      cooldown: 0.76,
+      count: 6,
+      area: 2.1,
+      speed: 660,
+      pierce: 99,
+      duration: 1.25,
+      description: {
+        'zh-TW': '★ ULTRA【真龍蒼穹破】六向帝龍銀翼巨弧橫斷蒼穹，無限穿透並引爆熾炎龍火！',
+        en: '★ ULTRA [Sovereign Dragon Cleave] 6 titanic silver-azure dragon arcs rending the battlefield with infinite pierce & scorching blaze!',
+        ja: '★ ULTRA【真龍蒼穹破】6方向の帝龍巨大弧光が無限貫通と熾烈な龍炎で戦場を一掃する！',
+      },
     },
     levels: [
       {
@@ -264,12 +294,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#F59E0B',
     accentColor: '#FAF5EF',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_saintess',
     statusEffect: 'burn',
     synergyPassive: 'aegis_chalice',
     evolvedName: {
       'zh-TW': '神聖大聖堂',
       en: 'Cathedral of Radiance',
       ja: '神聖大聖堂',
+    },
+    ultraSpec: {
+      damage: 82,
+      cooldown: 0.3,
+      count: 5,
+      area: 2.18,
+      speed: 0,
+      pierce: 99,
+      duration: 0.3,
+      description: {
+        'zh-TW': '★ ULTRA【神聖大聖堂】五重聖紋超域全開，每 0.3 秒降下大聖堂灼光衝擊波淨化全場！',
+        en: '★ ULTRA [Cathedral of Radiance] Quintuple filigree domain unleashing cathedral-scale radiant shockwaves every 0.3s!',
+        ja: '★ ULTRA【神聖大聖堂】五重聖紋ドメインが 0.3 秒ごとに大聖堂規模の浄化衝撃波を轟かせる！',
+      },
     },
     levels: [
       {
@@ -378,12 +423,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#38BDF8',
     accentColor: '#2E5FA8',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_abyssal',
     statusEffect: 'freeze',
     synergyPassive: 'frost_crystal',
     evolvedName: {
       'zh-TW': '蒼淵冰海嘯',
       en: 'Abyssal Leviathan Surge',
       ja: '蒼淵氷海嘯',
+    },
+    ultraSpec: {
+      damage: 140,
+      cooldown: 0.78,
+      count: 6,
+      area: 2.15,
+      speed: 690,
+      pierce: 99,
+      duration: 1.32,
+      description: {
+        'zh-TW': '★ ULTRA【蒼淵冰海嘯】六重極寒利維坦巨浪與高壓冰束席捲全場，徹底凍結並擊潰敵潮！',
+        en: '★ ULTRA [Abyssal Leviathan Surge] 6 colossal glacial tsunamis & hydro beams freezing and crushing every lane!',
+        ja: '★ ULTRA【蒼淵氷海嘯】6条の極寒リヴァイアサン巨波と高圧氷束が戦場全域を凍結・粉砕する！',
+      },
     },
     levels: [
       {
@@ -491,12 +551,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#FBBF24',
     accentColor: '#FEF08A',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_celestial_lance',
     statusEffect: 'bleed',
     synergyPassive: 'chrono_hourglass',
     evolvedName: {
       'zh-TW': '極星貫穹槍',
       en: 'Hyperion Star Lance',
       ja: '極星貫穹槍',
+    },
+    ultraSpec: {
+      damage: 152,
+      cooldown: 0.56,
+      count: 7,
+      area: 1.78,
+      speed: 940,
+      pierce: 18,
+      duration: 2.2,
+      description: {
+        'zh-TW': '★ ULTRA【極星貫穹槍】7 支超光速黃金極星槍極速齊射，貫穿 18 名敵人並撕裂重傷！',
+        en: '★ ULTRA [Hyperion Star Lance] 7 hyper-luminous golden lances firing every 0.56s with 18 pierce & deep bleed!',
+        ja: '★ ULTRA【極星貫穹槍】7本の超光速黄金槍が 0.56 秒ごとに18体貫通で敵陣を撃ち抜く！',
+      },
     },
     levels: [
       {
@@ -604,12 +679,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#A78BFA',
     accentColor: '#FDE68A',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_void_lightning',
     statusEffect: 'shock',
     synergyPassive: 'chrono_hourglass',
     evolvedName: {
       'zh-TW': '雷霆天罰柱',
       en: 'Cataclysmic Void Tempest',
       ja: '雷霆天罰柱',
+    },
+    ultraSpec: {
+      damage: 188,
+      cooldown: 0.85,
+      count: 10,
+      area: 2.02,
+      speed: 0,
+      pierce: 99,
+      duration: 0.65,
+      description: {
+        'zh-TW': '★ ULTRA【雷霆天罰柱】10 道滅世紫金天罰雷柱連環炸裂，以雙倍電弧領域毀滅敵群！',
+        en: '★ ULTRA [Cataclysmic Void Tempest] 10 apocalyptic violet-gold thunder pillars shattering the arena every 0.85s!',
+        ja: '★ ULTRA【雷霆天罰柱】10条の滅世雷柱が 0.85 秒ごとに降り注ぎ、広大な電撃環で敵を蒸発させる！',
+      },
     },
     levels: [
       {
@@ -717,12 +807,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#F59E0B',
     accentColor: '#FB7299',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_meteor_butterfly',
     statusEffect: 'burn',
     synergyPassive: 'inferno_ember',
     evolvedName: {
       'zh-TW': '蝶火焚星雨',
       en: 'Starfire Seraphim Rain',
       ja: '蝶火焚星雨',
+    },
+    ultraSpec: {
+      damage: 134,
+      cooldown: 1.05,
+      count: 8,
+      area: 2.1,
+      speed: 580,
+      pierce: 99,
+      duration: 5.0,
+      description: {
+        'zh-TW': '★ ULTRA【蝶火焚星雨】8 顆熾天使幻蝶星隕密集墜落，留下長達 5 秒的超廣域星火煉獄！',
+        en: '★ ULTRA [Starfire Seraphim Rain] 8 titanic seraphim comets blanketing the battlefield in 5s molten starfire!',
+        ja: '★ ULTRA【蝶火焚星雨】8発の熾天使幻蝶彗星が降り注ぎ、5秒間続く超広域の星火煉獄を創り出す！',
+      },
     },
     levels: [
       {
@@ -830,12 +935,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#6EE7B7',
     accentColor: '#C4B5FD',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_prism_boomerang',
     statusEffect: 'bleed',
     synergyPassive: 'hermes_wings',
     evolvedName: {
       'zh-TW': '萬華鏡斬輪',
       en: 'Kaleidoscope Chakram',
       ja: '万華鏡斬輪',
+    },
+    ultraSpec: {
+      damage: 128,
+      cooldown: 0.74,
+      count: 7,
+      area: 1.98,
+      speed: 680,
+      pierce: 99,
+      duration: 3.4,
+      description: {
+        'zh-TW': '★ ULTRA【萬華鏡斬輪】7 枚極巨稜鏡斬輪超高速往復切割，編織不息的萬華鏡死亡刃網！',
+        en: '★ ULTRA [Kaleidoscope Chakram] 7 colossal prism chakrams slicing nonstop in blazing return spirals!',
+        ja: '★ ULTRA【万華鏡斬輪】7枚の極大プリズム斬輪が超高速往復し、絶え間ない刃網で敵を寸断する！',
+      },
     },
     levels: [
       {
@@ -943,12 +1063,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#7dd3fc',
     accentColor: '#e0f2fe',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_frost_nova',
     statusEffect: 'freeze',
     synergyPassive: 'frost_crystal',
     evolvedName: {
       'zh-TW': '絕對零度冰獄',
       en: 'Absolute Zero Glacier',
       ja: '絶対零度・氷獄',
+    },
+    ultraSpec: {
+      damage: 134,
+      cooldown: 0.94,
+      count: 20,
+      area: 2.18,
+      speed: 620,
+      pierce: 9,
+      duration: 2.8,
+      description: {
+        'zh-TW': '★ ULTRA【絕對零度冰獄】超巨幅冰獄新星與 20 枚穿甲冰錐極速齊爆，全圖冰封碎裂！',
+        en: '★ ULTRA [Absolute Zero Glacier] Colossal glacier nova & 20 piercing cryo spears flash-shattering the entire horde!',
+        ja: '★ ULTRA【絶対零度・氷獄】超巨大氷獄ノヴァと20発の穿甲氷槍が戦場全域を凍結粉砕する！',
+      },
     },
     levels: [
       {
@@ -1056,12 +1191,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#f43f5e',
     accentColor: '#fda4af',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_crimson_scythe',
     statusEffect: 'bleed',
     synergyPassive: 'inferno_ember',
     evolvedName: {
       'zh-TW': '血月處決雙鐮',
       en: 'Bloodmoon Reaper Scythe',
       ja: '血月処刑の大鎌',
+    },
+    ultraSpec: {
+      damage: 165,
+      cooldown: 0.76,
+      count: 7,
+      area: 2.08,
+      speed: 690,
+      pierce: 99,
+      duration: 2.85,
+      description: {
+        'zh-TW': '★ ULTRA【血月處決雙鐮】7 把巨型血月死神鐮極速收割，無限穿透並引爆狂暴處決暴擊！',
+        en: '★ ULTRA [Bloodmoon Reaper Scythe] 7 titanic bloodmoon scythes reaping every 0.76s with endless Execute Crits!',
+        ja: '★ ULTRA【血月処刑の大鎌】7基の巨大血月大鎌が 0.76 秒ごとに無限貫通の処刑斬撃を叩き込む！',
+      },
     },
     levels: [
       {
@@ -1169,12 +1319,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#a855f7',
     accentColor: '#e9d5ff',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_gravity_singularity',
     statusEffect: 'vortex',
     synergyPassive: 'magnet_compass',
     evolvedName: {
       'zh-TW': '虛無坍縮黑洞',
       en: 'Event Horizon Collapse',
       ja: '事象の地平線・崩壊',
+    },
+    ultraSpec: {
+      damage: 124,
+      cooldown: 1.25,
+      count: 5,
+      area: 2.16,
+      speed: 450,
+      pierce: 99,
+      duration: 4.9,
+      description: {
+        'zh-TW': '★ ULTRA【虛無坍縮黑洞】5 座事象地平線黑洞連環開啟，強引全圖敵潮並引發滅星內爆！',
+        en: '★ ULTRA [Event Horizon Collapse] 5 colossal event-horizon black holes crushing swarms into star-shattering implosions!',
+        ja: '★ ULTRA【事象の地平線・崩壊】5基の巨大ブラックホールが敵群を呑み込み滅星級の内爆を起こす！',
+      },
     },
     levels: [
       {
@@ -1282,12 +1447,27 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     color: '#fbbf24',
     accentColor: '#fef08a',
     maxLevel: 6,
+    ultraBlueprintId: 'ultra_aegis_mirrors',
     statusEffect: 'shock',
     synergyPassive: 'aegis_chalice',
     evolvedName: {
       'zh-TW': '神輝雷鏡壁壘',
       en: 'Celestial Thunder Aegis',
       ja: '神輝雷鏡の防壁',
+    },
+    ultraSpec: {
+      damage: 128,
+      cooldown: 0.82,
+      count: 8,
+      area: 2.0,
+      speed: 4.6,
+      pierce: 99,
+      duration: 5.1,
+      description: {
+        'zh-TW': '★ ULTRA【神輝雷鏡壁壘】8 面黃金星鏡極速構築絕對雷壁，無休止反射毀滅級連鎖雷暴！',
+        en: '★ ULTRA [Celestial Thunder Aegis] 8 radiant mirror-shields forming an unstoppable fortress of storming chain lightning!',
+        ja: '★ ULTRA【神輝雷鏡の防壁】8面の黄金星鏡が絶対雷壁を形成し、破壊的な連鎖雷嵐を絶え間なく反射する！',
+      },
     },
     levels: [
       {

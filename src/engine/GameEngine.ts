@@ -1,3 +1,4 @@
+import { getStageGoldScale } from '../data/account';
 import { computeShopBonuses, type ShopBonuses } from '../data/shop';
 import { ENEMY_ARCHETYPES } from '../data/stages';
 import { computeTalentBonuses, type ComputedTalentBonuses } from '../data/talents';
@@ -9,6 +10,8 @@ import {
   CAMPAIGN_DURATION_SEC,
   type ActivePassiveSlot,
   type ActiveWeaponSlot,
+  type BattlefieldShopItem,
+  type BattlefieldShopItemId,
   type BossDef,
   type BossWarningInfo,
   type CharacterDef,
@@ -21,10 +24,12 @@ import {
   type EnemyEntity,
   type EnemyProjectileEntity,
   type EngineWorldState,
+  type FlatStatKind,
   type GameEngineOptions,
   type GameEventDef,
   type HudSnapshot,
   type LocalizedText,
+  type MerchantShrineState,
   type OrbitalEntity,
   type PerfStats,
   type PickupEntity,
@@ -41,10 +46,12 @@ import {
   type SaveData,
   type StageDef,
   type StageWave,
+  type UltimateHudState,
   type UpgradeChoice,
   type WeaponDef,
   type WeaponId,
   type WeaponKind,
+  type WeaponLevelSpec,
 } from '../types/game';
 import { FxDirector, FxPresets, emitLegacy, renderDpr, renderGameFrameFx, tierForDamage } from './fx';
 import { PixiGameRenderer } from './pixi';
@@ -125,8 +132,15 @@ const HIT_FX_BUDGET_PER_STEP = 36;
 const DAMAGE_NUMBER_BUDGET_PER_STEP = 18;
 const STRESS_ENEMY_TARGET = 1000;
 const STRESS_PARTICLE_TARGET = 10_000;
-const PROP_TARGET_COUNT = 14;
+const PROP_TARGET_COUNT = 4;
+const PROP_INITIAL_COUNT = 3;
+const PROP_SPAWN_CD_MIN = 14;
+const PROP_SPAWN_CD_MAX = 22;
 const PROP_CULL_DIST = 1450;
+const MERCHANT_SHRINE_DIST = 420;
+const MERCHANT_SHRINE_RADIUS = 70;
+const MERCHANT_RELOCATE_SEC = 90;
+const MERCHANT_RELOCATE_DIST = 1600;
 const TRAIL_LEN = 7;
 
 const PROP_SPECS: Record<PropKind, { radius: number; hp: number; color: string; accentColor: string }> = {
@@ -170,6 +184,208 @@ const REWARD_META: Record<RewardKind, { icon: string; color: string }> = {
   revive: { icon: '☥', color: '#fde68a' },
 };
 
+interface FlatStatCardTemplate {
+  kind: FlatStatKind;
+  amount: number;
+  title: LocalizedText;
+  description: LocalizedText;
+  badge: LocalizedText;
+  icon: string;
+  accentColor: string;
+}
+
+const FLAT_STAT_CARD_TEMPLATES: readonly FlatStatCardTemplate[] = [
+  {
+    kind: 'flat_attack',
+    amount: 3,
+    title: L('星界鍛刃 +3 基礎攻擊', 'Astral Edge +3 Flat Attack', '星界鍛刃 基礎攻撃 +3'),
+    description: L(
+      '所有武器每次命中額外增加 +3 基礎傷害（於威力倍率前計算）。',
+      'Adds +3 flat base damage to every weapon hit before multipliers.',
+      '全武器のヒット基礎ダメージを +3 加算（倍率適用前）。'
+    ),
+    badge: L('定值強化', 'FLAT STAT', '定数強化'),
+    icon: '⚔',
+    accentColor: '#f97316',
+  },
+  {
+    kind: 'flat_speed',
+    amount: 5,
+    title: L('疾風步履 +5 移動速度', 'Zephyr Stride +5 Move Speed', '疾風歩法 移動速度 +5'),
+    description: L(
+      '永久提升本局移動速度 +5 px/s，更輕鬆閃避頭目彈幕。',
+      'Permanently grants +5 px/s Move Speed for this run.',
+      'このランの移動速度を +5 px/s 上昇させる。'
+    ),
+    badge: L('定值強化', 'FLAT STAT', '定数強化'),
+    icon: '🪶',
+    accentColor: '#38bdf8',
+  },
+  {
+    kind: 'flat_max_hp',
+    amount: 18,
+    title: L('星核體魄 +18 最大生命', 'Starcore Vitality +18 Max HP', '星核体躯 最大HP +18'),
+    description: L(
+      '最大生命值永久 +18，並立即回復 18 點生命值。',
+      'Permanently adds +18 Max HP and immediately restores 18 HP.',
+      '最大HP +18、同時にHPを18即時回復する。'
+    ),
+    badge: L('定值強化', 'FLAT STAT', '定数強化'),
+    icon: '❤',
+    accentColor: '#fb7185',
+  },
+  {
+    kind: 'flat_armor',
+    amount: 2,
+    title: L('聖堂護甲 +2 固定防禦', 'Sanctum Plate +2 Flat Armor', '聖堂装甲 防御 +2'),
+    description: L(
+      '固定防禦力 +2，每次承受傷害直接減少 2 點。',
+      'Grants +2 Flat Armor, reducing every incoming hit by 2.',
+      '固定防御力 +2、受けるダメージを毎回2軽減する。'
+    ),
+    badge: L('定值強化', 'FLAT STAT', '定数強化'),
+    icon: '🛡',
+    accentColor: '#a78bfa',
+  },
+  {
+    kind: 'flat_pickup',
+    amount: 15,
+    title: L('星引磁場 +15 拾取半徑', 'Magnet Field +15 Pickup Radius', '星引磁場 回収半径 +15'),
+    description: L(
+      '拾取經驗晶石與金幣的磁力半徑增加 +15 px。',
+      'Expands gem and gold pickup radius by +15 px.',
+      '経験値ジェムやゴールドの回収半径を +15 px 拡大。'
+    ),
+    badge: L('定值強化', 'FLAT STAT', '定数強化'),
+    icon: '🧲',
+    accentColor: '#60a5fa',
+  },
+  {
+    kind: 'flat_heal',
+    amount: 25,
+    title: L('聖露急救 +25 即時回復', 'Sacred Dew +25 Instant Heal', '聖露回復 HP +25'),
+    description: L(
+      '立即回復 25 點生命值，穩固星界防線。',
+      'Immediately restores +25 HP.',
+      'HPを即座に 25 回復する。'
+    ),
+    badge: L('即時補給', 'FLAT HEAL', '即時回復'),
+    icon: '✚',
+    accentColor: '#34d399',
+  },
+  {
+    kind: 'flat_gold',
+    amount: 40,
+    title: L('商會星袋 +40 固定金幣', 'Guild Pouch +40 Flat Gold', '商会金袋 ゴールド +40'),
+    description: L(
+      '立即獲得 +40 固定金幣，可用於戰場神龕即時強化。',
+      'Immediately grants +40 flat Gold to spend at the Battlefield Shop.',
+      '固定ゴールド +40 を即時獲得（戦場ショップで使用可能）。'
+    ),
+    badge: L('即時財富', 'FLAT GOLD', '固定財宝'),
+    icon: '🪙',
+    accentColor: '#fbbf24',
+  },
+];
+
+interface BattlefieldShopCatalogEntry {
+  id: BattlefieldShopItemId;
+  name: LocalizedText;
+  description: LocalizedText;
+  icon: string;
+  accentColor: string;
+  baseCost: number;
+  costStep: number;
+  maxPurchases: number;
+}
+
+const BATTLEFIELD_SHOP_CATALOG: readonly BattlefieldShopCatalogEntry[] = [
+  {
+    id: 'bshop_flat_atk',
+    name: L('戰場磨鋒 +4 基礎攻擊', 'Battle Hone +4 Flat Attack', '戦場研磨 基礎攻撃 +4'),
+    description: L(
+      '所有武器基礎傷害 +4（於倍率前加算），立即生效。',
+      'Adds +4 Flat Attack to every weapon hit before multipliers.',
+      '全武器の基礎攻撃力を +4 加算（倍率適用前）。'
+    ),
+    icon: '⚔',
+    accentColor: '#f97316',
+    baseCost: 45,
+    costStep: 35,
+    maxPurchases: 0,
+  },
+  {
+    id: 'bshop_max_hp',
+    name: L('星血祝福 +25 最大生命', 'Starblood +25 Max HP & Heal', '星血祝福 最大HP +25'),
+    description: L(
+      '最大生命 +25 並立即回復 25 點生命值。',
+      'Grants +25 Max HP and heals 25 HP immediately.',
+      '最大HP +25、さらに25HPを即時回復する。'
+    ),
+    icon: '❤',
+    accentColor: '#fb7185',
+    baseCost: 40,
+    costStep: 30,
+    maxPurchases: 0,
+  },
+  {
+    id: 'bshop_speed',
+    name: L('迅捷羽翼 +10 移動速度', 'Swift Pinion +10 Move Speed', '迅捷の羽 移動速度 +10'),
+    description: L(
+      '移動速度永久 +10 px/s（每局最多購買 6 次）。',
+      'Grants +10 px/s Move Speed (up to 6 purchases per run).',
+      '移動速度 +10 px/s（1ラン最大6回まで）。'
+    ),
+    icon: '🪶',
+    accentColor: '#38bdf8',
+    baseCost: 50,
+    costStep: 40,
+    maxPurchases: 6,
+  },
+  {
+    id: 'bshop_crit',
+    name: L('星瞳瞄準 +4% 暴擊率', 'Starlight Sight +4% Crit', '星瞳照準 会心率 +4%'),
+    description: L(
+      '全武器暴擊機率 +4%（每局最多購買 8 次）。',
+      'Grants +4% Crit Chance across all weapons (up to 8 purchases).',
+      '全武器のクリティカル率 +4%（最大8回まで）。'
+    ),
+    icon: '✦',
+    accentColor: '#fde047',
+    baseCost: 60,
+    costStep: 45,
+    maxPurchases: 8,
+  },
+  {
+    id: 'bshop_armor',
+    name: L('聖銀鱗甲 +2 固定防禦', 'Argent Scale +2 Flat Armor', '聖銀鱗甲 防御 +2'),
+    description: L(
+      '固定防禦 +2，降低每次受擊傷害（最多購買 8 次）。',
+      'Grants +2 Flat Armor to blunt incoming hits (up to 8 purchases).',
+      '固定防御力 +2（最大8回まで）。'
+    ),
+    icon: '🛡',
+    accentColor: '#a78bfa',
+    baseCost: 55,
+    costStep: 45,
+    maxPurchases: 8,
+  },
+  {
+    id: 'bshop_heal',
+    name: L('神龕聖泉 回復 45% 生命', 'Shrine Spring 45% Heal', '神殿の聖泉 HP 45%回復'),
+    description: L(
+      '立即回復 45% 最大生命值，挽救危急戰局。',
+      'Immediately restores 45% of your Max HP.',
+      '最大HPの45%を即座に回復する。'
+    ),
+    icon: '✚',
+    accentColor: '#34d399',
+    baseCost: 35,
+    costStep: 20,
+    maxPurchases: 0,
+  },
+];
+
 export class GameEngine {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -182,6 +398,7 @@ export class GameEngine {
   private readonly fx: FxDirector;
   private pixi: PixiGameRenderer | null = null;
   private pixiReady = false;
+  private pixiConsecutiveErrors = 0;
 
   // Mode & flags
   private readonly mode: RunMode;
@@ -218,6 +435,7 @@ export class GameEngine {
   private userPaused = false;
   private awaitingUpgrade = false;
   private awaitingChest = false;
+  private battlefieldShopOpen = false;
   private ended = false;
   private destroyed = false;
 
@@ -248,6 +466,25 @@ export class GameEngine {
   private revivesLeft = 0;
   private bonusMaxHp = 0;
   private bonusMight = 0;
+  private flatAttack = 0;
+  private flatSpeed = 0;
+  private flatMaxHp = 0;
+  private flatArmor = 0;
+  private flatPickup = 0;
+  private flatCritBonus = 0;
+  private ultimateCd = 0;
+  private overdriveTimer = 0;
+  private merchantShrine: MerchantShrineState | null = null;
+  private merchantRelocateTimer = MERCHANT_RELOCATE_SEC;
+  private readonly battlefieldPurchases: Record<BattlefieldShopItemId, number> = {
+    bshop_flat_atk: 0,
+    bshop_max_hp: 0,
+    bshop_speed: 0,
+    bshop_crit: 0,
+    bshop_armor: 0,
+    bshop_heal: 0,
+  };
+  private debugHandle: Record<string, unknown> | null = null;
   private weaponSlots = BASE_WEAPON_SLOTS;
   private passiveSlots = BASE_PASSIVE_SLOTS;
   private chestsOpened = 0;
@@ -471,6 +708,7 @@ export class GameEngine {
       reduceEffects: this.reduceEffects,
       shieldCharges: this.shieldCharges,
       frenzyTimer: this.frenzyTimer,
+      merchantShrine: null,
     };
     this.frameState = {
       width: this.width,
@@ -512,7 +750,10 @@ export class GameEngine {
     };
 
     this.seedInitialProps();
+    this.spawnMerchantShrine();
+    this.world.merchantShrine = this.merchantShrine;
     if (this.stress) this.setupStress();
+    if (this.perfEnabled) this.installDebugHook();
 
     this.preloadCharacterSprite();
 
@@ -599,6 +840,13 @@ export class GameEngine {
 
   public destroy(): void {
     this.destroyed = true;
+    if (this.debugHandle && typeof window !== 'undefined') {
+      const w = window as unknown as { __PANTHEON_DEBUG__?: unknown };
+      if (w.__PANTHEON_DEBUG__ === this.debugHandle) {
+        delete w.__PANTHEON_DEBUG__;
+      }
+      this.debugHandle = null;
+    }
     bgmEngine.stop();
     this.pixi?.destroy();
     this.pixi = null;
@@ -630,7 +878,366 @@ export class GameEngine {
   }
 
   public isPaused(): boolean {
-    return this.userPaused || this.awaitingUpgrade || this.awaitingChest;
+    return this.userPaused || this.awaitingUpgrade || this.awaitingChest || this.battlefieldShopOpen;
+  }
+
+  public setBattlefieldShopOpen(open: boolean): void {
+    if (this.ended) return;
+    this.battlefieldShopOpen = open;
+    if (open) {
+      this.clearInputs();
+    } else {
+      this.lastFrameMs = performance.now();
+    }
+    this.emitHud();
+  }
+
+  public getRunGold(): number {
+    return this.goldCollected;
+  }
+
+  public getBattlefieldShopItems(): BattlefieldShopItem[] {
+    return BATTLEFIELD_SHOP_CATALOG.map((entry) => {
+      const purchased = this.battlefieldPurchases[entry.id] ?? 0;
+      return {
+        id: entry.id,
+        name: entry.name,
+        description: entry.description,
+        icon: entry.icon,
+        accentColor: entry.accentColor,
+        cost: entry.baseCost + purchased * entry.costStep,
+        purchased,
+        maxPurchases: entry.maxPurchases,
+      };
+    });
+  }
+
+  public buyBattlefieldShopItem(id: BattlefieldShopItemId): boolean {
+    if (this.ended) return false;
+    const entry = BATTLEFIELD_SHOP_CATALOG.find((c) => c.id === id);
+    if (!entry) return false;
+    const purchased = this.battlefieldPurchases[id] ?? 0;
+    if (entry.maxPurchases > 0 && purchased >= entry.maxPurchases) return false;
+    const cost = entry.baseCost + purchased * entry.costStep;
+    if (this.goldCollected < cost) return false;
+
+    this.goldCollected -= cost;
+    this.battlefieldPurchases[id] = purchased + 1;
+
+    const prevMaxHp = this.maxHp;
+    switch (id) {
+      case 'bshop_flat_atk':
+        this.flatAttack += 4;
+        break;
+      case 'bshop_max_hp':
+        this.flatMaxHp += 25;
+        break;
+      case 'bshop_speed':
+        this.flatSpeed += 10;
+        break;
+      case 'bshop_crit':
+        this.flatCritBonus += 0.04;
+        break;
+      case 'bshop_armor':
+        this.flatArmor += 2;
+        break;
+      case 'bshop_heal': {
+        const healAmt = Math.max(1, Math.round(this.maxHp * 0.45));
+        this.hp = Math.min(this.maxHp, this.hp + healAmt);
+        this.fx.damage.spawn(this.playerX, this.playerY - 26, healAmt, {
+          tier: 'heal',
+          prefix: '+',
+          suffix: ' HP',
+        });
+        break;
+      }
+    }
+
+    this.statsCache = null;
+    const stats = this.computeStats();
+    this.maxHp = stats.maxHp;
+    if (this.maxHp > prevMaxHp) {
+      const diff = this.maxHp - prevMaxHp;
+      this.hp = Math.min(this.maxHp, this.hp + diff);
+      this.fx.damage.spawn(this.playerX, this.playerY - 26, diff, {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' HP',
+      });
+    }
+
+    soundEngine.playGold();
+    this.emitHud();
+    return true;
+  }
+
+  public triggerUltimate(): boolean {
+    if (this.ended || this.isPaused() || this.ultimateCd > 0) return false;
+    const ult = this.character.ultimate;
+    if (!ult) return false;
+
+    this.ultimateCd = ult.cooldownSec;
+    const stats = this.computeStats();
+    const powerScale = stats.mightMul * (1 + (this.rampNow.hpMul - 1) * 0.35);
+
+    if (ult.id === 'twin_star_supernova') {
+      const radius = 520;
+      const blastDmg = Math.max(40, Math.round((220 + this.flatAttack * 4) * powerScale));
+      this.pushEffect('ult_supernova', this.playerX, this.playerY, 0, radius, Math.PI * 2, 0.95, ult.color, ult.accentColor);
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          this.damageEnemy(e, blastDmg, (dx / dist) * 380, (dy / dist) * 380, ult.accentColor, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
+
+      // Radial homing star bolts burst
+      const boltCount = 12;
+      const boltDmg = Math.max(20, Math.round((72 + this.flatAttack * 2) * powerScale));
+      const nT = this.findNearestEnemies(boltCount, 640);
+      const targets = this.targetsOut;
+      for (let i = 0; i < boltCount; i++) {
+        const a = (i * Math.PI * 2) / boltCount;
+        const target = nT > 0 ? targets[i % nT] : undefined;
+        const p = this.pushProjectile(
+          'star_bolt',
+          this.playerX + Math.cos(a) * 20,
+          this.playerY + Math.sin(a) * 20,
+          a,
+          560,
+          11,
+          20,
+          boltDmg,
+          4,
+          2.2,
+          i % 2 === 0 ? '#4FACFE' : '#FB7299',
+          '#FBBF24',
+          120
+        );
+        if (p && target) {
+          p.homingTargetId = target.id;
+          p.homingRef = target;
+        }
+      }
+
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= 280 * 280) ep.life = 0;
+      }
+
+      // 8s Starlight Overdrive (+45% attack speed & +2 projectiles)
+      this.overdriveTimer = 8;
+      this.statsCache = null;
+
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.color);
+      this.addCameraShake(11);
+      this.triggerScreenFlash(ult.accentColor, 0.36);
+      if (!this.reduceEffects) {
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, ult.color, 22, 'star');
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, ult.accentColor, 16, 'spark');
+      }
+      this.showBanner(
+        L(
+          `✦ ${ult.name['zh-TW']}！星光超頻啟動（8秒）`,
+          `✦ ${ult.name.en}! Starlight Overdrive Active (8s)`,
+          `✦ ${ult.name.ja}！スターライト・オーバードライブ発動（8秒）`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'white_dragon_judgment') {
+      const radius = 560;
+      const facingAngle = Math.atan2(this.faceY, this.faceX);
+      const blastDmg = Math.max(50, Math.round((260 + this.flatAttack * 4) * powerScale));
+      const burnDps = Math.max(18, Math.round((62 + this.flatAttack * 1.5) * powerScale));
+
+      this.pushEffect(
+        'ult_dragon_judgment',
+        this.playerX,
+        this.playerY,
+        facingAngle,
+        radius,
+        Math.PI * 2,
+        1.05,
+        ult.color,
+        ult.accentColor
+      );
+
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          this.applyBurn(e, 6.0, burnDps);
+          this.damageEnemy(e, blastDmg, (dx / dist) * 420, (dy / dist) * 420, ult.accentColor, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
+
+      // 8 piercing dragon_waves in a radial starburst
+      const waveDmg = Math.max(35, Math.round((145 + this.flatAttack * 2.5) * powerScale));
+      for (let i = 0; i < 8; i++) {
+        const a = facingAngle + (i * Math.PI * 2) / 8;
+        this.pushProjectile(
+          'dragon_wave',
+          this.playerX + Math.cos(a) * 28,
+          this.playerY + Math.sin(a) * 28,
+          a,
+          560,
+          34,
+          40,
+          waveDmg,
+          99,
+          1.25,
+          '#FFFFFF',
+          '#93C5FD',
+          260
+        );
+      }
+
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= 360 * 360) ep.life = 0;
+      }
+
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.accentColor);
+      this.addCameraShake(13);
+      this.triggerScreenFlash('#E0F2FE', 0.4);
+      if (!this.reduceEffects) {
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, '#FFFFFF', 24, 'star');
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, '#93C5FD', 18, 'spark');
+      }
+      this.showBanner(
+        L(
+          `◈ ${ult.name['zh-TW']}！純白龍翼淨空全場！`,
+          `◈ ${ult.name.en}! Draconic Wing-Storm Unleashed!`,
+          `◈ ${ult.name.ja}！白龍の審判が戦場を吹き飛ばす！`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'sacred_codex_sanctuary') {
+      const radius = 460;
+      const smiteDmg = Math.max(40, Math.round((210 + this.flatAttack * 3.5) * powerScale));
+
+      this.pushEffect(
+        'ult_codex_sanctuary',
+        this.playerX,
+        this.playerY,
+        0,
+        radius,
+        Math.PI * 2,
+        1.2,
+        ult.color,
+        ult.accentColor
+      );
+
+      // Heal 40% Max HP + grant 4.5s Invulnerability
+      const healAmt = Math.max(1, Math.round(this.maxHp * 0.4));
+      this.hp = Math.min(this.maxHp, this.hp + healAmt);
+      this.invulnTimer = Math.max(this.invulnTimer, 4.5);
+      this.fx.damage.spawn(this.playerX, this.playerY - 28, healAmt, {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' HP',
+        scale: 1.2,
+      });
+
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          e.slowTimer = Math.max(e.slowTimer, 3.5);
+          this.applyShock(e, 4.5);
+          this.damageEnemy(e, smiteDmg, (dx / dist) * 280, (dy / dist) * 280, ult.color, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, smiteDmg);
+
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= radius * radius) ep.life = 0;
+      }
+
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.color);
+      this.addCameraShake(10);
+      this.triggerScreenFlash('#FEF3C7', 0.36);
+      if (!this.reduceEffects) {
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, '#F59E0B', 22, 'star');
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, '#FEF3C7', 16, 'spark');
+      }
+      this.showBanner(
+        L(
+          `☀ ${ult.name['zh-TW']}！生命回復 40%・聖域無敵 4.5 秒！`,
+          `☀ ${ult.name.en}! +40% HP & 4.5s Invulnerability!`,
+          `☀ ${ult.name.ja}！HP 40%回復・4.5秒無敵展開！`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'abyssal_singularity') {
+      const radius = 440;
+      let sx = this.playerX;
+      let sy = this.playerY;
+      const nT = this.findPriorityEnemies(1, 340);
+      if (nT > 0) {
+        sx = this.targetsOut[0].x;
+        sy = this.targetsOut[0].y;
+      }
+      const ef = this.pushEffect(
+        'ult_abyssal_singularity',
+        sx,
+        sy,
+        0,
+        radius,
+        Math.PI * 2,
+        3.2,
+        ult.color,
+        ult.accentColor
+      );
+      if (ef) {
+        ef.damage = Math.max(40, Math.round((195 + this.flatAttack * 3.5) * powerScale));
+        ef.tickTimer = 0.2;
+      }
+
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(sx, sy, 280, ult.color);
+      this.addCameraShake(9);
+      this.triggerScreenFlash('#0EA5E9', 0.28);
+      if (!this.reduceEffects) {
+        emitLegacy(this.fx.particles, sx, sy, ult.color, 20, 'star');
+      }
+      this.showBanner(
+        L(
+          `〰 ${ult.name['zh-TW']}！深淵重力奇點坍縮中！`,
+          `〰 ${ult.name.en}! Abyssal Singularity Collapsing!`,
+          `〰 ${ult.name.ja}！深淵特異点が敵を飲み込む！`
+        ),
+        2.8
+      );
+    }
+
+    this.emitHud();
+    return true;
   }
 
   public setReduceEffects(reduce: boolean): void {
@@ -688,6 +1295,26 @@ export class GameEngine {
         slot.level += 1;
         this.weaponCooldowns.set(choice.weaponId, Math.min(this.weaponCooldowns.get(choice.weaponId) ?? 0.2, 0.2));
       }
+    } else if (choice.kind === 'weapon_ultra' && choice.weaponId) {
+      const slot = this.weapons.find((w) => w.id === choice.weaponId);
+      const def = WEAPONS[choice.weaponId];
+      if (slot && def && !slot.isUltra) {
+        slot.level = def.maxLevel;
+        slot.isUltra = true;
+        this.weaponCooldowns.set(choice.weaponId, 0.1);
+        soundEngine.playLevelUp();
+        this.triggerScreenFlash('#fbbf24', 0.32);
+        this.addCameraShake(8);
+        const evolved = def.evolvedName ?? def.name;
+        this.showBanner(
+          L(
+            `★ ULTRA 超限覺醒：${evolved['zh-TW']}！`,
+            `★ ULTRA EVOLUTION: ${evolved.en}!`,
+            `★ ULTRA 究極進化：${evolved.ja}！`
+          ),
+          3.2
+        );
+      }
     } else if (choice.kind === 'passive_new' && choice.passiveId) {
       if (this.passives.length < this.passiveSlots && !this.passives.some((p) => p.id === choice.passiveId)) {
         this.passives.push({ id: choice.passiveId, level: 1 });
@@ -698,6 +1325,46 @@ export class GameEngine {
       if (slot && def && slot.level < def.maxLevel) {
         slot.level += 1;
       }
+    } else if (choice.kind === 'endrun_flat_stat' && choice.flatStatKind) {
+      const amt = choice.flatStatAmount ?? 0;
+      switch (choice.flatStatKind) {
+        case 'flat_attack':
+          this.flatAttack += amt;
+          break;
+        case 'flat_speed':
+          this.flatSpeed += amt;
+          break;
+        case 'flat_max_hp':
+          this.flatMaxHp += amt;
+          break;
+        case 'flat_armor':
+          this.flatArmor += amt;
+          break;
+        case 'flat_pickup':
+          this.flatPickup += amt;
+          break;
+        case 'flat_heal': {
+          const healAmt = Math.max(1, Math.round(amt));
+          this.hp = Math.min(this.maxHp, this.hp + healAmt);
+          this.fx.damage.spawn(this.playerX, this.playerY - 26, healAmt, {
+            tier: 'heal',
+            prefix: '+',
+            suffix: ' HP',
+          });
+          break;
+        }
+        case 'flat_gold': {
+          const g = Math.max(1, Math.round(amt));
+          this.goldCollected += g;
+          this.fx.damage.spawn(this.playerX, this.playerY - 26, g, {
+            tier: 'gold',
+            prefix: '+',
+            suffix: ' G',
+          });
+          soundEngine.playGold();
+          break;
+        }
+      }
     } else if (choice.kind === 'consumable_heal') {
       const healAmt = Math.round(this.maxHp * 0.4);
       this.hp = Math.min(this.maxHp, this.hp + healAmt);
@@ -707,7 +1374,7 @@ export class GameEngine {
         suffix: ' HP',
       });
     } else if (choice.kind === 'consumable_gold') {
-      const bonus = Math.round(100 * this.computeStats().goldGainMul);
+      const bonus = Math.max(10, Math.round(100 * this.getStageGoldScale() * this.computeStats().goldGainMul));
       this.goldCollected += bonus;
       this.fx.damage.spawn(this.playerX, this.playerY - 26, bonus, {
         tier: 'gold',
@@ -733,6 +1400,19 @@ export class GameEngine {
 
   private onKeyDown(e: KeyboardEvent): void {
     const code = e.code;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (code === 'Space') {
+      if (!this.isPaused() && !this.ended) {
+        e.preventDefault();
+        soundEngine.unlock();
+        bgmEngine.unlock();
+        this.triggerUltimate();
+      }
+      return;
+    }
+
     if (
       code === 'KeyW' ||
       code === 'KeyA' ||
@@ -743,8 +1423,6 @@ export class GameEngine {
       code === 'ArrowLeft' ||
       code === 'ArrowRight'
     ) {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (code.startsWith('Arrow')) {
         e.preventDefault();
       }
@@ -797,6 +1475,18 @@ export class GameEngine {
 
   // ==================== STATS & DRAFTING ====================
 
+  private getStageGoldScale(): number {
+    return getStageGoldScale(this.stage.index, this.mode === 'endless');
+  }
+
+  private getWeaponSpec(slot: ActiveWeaponSlot): WeaponLevelSpec {
+    const def = WEAPONS[slot.id];
+    if (slot.isUltra && def.ultraSpec) {
+      return def.ultraSpec;
+    }
+    return def.levels[Math.min(def.levels.length - 1, Math.max(0, slot.level - 1))];
+  }
+
   private onBuildChanged(): void {
     this.statsCache = null;
     const stats = this.computeStats();
@@ -804,11 +1494,11 @@ export class GameEngine {
     const a = this.sanctuaryAura;
     if (slot) {
       const def = WEAPONS.saintess_sanctuary;
-      const spec = def.levels[Math.min(def.levels.length - 1, slot.level - 1)];
+      const spec = this.getWeaponSpec(slot);
       a.active = true;
       a.radius = 112 * spec.area * stats.areaMul;
-      a.color = def.color;
-      a.accent = def.accentColor;
+      a.color = slot.isUltra ? '#fde047' : def.color;
+      a.accent = slot.isUltra ? '#ffffff' : def.accentColor;
     } else {
       a.active = false;
       a.radius = 0;
@@ -816,10 +1506,10 @@ export class GameEngine {
 
     const aegisSlot = this.weapons.find((w) => w.id === 'aegis_mirrors');
     if (aegisSlot) {
-      const maxShields = Math.min(3, 1 + Math.floor(aegisSlot.level / 2));
+      const maxShields = aegisSlot.isUltra ? 4 : Math.min(3, 1 + Math.floor(aegisSlot.level / 2));
       if (this.shieldCharges === 0 && this.shieldRechargeTimer <= 0) {
         this.shieldCharges = 1;
-        this.shieldRechargeTimer = Math.max(4.0, 8.5 - aegisSlot.level * 0.7);
+        this.shieldRechargeTimer = Math.max(3.5, 8.5 - aegisSlot.level * 0.7);
       } else if (this.shieldCharges > maxShields) {
         this.shieldCharges = maxShields;
       }
@@ -875,21 +1565,23 @@ export class GameEngine {
     const totalCooldownRed = clamp(this.talentBonuses.cooldownRed + passiveCooldownRed, 0, 0.65);
     const frenzyMoveMul = this.frenzyTimer > 0 ? 1.35 : 1;
     const frenzyCdMul = this.frenzyTimer > 0 ? 1 / 1.35 : 1;
+    const overdriveCdMul = this.overdriveTimer > 0 ? 1 / 1.45 : 1;
+    const overdriveProj = this.overdriveTimer > 0 ? 2 : 0;
     const magnetMul = this.magnetBoostTimer > 0 ? 2 : 1;
 
     this.statsCache = {
-      maxHp: Math.round((base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) * (1 + passiveMaxHpMul)),
-      moveSpeed: base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul,
+      maxHp: Math.round((base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) * (1 + passiveMaxHpMul)) + this.flatMaxHp,
+      moveSpeed: base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul + this.flatSpeed,
       mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight,
-      armor: base.armor + this.talentBonuses.armor,
-      cooldownMul: Math.max(0.24, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul),
+      armor: base.armor + this.talentBonuses.armor + this.flatArmor,
+      cooldownMul: Math.max(0.2, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul),
       areaMul: base.areaMul + passiveAreaMul,
-      pickupRadius: base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul,
+      pickupRadius: base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul + this.flatPickup,
       hpRegen: base.hpRegen + passiveHpRegen,
       goldGainMul: (1 + this.talentBonuses.goldGainMul + passiveGoldGain) * this.shopBonuses.goldRunMul,
       xpGainMul: (1 + passiveXpGain + this.shopBonuses.startingXpBonus) * this.shopBonuses.xpRunMul,
-      projectileBonus: base.projectileBonus,
-      critChance: clamp(passiveCritChance + this.shopBonuses.critChanceBonus, 0, 0.85),
+      projectileBonus: base.projectileBonus + overdriveProj,
+      critChance: clamp(passiveCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus, 0, 0.85),
     };
     return this.statsCache;
   }
@@ -928,28 +1620,56 @@ export class GameEngine {
 
     for (const slot of this.weapons) {
       const def = WEAPONS[slot.id];
-      if (!def || slot.level >= def.maxLevel) continue;
-      const nextLv = slot.level + 1;
-      const nextSpec = def.levels[nextLv - 1];
-      candidates.push({
-        weight: 3.2,
-        isWeapon: true,
-        choice: {
-          id: `w_up_${def.id}_${nextLv}`,
-          kind: 'weapon_upgrade',
-          weaponId: def.id,
-          nextLevel: nextLv,
-          title: def.name,
-          description: nextSpec.description,
-          badge: {
-            'zh-TW': `武器 Lv.${slot.level} → Lv.${nextLv}`,
-            en: `Weapon Lv.${slot.level} → Lv.${nextLv}`,
-            ja: `武器 Lv.${slot.level} → Lv.${nextLv}`,
+      if (!def) continue;
+      if (slot.level < def.maxLevel) {
+        const nextLv = slot.level + 1;
+        const nextSpec = def.levels[nextLv - 1];
+        candidates.push({
+          weight: 3.2,
+          isWeapon: true,
+          choice: {
+            id: `w_up_${def.id}_${nextLv}`,
+            kind: 'weapon_upgrade',
+            weaponId: def.id,
+            nextLevel: nextLv,
+            synergyPassiveId: def.synergyPassive,
+            title: def.name,
+            description: nextSpec.description,
+            badge: {
+              'zh-TW': `武器 Lv.${slot.level} → Lv.${nextLv}`,
+              en: `Weapon Lv.${slot.level} → Lv.${nextLv}`,
+              ja: `武器 Lv.${slot.level} → Lv.${nextLv}`,
+            },
+            icon: def.icon,
+            accentColor: def.color,
           },
-          icon: def.icon,
-          accentColor: def.color,
-        },
-      });
+        });
+      } else if (
+        slot.level === 6 &&
+        !slot.isUltra &&
+        def.ultraSpec &&
+        this.shopBonuses.unlockedUltras?.has(slot.id) &&
+        def.synergyPassive &&
+        this.passives.some((p) => p.id === def.synergyPassive)
+      ) {
+        // ULTRA evolution requires BOTH Meta-Shop Ultra Blueprint AND paired Synergy Passive!
+        candidates.push({
+          weight: 6.5,
+          isWeapon: true,
+          choice: {
+            id: `w_ultra_${def.id}`,
+            kind: 'weapon_ultra',
+            weaponId: def.id,
+            nextLevel: 7,
+            synergyPassiveId: def.synergyPassive,
+            title: def.evolvedName ?? def.name,
+            description: def.ultraSpec.description,
+            badge: L('★ Lv.6 → ULTRA 覺醒', '★ Lv.6 → ULTRA', '★ Lv.6 → ULTRA 覚醒'),
+            icon: def.icon,
+            accentColor: '#fbbf24',
+          },
+        });
+      }
     }
 
     if (this.weapons.length < this.weaponSlots) {
@@ -963,6 +1683,7 @@ export class GameEngine {
             kind: 'weapon_new',
             weaponId: def.id,
             nextLevel: 1,
+            synergyPassiveId: def.synergyPassive,
             title: def.name,
             description: def.summary,
             badge: {
@@ -1045,54 +1766,29 @@ export class GameEngine {
       if (idx >= 0) pool.splice(idx, 1);
     }
 
-    const fallbacks: UpgradeChoice[] = [
-      {
-        id: 'consumable_heal_40',
-        kind: 'consumable_heal',
-        title: {
-          'zh-TW': '星界聖果回復',
-          en: 'Celestial Starfruit Heal',
-          ja: '星界の星果実回復',
-        },
-        description: {
-          'zh-TW': '立即回復 40% 最大生命值，穩固星界戰線。',
-          en: 'Immediately restores 40% of your Max HP.',
-          ja: '最大HPの40%を即時回復する。',
-        },
-        badge: {
-          'zh-TW': '消耗補給',
-          en: 'SUPPLY',
-          ja: '補給',
-        },
-        icon: '✦',
-        accentColor: '#6ee7b7',
-      },
-      {
-        id: 'consumable_gold_100',
-        kind: 'consumable_gold',
-        title: {
-          'zh-TW': '皇室星金錢袋',
-          en: 'Royal Gold Pouch',
-          ja: '王室の金貨袋',
-        },
-        description: {
-          'zh-TW': '立即獲得 +100 基礎金幣（受天賦與魔導書加成）。',
-          en: 'Grants +100 base Gold (scaled by your Gold Gain bonuses).',
-          ja: '基本ゴールド +100 を即時獲得（獲得倍率適用）。',
-        },
-        badge: {
-          'zh-TW': '財富補給',
-          en: 'TREASURE',
-          ja: '財宝',
-        },
-        icon: '🪙',
-        accentColor: '#f7dfa4',
-      },
-    ];
-
-    for (const fb of fallbacks) {
-      if (picked.length >= 3) break;
-      picked.push(fb);
+    // End-run flat-stat cards (strictly constant bonuses, NO % boosts!)
+    if (picked.length < 3) {
+      const flatPool = [...FLAT_STAT_CARD_TEMPLATES];
+      for (let i = flatPool.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng() * (i + 1));
+        const tmp = flatPool[i];
+        flatPool[i] = flatPool[j];
+        flatPool[j] = tmp;
+      }
+      for (const tpl of flatPool) {
+        if (picked.length >= 3) break;
+        picked.push({
+          id: `flat_${tpl.kind}_${this.level}_${picked.length}`,
+          kind: 'endrun_flat_stat',
+          flatStatKind: tpl.kind,
+          flatStatAmount: tpl.amount,
+          title: tpl.title,
+          description: tpl.description,
+          badge: tpl.badge,
+          icon: tpl.icon,
+          accentColor: tpl.accentColor,
+        });
+      }
     }
 
     return picked;
@@ -1113,63 +1809,77 @@ export class GameEngine {
 
   private readonly loop = (nowMs: number): void => {
     if (this.destroyed) return;
+    // Always re-arm rAF first/safely so a single runtime error can NEVER freeze the game loop.
+    try {
+      const rawDt = (nowMs - this.lastFrameMs) / 1000;
+      this.lastFrameMs = nowMs;
 
-    const rawDt = (nowMs - this.lastFrameMs) / 1000;
-    this.lastFrameMs = nowMs;
-
-    if (rawDt > 0 && rawDt < 0.5) {
-      this.fpsAccum += rawDt;
-      this.fpsSamples += 1;
-      if (this.fpsAccum >= 0.5) {
-        this.currentFps = Math.round(this.fpsSamples / this.fpsAccum);
-        this.fpsAccum = 0;
-        this.fpsSamples = 0;
+      if (rawDt > 0 && rawDt < 0.5) {
+        this.fpsAccum += rawDt;
+        this.fpsSamples += 1;
+        if (this.fpsAccum >= 0.5) {
+          this.currentFps = Math.round(this.fpsSamples / this.fpsAccum);
+          this.fpsAccum = 0;
+          this.fpsSamples = 0;
+        }
       }
-    }
 
-    // Adaptive resolution governor (active gameplay only, skip first 1.5s warmup)
-    if (!this.isPaused() && !this.ended && rawDt > 0 && rawDt < 0.5) {
-      this.realFrameMs = this.realFrameMs * 0.92 + rawDt * 1000 * 0.08;
-      if (this.elapsedSec >= 1.5) {
-        if (this.realFrameMs > 23 && this.adaptiveScale > 0.72) {
-          this.lowFpsTimer += rawDt;
-          this.highFpsTimer = 0;
-          if (this.lowFpsTimer >= 1.5 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
-            this.adaptiveScale = this.adaptiveScale > 0.85 ? 0.85 : 0.72;
-            this.lowFpsTimer = 0;
-            this.lastAdaptiveResizeMs = nowMs;
-            this.resize(this.width, this.height);
-          }
-        } else if (this.realFrameMs < 17.5 && this.adaptiveScale < 1.0) {
-          this.highFpsTimer += rawDt;
-          this.lowFpsTimer = 0;
-          if (this.highFpsTimer >= 4.0 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
-            this.adaptiveScale = this.adaptiveScale < 0.85 ? 0.85 : 1.0;
+      // Adaptive resolution governor (active gameplay only, skip first 1.5s warmup)
+      if (!this.isPaused() && !this.ended && rawDt > 0 && rawDt < 0.5) {
+        this.realFrameMs = this.realFrameMs * 0.92 + rawDt * 1000 * 0.08;
+        if (this.elapsedSec >= 1.5) {
+          if (this.realFrameMs > 23 && this.adaptiveScale > 0.72) {
+            this.lowFpsTimer += rawDt;
             this.highFpsTimer = 0;
-            this.lastAdaptiveResizeMs = nowMs;
-            this.resize(this.width, this.height);
+            if (this.lowFpsTimer >= 1.5 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
+              this.adaptiveScale = this.adaptiveScale > 0.85 ? 0.85 : 0.72;
+              this.lowFpsTimer = 0;
+              this.lastAdaptiveResizeMs = nowMs;
+              this.resize(this.width, this.height);
+            }
+          } else if (this.realFrameMs < 17.5 && this.adaptiveScale < 1.0) {
+            this.highFpsTimer += rawDt;
+            this.lowFpsTimer = 0;
+            if (this.highFpsTimer >= 4.0 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
+              this.adaptiveScale = this.adaptiveScale < 0.85 ? 0.85 : 1.0;
+              this.highFpsTimer = 0;
+              this.lastAdaptiveResizeMs = nowMs;
+              this.resize(this.width, this.height);
+            }
+          } else {
+            this.lowFpsTimer = 0;
+            this.highFpsTimer = 0;
           }
         } else {
           this.lowFpsTimer = 0;
           this.highFpsTimer = 0;
         }
-      } else {
-        this.lowFpsTimer = 0;
-        this.highFpsTimer = 0;
+      }
+
+      // Clamp wall dt (tab switches / hitches) so the sim never spirals.
+      const dt = Math.min(0.1, Math.max(0, rawDt));
+      const t0 = this.perfEnabled ? performance.now() : 0;
+      let steps = 0;
+      try {
+        steps = this.advance(dt);
+      } catch (err) {
+        console.error('[GameEngine] advance error:', err);
+      }
+      const t1 = this.perfEnabled ? performance.now() : 0;
+      try {
+        this.render(dt);
+      } catch (err) {
+        console.error('[GameEngine] render error:', err);
+      }
+      if (this.perfEnabled) {
+        const t2 = performance.now();
+        this.recordPerf(t1 - t0, t2 - t1, t2 - t0, steps);
+      }
+    } finally {
+      if (!this.destroyed) {
+        this.rafId = requestAnimationFrame(this.loop);
       }
     }
-
-    // Clamp wall dt (tab switches / hitches) so the sim never spirals.
-    const dt = Math.min(0.1, Math.max(0, rawDt));
-    const t0 = this.perfEnabled ? performance.now() : 0;
-    const steps = this.advance(dt);
-    const t1 = this.perfEnabled ? performance.now() : 0;
-    this.render(dt);
-    if (this.perfEnabled) {
-      const t2 = performance.now();
-      this.recordPerf(t1 - t0, t2 - t1, t2 - t0, steps);
-    }
-    this.rafId = requestAnimationFrame(this.loop);
   };
 
   /** Runs fixed 1/60 s simulation steps for `dt` of wall time; returns the step count. */
@@ -1227,7 +1937,14 @@ export class GameEngine {
     this.hitFxBudget = this.reduceEffects ? HIT_FX_BUDGET_PER_STEP >> 1 : HIT_FX_BUDGET_PER_STEP;
     this.dmgNumBudget = this.reduceEffects ? DAMAGE_NUMBER_BUDGET_PER_STEP >> 1 : DAMAGE_NUMBER_BUDGET_PER_STEP;
 
-    // Temporary buff timers (invalidate stats cache on expiry)
+    // Temporary buff & Ultimate timers (invalidate stats cache on expiry)
+    if (this.ultimateCd > 0) {
+      this.ultimateCd = Math.max(0, this.ultimateCd - dt);
+    }
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+      if (this.overdriveTimer === 0) this.statsCache = null;
+    }
     if (this.frenzyTimer > 0) {
       this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
       if (this.frenzyTimer === 0) this.statsCache = null;
@@ -1292,8 +2009,9 @@ export class GameEngine {
     this.eventDirector.update(dt, this.host, this.timerState.phase !== 'final');
     this.telegraphs.update(dt, this.host);
 
-    // 6. Weapons, projectiles, effects, destructible props
+    // 6. Weapons, projectiles, effects, destructible props, merchant shrine
     this.updateProps(dt);
+    this.updateMerchantShrine(dt);
     this.updateWeapons(dt, stats);
     this.updateProjectiles(dt);
     this.updateEffects(dt);
@@ -1319,6 +2037,7 @@ export class GameEngine {
     this.world.tint = this.eventDirector.tint;
     this.world.shieldCharges = this.shieldCharges;
     this.world.frenzyTimer = this.frenzyTimer;
+    this.world.merchantShrine = this.merchantShrine;
 
     // 10. HUD at 10 Hz
     this.hudTimer += dt;
@@ -1454,7 +2173,7 @@ export class GameEngine {
       const minute = Math.floor(t / 60);
       if (minute > this.lastEndlessMinute) {
         this.lastEndlessMinute = minute;
-        const reward = 20 * minute;
+        const reward = Math.max(5, Math.round(20 * minute * this.getStageGoldScale()));
         this.milestoneBonus += reward;
         soundEngine.playGold();
         this.fx.damage.spawn(this.playerX, this.playerY - 40, reward, {
@@ -1557,7 +2276,10 @@ export class GameEngine {
       // Final clear vault: its gold goes straight into the run's haul.
       const chest = rt.def.chestId ? this.content.chests.get(rt.def.chestId) : undefined;
       if (chest) {
-        for (const r of chest.guaranteed) if (r.kind === 'big_gold') this.goldCollected += Math.round(r.amount);
+        const scale = this.getStageGoldScale();
+        for (const r of chest.guaranteed) {
+          if (r.kind === 'big_gold') this.goldCollected += Math.max(10, Math.round(r.amount * scale));
+        }
       }
       this.finishRun(true);
       return;
@@ -1647,16 +2369,16 @@ export class GameEngine {
 
   private acquireEnemy(): SimEnemy {
     const e = this.enemyPool.acquire();
+    e.role = undefined;
     e.bossKind = undefined;
     e.bossId = undefined;
     e.phase = undefined;
     e.phaseCount = undefined;
     e.phaseFlash = undefined;
     e.enraged = undefined;
-    e.elite = undefined;
-    e.buffed = undefined;
-    e.role = undefined;
-    e.scale = undefined;
+    e.elite = false;
+    e.buffed = false;
+    e.scale = 1;
     e.orbitCd = 0;
     e.despawned = false;
     e.vx = 0;
@@ -1666,7 +2388,9 @@ export class GameEngine {
     e.hitFlash = 0;
     e.slowTimer = 0;
     e.telegraphTimer = 0;
-    e.telegraphMax = 0.55;
+    e.telegraphMax = 0;
+    e.telegraphTargetX = 0;
+    e.telegraphTargetY = 0;
     e.isFinalBoss = false;
     e.burnTimer = 0;
     e.burnDps = 0;
@@ -1690,6 +2414,7 @@ export class GameEngine {
     damageMul: number,
     force: boolean
   ): SimEnemy | null {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const arch = ENEMY_ARCHETYPES[archetypeId];
     if (!arch) return null;
     const hardCap = this.stress ? STRESS_MAX_ENEMIES : HARD_MAX_ENEMIES;
@@ -1719,6 +2444,7 @@ export class GameEngine {
   }
 
   private spawnSpecialEnemy(s: SpecialSpawn): SimEnemy | null {
+    if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return null;
     const hardCap = this.stress ? STRESS_MAX_ENEMIES : HARD_MAX_ENEMIES;
     if (this.enemies.length >= (s.force ? hardCap : hardCap - 40)) {
       if (!s.ignoreCap) return null;
@@ -1850,7 +2576,8 @@ export class GameEngine {
       },
       spawnChest: (x, y, id) => this.spawnChestPickup(x, y, id),
       spawnPickup: (k, x, y, v) => {
-        this.spawnPickup(k, x, y, v);
+        const val = k === 'gold' ? Math.max(1, Math.round(v * this.getStageGoldScale())) : v;
+        this.spawnPickup(k, x, y, val);
       },
       banner: (t, d) => this.showBanner(t, d),
       shake: (m) => this.addCameraShake(m),
@@ -1882,13 +2609,47 @@ export class GameEngine {
     }
   }
 
-  // ==================== DESTRUCTIBLE PROPS ====================
+  // ==================== DESTRUCTIBLE PROPS & MERCHANT SHRINE ====================
+
+  private spawnMerchantShrine(): void {
+    const a = this.rng() * Math.PI * 2;
+    this.merchantShrine = {
+      x: this.playerX + Math.cos(a) * MERCHANT_SHRINE_DIST,
+      y: this.playerY + Math.sin(a) * MERCHANT_SHRINE_DIST,
+      radius: MERCHANT_SHRINE_RADIUS,
+      playerInside: false,
+    };
+    this.merchantRelocateTimer = MERCHANT_RELOCATE_SEC;
+  }
+
+  private updateMerchantShrine(dt: number): void {
+    if (!this.merchantShrine) {
+      this.spawnMerchantShrine();
+      return;
+    }
+    const dx = this.playerX - this.merchantShrine.x;
+    const dy = this.playerY - this.merchantShrine.y;
+    const dist2 = dx * dx + dy * dy;
+    this.merchantShrine.playerInside = dist2 <= this.merchantShrine.radius * this.merchantShrine.radius;
+
+    this.merchantRelocateTimer -= dt;
+    if (this.merchantRelocateTimer <= 0) {
+      this.merchantRelocateTimer = MERCHANT_RELOCATE_SEC;
+      if (dist2 > MERCHANT_RELOCATE_DIST * MERCHANT_RELOCATE_DIST) {
+        const a = this.rng() * Math.PI * 2;
+        this.merchantShrine.x = this.playerX + Math.cos(a) * MERCHANT_SHRINE_DIST;
+        this.merchantShrine.y = this.playerY + Math.sin(a) * MERCHANT_SHRINE_DIST;
+        this.merchantShrine.playerInside = false;
+      }
+    }
+  }
 
   private seedInitialProps(): void {
     this.props.length = 0;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < PROP_INITIAL_COUNT; i++) {
       this.spawnPropInRing(350, 920);
     }
+    this.propSpawnTimer = PROP_SPAWN_CD_MIN + this.rng() * (PROP_SPAWN_CD_MAX - PROP_SPAWN_CD_MIN);
   }
 
   private spawnPropInRing(minDist: number, maxDist: number): void {
@@ -1943,12 +2704,11 @@ export class GameEngine {
     list.length = w;
 
     this.propSpawnTimer -= dt;
-    if (this.propSpawnTimer <= 0 && list.length < PROP_TARGET_COUNT) {
-      this.propSpawnTimer = 0.65;
-      const needed = Math.min(2, PROP_TARGET_COUNT - list.length);
-      for (let k = 0; k < needed; k++) {
-        this.spawnPropInRing(350, 950);
+    if (this.propSpawnTimer <= 0) {
+      if (list.length < PROP_TARGET_COUNT) {
+        this.spawnPropInRing(380, 960);
       }
+      this.propSpawnTimer = PROP_SPAWN_CD_MIN + this.rng() * (PROP_SPAWN_CD_MAX - PROP_SPAWN_CD_MIN);
     }
   }
 
@@ -2016,19 +2776,20 @@ export class GameEngine {
 
   private spawnPropLoot(x: number, y: number): void {
     const r = this.rng();
-    if (r < 0.3) {
-      this.spawnPickup('heal', x, y, 0.25);
-    } else if (r < 0.48) {
-      this.spawnPickup('magnet', x, y, 1);
-    } else if (r < 0.74) {
-      const goldVal = 18 + Math.floor(this.rng() * 28); // 18-45 Gold
+    const stageGoldScale = this.getStageGoldScale();
+    if (r < 0.55) {
+      const goldVal = Math.max(2, Math.round((5 + this.rng() * 7) * stageGoldScale));
       this.spawnPickup('gold', x, y, goldVal);
-    } else if (r < 0.87) {
-      soundEngine.playChest();
-      this.spawnPickup('nova_bomb', x, y, 1);
-    } else {
+    } else if (r < 0.75) {
+      this.spawnPickup('heal', x, y, 0.25);
+    } else if (r < 0.85) {
+      this.spawnPickup('magnet', x, y, 1);
+    } else if (r < 0.93) {
       soundEngine.playChest();
       this.spawnPickup('buff_frenzy', x, y, 10);
+    } else {
+      soundEngine.playChest();
+      this.spawnPickup('nova_bomb', x, y, 1);
     }
   }
 
@@ -2068,20 +2829,21 @@ export class GameEngine {
     for (const slot of this.weapons) {
       const def = WEAPONS[slot.id];
       if (!def) continue;
-      const spec = def.levels[Math.min(def.levels.length - 1, slot.level - 1)];
+      const spec = this.getWeaponSpec(slot);
+      const isUltra = Boolean(slot.isUltra);
 
       if (def.id === 'twin_star_orbit') {
         hasOrbit = true;
-        this.updateTwinStarOrbitals(dt, def, spec, slot.level, stats);
+        this.updateTwinStarOrbitals(dt, def, spec, slot.level, stats, isUltra);
       } else if (def.id === 'saintess_sanctuary') {
         hasSanctuary = true;
-        this.updateSaintessSanctuaryAura(dt, def, spec, stats);
+        this.updateSaintessSanctuaryAura(dt, def, spec, stats, isUltra);
       }
 
       const cd = (this.weaponCooldowns.get(slot.id) ?? 0) - dt;
       if (cd <= 0) {
-        this.fireWeapon(def, spec, slot.level, stats);
-        this.weaponCooldowns.set(slot.id, Math.max(0.16, spec.cooldown * stats.cooldownMul));
+        this.fireWeapon(def, spec, slot.level, stats, isUltra);
+        this.weaponCooldowns.set(slot.id, Math.max(0.14, spec.cooldown * stats.cooldownMul));
       } else {
         this.weaponCooldowns.set(slot.id, cd);
       }
@@ -2098,18 +2860,19 @@ export class GameEngine {
   private updateTwinStarOrbitals(
     dt: number,
     def: WeaponDef,
-    spec: WeaponDef['levels'][number],
+    spec: WeaponLevelSpec,
     level: number,
-    stats: EffectiveStats
+    stats: EffectiveStats,
+    isUltra: boolean
   ): void {
     const count = Math.max(2, spec.count + stats.projectileBonus);
     const orbitDist = 66 * spec.area * stats.areaMul;
-    const orbRadius = 11 * (0.9 + spec.area * 0.14);
-    const angularSpeed = 2.65 + level * 0.28;
+    const orbRadius = 11 * (0.9 + spec.area * 0.14) * (isUltra ? 1.12 : 1);
+    const angularSpeed = 2.65 + level * 0.28 + (isUltra ? 1.15 : 0);
     this.orbitalAngle += angularSpeed * dt;
 
     if (this.orbitals.length !== count) {
-      const paletteCycle = [def.color, def.accentColor, '#FBBF24'];
+      const paletteCycle = isUltra ? ['#fde047', def.color, def.accentColor] : [def.color, def.accentColor, '#FBBF24'];
       this.orbitals.length = 0;
       for (let i = 0; i < count; i++) {
         this.orbitals.push({
@@ -2120,12 +2883,12 @@ export class GameEngine {
           x: this.playerX,
           y: this.playerY,
           color: paletteCycle[i % paletteCycle.length],
-          accentColor: paletteCycle[(i + 1) % paletteCycle.length],
+          accentColor: isUltra ? '#fde047' : paletteCycle[(i + 1) % paletteCycle.length],
         });
       }
     }
 
-    const orbDamage = Math.round(spec.damage * 0.72 * this.getWeaponDamageMul(def, stats));
+    const orbDamage = Math.max(1, Math.round((spec.damage + this.flatAttack) * 0.72 * this.getWeaponDamageMul(def, stats)));
     const out = this.scratchA;
     for (let i = 0; i < this.orbitals.length; i++) {
       const o = this.orbitals[i];
@@ -2167,8 +2930,9 @@ export class GameEngine {
   private updateSaintessSanctuaryAura(
     dt: number,
     def: WeaponDef,
-    spec: WeaponDef['levels'][number],
-    stats: EffectiveStats
+    spec: WeaponLevelSpec,
+    stats: EffectiveStats,
+    isUltra: boolean
   ): void {
     const auraR = 112 * spec.area * stats.areaMul;
     this.sanctuaryAura.radius = auraR;
@@ -2176,8 +2940,8 @@ export class GameEngine {
     const n = this.hash.query(this.playerX, this.playerY, auraR, out);
     this.sanctuaryTickTimer -= dt;
     const tick = this.sanctuaryTickTimer <= 0;
-    if (tick) this.sanctuaryTickTimer = 0.38;
-    const tickDmg = Math.max(1, Math.round(spec.damage * 0.62 * this.getWeaponDamageMul(def, stats)));
+    if (tick) this.sanctuaryTickTimer = isUltra ? 0.3 : 0.38;
+    const tickDmg = Math.max(1, Math.round((spec.damage + this.flatAttack) * 0.62 * this.getWeaponDamageMul(def, stats)));
     for (let i = 0; i < n; i++) {
       const e = out[i];
       if (e.hp <= 0) continue;
@@ -2185,8 +2949,11 @@ export class GameEngine {
       const dy = e.y - this.playerY;
       const hitR = auraR + e.radius;
       if (dx * dx + dy * dy <= hitR * hitR) {
-        e.slowTimer = Math.max(e.slowTimer, 0.45);
-        if (tick) this.damageEnemy(e, tickDmg, 0, 0, '#fbbf24');
+        e.slowTimer = Math.max(e.slowTimer, isUltra ? 0.7 : 0.45);
+        if (tick) {
+          if (isUltra) this.applyBurn(e, 2.2, Math.max(6, Math.round(tickDmg * 0.55)));
+          this.damageEnemy(e, tickDmg, 0, 0, isUltra ? '#fde047' : '#fbbf24');
+        }
       }
     }
     if (tick) {
@@ -2286,10 +3053,17 @@ export class GameEngine {
     return ef;
   }
 
-  private fireWeapon(def: WeaponDef, spec: WeaponDef['levels'][number], level: number, stats: EffectiveStats): void {
-    const dmg = Math.max(1, Math.round(spec.damage * this.getWeaponDamageMul(def, stats)));
+  private fireWeapon(
+    def: WeaponDef,
+    spec: WeaponLevelSpec,
+    level: number,
+    stats: EffectiveStats,
+    isUltra = false
+  ): void {
+    const dmg = Math.max(1, Math.round((spec.damage + this.flatAttack) * this.getWeaponDamageMul(def, stats)));
     const count = Math.max(1, spec.count + stats.projectileBonus);
-    const areaScale = spec.area * stats.areaMul;
+    const areaScale = spec.area * stats.areaMul * (isUltra ? 1.1 : 1);
+    const accent = isUltra ? '#fde047' : def.accentColor;
 
     const sfxKind: WeaponKind =
       def.kind === 'frost_nova'
@@ -2304,8 +3078,8 @@ export class GameEngine {
     soundEngine.playAttack(sfxKind);
 
     if (def.kind === 'orbital_and_bolt') {
-      const boltCount = Math.max(2, Math.ceil(count * 0.75));
-      const nT = this.findNearestEnemies(boltCount, 620);
+      const boltCount = Math.max(2, Math.ceil(count * 0.75)) + (isUltra ? 2 : 0);
+      const nT = this.findNearestEnemies(boltCount, 640);
       const targets = this.targetsOut;
       for (let i = 0; i < boltCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
@@ -2318,12 +3092,12 @@ export class GameEngine {
           this.playerY,
           angle,
           spec.speed,
-          8 * Math.min(1.4, 0.85 + areaScale * 0.15),
+          8 * Math.min(1.45, 0.85 + areaScale * 0.15),
           18,
           dmg,
           spec.pierce,
           spec.duration,
-          i % 2 === 0 ? '#4FACFE' : '#FB7299',
+          isUltra && i % 3 === 0 ? '#fde047' : i % 2 === 0 ? '#4FACFE' : '#FB7299',
           '#FBBF24',
           95
         );
@@ -2341,10 +3115,10 @@ export class GameEngine {
           ? 0
           : Math.PI;
       const slashRadius = 116 * areaScale;
-      const arcSpan = 1.9;
-      this.pushEffect('arc_slash', this.playerX, this.playerY, baseAngle, slashRadius, arcSpan, 0.26, def.color, def.accentColor);
-      this.applyArcDamage(this.playerX, this.playerY, baseAngle, slashRadius, arcSpan, dmg, 190, '#93C5FD');
-      const waveCount = Math.min(5, count);
+      const arcSpan = isUltra ? 2.4 : 1.9;
+      this.pushEffect('arc_slash', this.playerX, this.playerY, baseAngle, slashRadius, arcSpan, 0.26, def.color, accent);
+      this.applyArcDamage(this.playerX, this.playerY, baseAngle, slashRadius, arcSpan, dmg, 190, isUltra ? '#fde047' : '#93C5FD');
+      const waveCount = Math.min(isUltra ? 7 : 5, count);
       const spread = 0.24;
       for (let i = 0; i < waveCount; i++) {
         const a = baseAngle + (i - (waveCount - 1) * 0.5) * spread;
@@ -2354,19 +3128,27 @@ export class GameEngine {
           this.playerY + Math.sin(a) * 26,
           a,
           spec.speed,
-          24 * Math.min(1.7, 0.78 + areaScale * 0.24),
+          24 * Math.min(1.75, 0.78 + areaScale * 0.24),
           28,
           Math.round(dmg * 0.88),
           spec.pierce,
           Math.max(0.7, spec.duration),
           def.color,
-          def.accentColor,
+          accent,
           145
         );
       }
+      if (isUltra) {
+        const rear = baseAngle + Math.PI;
+        this.pushEffect('arc_slash', this.playerX, this.playerY, rear, slashRadius * 0.88, 1.8, 0.24, '#fde047', '#ffffff');
+        this.applyArcDamage(this.playerX, this.playerY, rear, slashRadius * 0.88, 1.8, Math.round(dmg * 0.75), 170, '#fde047');
+      }
     } else if (def.kind === 'radiant_aura') {
-      const pulseRadius = 148 * areaScale;
-      this.pushEffect('sanctuary_pulse', this.playerX, this.playerY, 0, pulseRadius, Math.PI * 2, 0.42, '#f59e0b', '#fef3c7');
+      const pulseRadius = 148 * areaScale * (isUltra ? 1.15 : 1);
+      this.pushEffect('sanctuary_pulse', this.playerX, this.playerY, 0, pulseRadius, Math.PI * 2, isUltra ? 0.36 : 0.42, isUltra ? '#fde047' : '#f59e0b', '#fef3c7');
+      if (isUltra) {
+        this.pushEffect('sanctuary_pulse', this.playerX, this.playerY, 0, pulseRadius * 0.72, Math.PI * 2, 0.28, '#ffffff', '#fde047');
+      }
       const pulseDmg = Math.round(dmg * 1.15);
       const out = this.scratchB;
       const n = this.hash.query(this.playerX, this.playerY, pulseRadius, out);
@@ -2379,7 +3161,8 @@ export class GameEngine {
         if (dist <= pulseRadius + e.radius) {
           const nx = dist > 0.01 ? dx / dist : 1;
           const ny = dist > 0.01 ? dy / dist : 0;
-          e.slowTimer = Math.max(e.slowTimer, 1.1);
+          e.slowTimer = Math.max(e.slowTimer, isUltra ? 1.6 : 1.1);
+          if (isUltra) this.applyBurn(e, 2.8, Math.max(8, Math.round(pulseDmg * 0.35)));
           this.damageEnemy(e, pulseDmg, nx * 210, ny * 210, '#fde68a');
         }
       }
@@ -2393,10 +3176,10 @@ export class GameEngine {
           ? 0
           : Math.PI;
       const tideRadius = 122 * areaScale;
-      const arcSpan = 2.05;
-      this.pushEffect('tidal_crescent', this.playerX, this.playerY, baseAngle, tideRadius, arcSpan, 0.3, def.color, def.accentColor);
+      const arcSpan = isUltra ? 2.5 : 2.05;
+      this.pushEffect('tidal_crescent', this.playerX, this.playerY, baseAngle, tideRadius, arcSpan, 0.3, def.color, accent);
       this.applyArcDamage(this.playerX, this.playerY, baseAngle, tideRadius, arcSpan, Math.round(dmg * 0.85), 260, '#38BDF8');
-      const beamCount = Math.min(5, count);
+      const beamCount = Math.min(isUltra ? 7 : 5, count);
       const spread = 0.22;
       for (let i = 0; i < beamCount; i++) {
         const a = baseAngle + (i - (beamCount - 1) * 0.5) * spread;
@@ -2406,42 +3189,43 @@ export class GameEngine {
           this.playerY + Math.sin(a) * 20,
           a,
           spec.speed,
-          15 * Math.min(1.6, 0.82 + areaScale * 0.22),
-          62 * Math.min(1.5, 0.85 + areaScale * 0.18),
+          15 * Math.min(1.65, 0.82 + areaScale * 0.22),
+          62 * Math.min(1.55, 0.85 + areaScale * 0.18),
           dmg,
           spec.pierce,
           Math.max(0.85, spec.duration),
           def.color,
-          def.accentColor,
+          accent,
           185
         );
       }
     } else if (def.kind === 'homing_lance') {
-      const nT = this.findPriorityEnemies(count, 680);
+      const lanceCount = count + (isUltra ? 2 : 0);
+      const nT = this.findPriorityEnemies(lanceCount, 700);
       const targets = this.targetsOut;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < lanceCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
         const angle = target
-          ? Math.atan2(target.y - this.playerY, target.x - this.playerX) + (nT < count ? (i - (count - 1) * 0.5) * 0.12 : 0)
-          : (i * Math.PI * 2) / count;
+          ? Math.atan2(target.y - this.playerY, target.x - this.playerX) + (nT < lanceCount ? (i - (lanceCount - 1) * 0.5) * 0.12 : 0)
+          : (i * Math.PI * 2) / lanceCount;
         this.pushProjectile(
           'celestial_lance',
           this.playerX,
           this.playerY,
           angle,
           spec.speed,
-          10 * Math.min(1.45, 0.88 + areaScale * 0.15),
-          44 * Math.min(1.4, 0.9 + areaScale * 0.12),
+          10 * Math.min(1.5, 0.88 + areaScale * 0.15),
+          44 * Math.min(1.45, 0.9 + areaScale * 0.12),
           dmg,
           spec.pierce,
           Math.max(1.0, spec.duration),
-          def.color,
-          def.accentColor,
+          isUltra ? '#fde047' : def.color,
+          accent,
           120
         );
       }
     } else if (def.kind === 'sky_lightning') {
-      const strikeRadius = 70 * areaScale;
+      const strikeRadius = 70 * areaScale * (isUltra ? 1.15 : 1);
       const nPool = this.findVisibleEnemies();
       const poolArr = this.targetsOut;
       const out = this.scratchB;
@@ -2458,7 +3242,7 @@ export class GameEngine {
           tx = this.playerX + Math.cos(a) * d;
           ty = this.playerY + Math.sin(a) * d;
         }
-        const ef = this.pushEffect('lightning_bolt', tx, ty, 0, strikeRadius, Math.PI * 2, 0.34, def.color, def.accentColor);
+        const ef = this.pushEffect('lightning_bolt', tx, ty, 0, strikeRadius, Math.PI * 2, 0.34, isUltra ? '#fde047' : def.color, accent);
         if (ef) {
           const points: Array<{ x: number; y: number }> = [];
           const skyTopY = ty - Math.max(360, this.height * 0.6);
@@ -2480,17 +3264,17 @@ export class GameEngine {
           const r = strikeRadius + e.radius;
           if (dx * dx + dy * dy <= r * r) {
             const dist = Math.hypot(dx, dy) || 1;
-            this.applyShock(e, 3.0);
+            this.applyShock(e, isUltra ? 4.0 : 3.0);
             this.damageEnemy(e, dmg, (dx / dist) * 130, (dy / dist) * 130, '#e9d5ff');
           }
         }
         this.damagePropsInCircle(tx, ty, strikeRadius, dmg);
-        if (!this.reduceEffects) emitLegacy(this.fx.particles, tx, ty, def.accentColor, 7, 'spark');
+        if (!this.reduceEffects) emitLegacy(this.fx.particles, tx, ty, accent, 7, 'spark');
       }
     } else if (def.kind === 'meteor_rain') {
       const nPool = this.findVisibleEnemies();
       const poolArr = this.targetsOut;
-      const zoneRadius = 74 * areaScale;
+      const zoneRadius = 74 * areaScale * (isUltra ? 1.15 : 1);
       for (let i = 0; i < count; i++) {
         let tx: number;
         let ty: number;
@@ -2504,7 +3288,7 @@ export class GameEngine {
           tx = this.playerX + Math.cos(a) * d;
           ty = this.playerY + Math.sin(a) * d;
         }
-        const ef = this.pushEffect('meteor_fall', tx, ty, 0, zoneRadius, Math.PI * 2, 0.4, def.color, def.accentColor);
+        const ef = this.pushEffect('meteor_fall', tx, ty, 0, zoneRadius, Math.PI * 2, 0.4, def.color, accent);
         if (ef) {
           ef.startX = tx + 190;
           ef.startY = ty - 340;
@@ -2516,13 +3300,14 @@ export class GameEngine {
         }
       }
     } else if (def.kind === 'boomerang') {
-      const nT = this.findNearestEnemies(count, 580);
+      const boomCount = count + (isUltra ? 1 : 0);
+      const nT = this.findNearestEnemies(boomCount, 580);
       const targets = this.targetsOut;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < boomCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
         const angle = target
-          ? Math.atan2(target.y - this.playerY, target.x - this.playerX) + (nT < count ? (i - (count - 1) * 0.5) * 0.35 : 0)
-          : (i * Math.PI * 2) / count + this.simTime;
+          ? Math.atan2(target.y - this.playerY, target.x - this.playerX) + (nT < boomCount ? (i - (boomCount - 1) * 0.5) * 0.35 : 0)
+          : (i * Math.PI * 2) / boomCount + this.simTime;
         const p = this.pushProjectile(
           'prism_boomerang',
           this.playerX,
@@ -2534,8 +3319,8 @@ export class GameEngine {
           dmg,
           spec.pierce,
           Math.max(2.0, spec.duration),
-          def.color,
-          def.accentColor,
+          isUltra && i % 2 === 0 ? '#fde047' : def.color,
+          accent,
           115
         );
         if (p) {
@@ -2547,9 +3332,9 @@ export class GameEngine {
         }
       }
     } else if (def.kind === 'frost_nova') {
-      const novaRadius = 152 * areaScale;
-      const freezeDur = 1.6 + Math.min(5, Math.max(0, level - 1)) * 0.16; // 1.6s -> 2.4s
-      this.pushEffect('frost_nova', this.playerX, this.playerY, 0, novaRadius, Math.PI * 2, 0.5, def.color, def.accentColor);
+      const novaRadius = 152 * areaScale * (isUltra ? 1.15 : 1);
+      const freezeDur = 1.6 + Math.min(5, Math.max(0, level - 1)) * 0.16 + (isUltra ? 0.5 : 0);
+      this.pushEffect('frost_nova', this.playerX, this.playerY, 0, novaRadius, Math.PI * 2, 0.5, def.color, accent);
       const out = this.scratchB;
       const n = this.hash.query(this.playerX, this.playerY, novaRadius, out);
       for (let i = 0; i < n; i++) {
@@ -2572,7 +3357,7 @@ export class GameEngine {
       }
       this.damagePropsInCircle(this.playerX, this.playerY, novaRadius, dmg);
       // Radial crystalline frost shards
-      const shardCount = Math.min(20, Math.max(4, count));
+      const shardCount = Math.min(24, Math.max(4, count + (isUltra ? 4 : 0)));
       const baseOff = this.simTime * 0.7;
       for (let i = 0; i < shardCount; i++) {
         const a = baseOff + (i / shardCount) * Math.PI * 2;
@@ -2588,7 +3373,7 @@ export class GameEngine {
           spec.pierce,
           Math.max(0.75, spec.duration * 0.65),
           def.color,
-          def.accentColor,
+          accent,
           90
         );
         if (p) {
@@ -2597,27 +3382,28 @@ export class GameEngine {
       }
       if (!this.reduceEffects) emitLegacy(this.fx.particles, this.playerX, this.playerY, '#7dd3fc', 10, 'star');
     } else if (def.kind === 'crimson_scythe') {
-      const nT = this.findNearestEnemies(count, 620);
+      const scytheCount = count + (isUltra ? 1 : 0);
+      const nT = this.findNearestEnemies(scytheCount, 620);
       const targets = this.targetsOut;
       const bleedDps = Math.max(4, Math.round(dmg * 0.36));
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < scytheCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
         const baseA = target
-          ? Math.atan2(target.y - this.playerY, target.x - this.playerX) + (nT < count ? (i - (count - 1) * 0.5) * 0.28 : 0)
-          : Math.atan2(this.faceY, this.faceX) + (i - (count - 1) * 0.5) * 0.36;
+          ? Math.atan2(target.y - this.playerY, target.x - this.playerX) + (nT < scytheCount ? (i - (scytheCount - 1) * 0.5) * 0.28 : 0)
+          : Math.atan2(this.faceY, this.faceX) + (i - (scytheCount - 1) * 0.5) * 0.36;
         const p = this.pushProjectile(
           'crimson_scythe',
           this.playerX + Math.cos(baseA) * 18,
           this.playerY + Math.sin(baseA) * 18,
           baseA,
           spec.speed,
-          25 * Math.min(1.75, 0.85 + areaScale * 0.22),
+          25 * Math.min(1.8, 0.85 + areaScale * 0.22),
           30,
           dmg,
           spec.pierce,
           Math.max(1.4, spec.duration),
           def.color,
-          def.accentColor,
+          accent,
           155
         );
         if (p) {
@@ -2628,8 +3414,8 @@ export class GameEngine {
     } else if (def.kind === 'gravity_vortex') {
       const nPool = this.findVisibleEnemies();
       const poolArr = this.targetsOut;
-      const vortexRadius = 128 * areaScale;
-      const vortexCount = Math.min(4, count);
+      const vortexRadius = 128 * areaScale * (isUltra ? 1.15 : 1);
+      const vortexCount = Math.min(isUltra ? 5 : 4, count);
       for (let i = 0; i < vortexCount; i++) {
         let tx: number;
         let ty: number;
@@ -2653,7 +3439,7 @@ export class GameEngine {
           Math.PI * 2,
           Math.max(2.2, spec.duration),
           def.color,
-          def.accentColor
+          accent
         );
         if (ef) {
           ef.damage = dmg;
@@ -2661,14 +3447,14 @@ export class GameEngine {
         }
       }
     } else if (def.kind === 'aegis_shield') {
-      // Recharge orbiting Aegis mirror shield charges up to min(3, 1 + floor(level / 2))
-      const maxShields = Math.min(3, 1 + Math.floor(level / 2));
+      // Recharge orbiting Aegis mirror shield charges up to min(3, 1 + floor(level / 2)) (4 for ULTRA)
+      const maxShields = isUltra ? 4 : Math.min(3, 1 + Math.floor(level / 2));
       if (this.shieldCharges < maxShields && this.shieldRechargeTimer <= 0) {
         this.shieldCharges += 1;
-        this.shieldRechargeTimer = Math.max(4.0, 8.5 - level * 0.7);
+        this.shieldRechargeTimer = Math.max(isUltra ? 3.2 : 4.0, 8.5 - level * 0.7);
       }
-      // Fire Chain Lightning bouncing across (3 + level) nearby enemies
-      const maxBounces = 3 + level;
+      // Fire Chain Lightning bouncing across (3 + level + ultra bonus) nearby enemies
+      const maxBounces = 3 + level + (isUltra ? 3 : 0);
       const firstRange = 360 * Math.min(1.5, areaScale);
       const hopRange = 250 * Math.min(1.5, areaScale);
       const hitIds = new Set<number>();
@@ -2680,7 +3466,7 @@ export class GameEngine {
         if (!next) break;
         hitIds.add(next.id);
         points.push({ x: next.x, y: next.y });
-        this.applyShock(next, 3.5);
+        this.applyShock(next, isUltra ? 4.5 : 3.5);
         this.damageEnemy(next, dmg, 0, 0, '#fbbf24');
         if (this.hitFxBudget > 0 && !this.reduceEffects) {
           emitLegacy(this.fx.particles, next.x, next.y, '#fef08a', 4, 'spark');
@@ -2689,7 +3475,7 @@ export class GameEngine {
         curY = next.y;
       }
       if (points.length >= 2) {
-        const ef = this.pushEffect('chain_arc', this.playerX, this.playerY, 0, 0, 0, 0.28, def.color, def.accentColor);
+        const ef = this.pushEffect('chain_arc', this.playerX, this.playerY, 0, 0, 0, 0.28, isUltra ? '#fde047' : def.color, accent);
         if (ef) ef.points = points;
       }
       this.damagePropsInCircle(this.playerX, this.playerY, 160 * areaScale, dmg);
@@ -2988,6 +3774,74 @@ export class GameEngine {
         }
       }
 
+      if (ef.kind === 'ult_abyssal_singularity') {
+        const pullR = 460;
+        const nPull = this.hash.query(ef.x, ef.y, pullR, out);
+        // Relentlessly pull all enemies within 460px toward the singularity core
+        for (let j = 0; j < nPull; j++) {
+          const e = out[j];
+          if (e.hp <= 0 || e.role) continue;
+          const dx = ef.x - e.x;
+          const dy = ef.y - e.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 14 && dist <= pullR + e.radius) {
+            const pullStrength = (e.bossKind ? 45 : e.elite ? 170 : 340) * dt;
+            const stepPull = Math.min(dist - 10, pullStrength);
+            e.x += (dx / dist) * stepPull;
+            e.y += (dy / dist) * stepPull;
+          }
+        }
+        // Periodic abyssal damage + freeze/chill ticks
+        ef.tickTimer = (ef.tickTimer ?? 0.3) - dt;
+        if (ef.tickTimer <= 0) {
+          ef.tickTimer = 0.3;
+          const baseDmg = ef.damage ?? 160;
+          const tickDmg = Math.max(10, Math.round(baseDmg * 0.36));
+          for (let j = 0; j < nPull; j++) {
+            const e = out[j];
+            if (e.hp <= 0) continue;
+            const dx = e.x - ef.x;
+            const dy = e.y - ef.y;
+            const rr = pullR + e.radius;
+            if (dx * dx + dy * dy <= rr * rr) {
+              this.applyFreeze(e, 1.4);
+              e.slowTimer = Math.max(e.slowTimer, 1.5);
+              this.damageEnemy(e, tickDmg, 0, 0, '#38bdf8');
+            }
+          }
+          this.damagePropsInCircle(ef.x, ef.y, pullR, tickDmg);
+        }
+        // Colossal implosion blast on expiry
+        if (ef.life <= 0) {
+          const implodeR = 460;
+          const implodeDmg = Math.max(60, Math.round((ef.damage ?? 180) * 2.4));
+          const nImp = this.hash.query(ef.x, ef.y, implodeR, out);
+          for (let j = 0; j < nImp; j++) {
+            const e = out[j];
+            if (e.hp <= 0) continue;
+            const dx = e.x - ef.x;
+            const dy = e.y - ef.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            if (dist <= implodeR + e.radius) {
+              this.applyFreeze(e, 2.2);
+              this.damageEnemy(e, implodeDmg, (dx / dist) * 380, (dy / dist) * 380, '#7dd3fc', { forceCrit: true });
+            }
+          }
+          this.damagePropsInCircle(ef.x, ef.y, implodeR, implodeDmg);
+          this.fx.onShockwave(ef.x, ef.y, implodeR, '#38bdf8');
+          this.fx.spectacle.ring(ef.x, ef.y, 16, implodeR, 0.65, '#38bdf8', 10, 0.9);
+          this.triggerScreenFlash('#38bdf8', 0.36);
+          this.addCameraShake(13);
+          soundEngine.playRevive();
+          if (!this.reduceEffects) {
+            emitLegacy(this.fx.particles, ef.x, ef.y, '#38bdf8', 24, 'star');
+            emitLegacy(this.fx.particles, ef.x, ef.y, '#e0f2fe', 16, 'spark');
+          }
+          this.effectPool.release(ef);
+          continue;
+        }
+      }
+
       if (ef.life <= 0) {
         this.effectPool.release(ef);
         continue;
@@ -3015,8 +3869,15 @@ export class GameEngine {
     for (let i = 0; i < count; i++) {
       const e = list[i];
       if (e.hp <= 0) continue;
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) {
+        e.despawned = true;
+        e.hp = 0;
+        continue;
+      }
+      if (!Number.isFinite(e.knockX)) e.knockX = 0;
+      if (!Number.isFinite(e.knockY)) e.knockY = 0;
       if (e.orbitCd > 0) e.orbitCd -= dt;
-      e.buffed = buff > 1 && !e.role && !e.bossKind ? true : undefined;
+      e.buffed = buff > 1 && !e.role && !e.bossKind;
 
       // Status effect timers & DoT ticks (applies to bosses and mobs alike)
       if ((e.shockTimer ?? 0) > 0) {
@@ -3061,7 +3922,7 @@ export class GameEngine {
             e.speed = isFrozen ? e.baseSpeed * 0.55 : e.baseSpeed;
           }
           const hitDist = e.radius + this.playerRadius * 0.85;
-          if (d2 <= hitDist * hitDist) this.damagePlayer(e.damage, stats);
+          if (e.hp > 0 && d2 <= hitDist * hitDist) this.damagePlayer(e.damage, stats);
         } else if (e.role !== 'treasure_runner') {
           if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
           e.knockX = 0;
@@ -3141,7 +4002,7 @@ export class GameEngine {
       }
 
       const hitDist = e.radius + this.playerRadius * 0.85;
-      if (dist <= hitDist) {
+      if (e.hp > 0 && dist <= hitDist) {
         this.damagePlayer(buff > 1 ? e.damage * buff : e.damage, stats);
       }
     }
@@ -3321,7 +4182,8 @@ export class GameEngine {
       this.spawnPickup(xpKind, enemy.x, enemy.y, enemy.xpValue);
     }
     if (this.rng() < enemy.goldChance || enemy.bossKind || enemy.elite) {
-      this.spawnPickup('gold', enemy.x + 12, enemy.y - 6, enemy.goldValue);
+      const scaledGold = Math.max(1, Math.round(enemy.goldValue * this.getStageGoldScale()));
+      this.spawnPickup('gold', enemy.x + 12, enemy.y - 6, scaledGold);
     }
 
     if (!enemy.bossKind && !enemy.role) {
@@ -3346,9 +4208,14 @@ export class GameEngine {
       const aegisSlot = this.weapons.find((w) => w.id === 'aegis_mirrors');
       const aegisDef = WEAPONS.aegis_mirrors;
       const aegisLv = aegisSlot ? aegisSlot.level : 1;
-      const aegisSpec = aegisDef.levels[Math.min(aegisDef.levels.length - 1, aegisLv - 1)];
+      const aegisSpec = aegisSlot
+        ? this.getWeaponSpec(aegisSlot)
+        : aegisDef.levels[Math.min(aegisDef.levels.length - 1, aegisLv - 1)];
       const reflectR = 175 * stats.areaMul;
-      const reflectDmg = Math.max(15, Math.round(aegisSpec.damage * 1.65 * this.getWeaponDamageMul(aegisDef, stats)));
+      const reflectDmg = Math.max(
+        15,
+        Math.round((aegisSpec.damage + this.flatAttack) * 1.65 * this.getWeaponDamageMul(aegisDef, stats))
+      );
       this.shieldRechargeTimer = Math.max(this.shieldRechargeTimer, Math.max(4.0, 8.5 - aegisLv * 0.7));
 
       this.pushEffect('shield_reflect', this.playerX, this.playerY, 0, reflectR, Math.PI * 2, 0.36, '#fbbf24', '#ffffff');
@@ -3726,7 +4593,7 @@ export class GameEngine {
             title = L(`武器進化：${res.name['zh-TW']}`, `Weapon Evolution: ${res.name.en}`, `武器進化：${res.name.ja}`);
             desc = L(`Lv.${res.from} → Lv.${res.to}`, `Lv.${res.from} → Lv.${res.to}`, `Lv.${res.from} → Lv.${res.to}`);
           } else {
-            const g = Math.round(150 * r.amount * stats.goldGainMul);
+            const g = Math.max(10, Math.round(150 * r.amount * this.getStageGoldScale() * stats.goldGainMul));
             this.goldCollected += g;
             title = L('武器已滿級：轉換為金幣', 'Weapons maxed: converted to Gold', '武器最大：ゴールドに変換');
             desc = L(`+${g} 金幣`, `+${g} Gold`, `+${g} G`);
@@ -3753,7 +4620,7 @@ export class GameEngine {
           break;
         }
         case 'big_gold': {
-          const g = Math.round(r.amount * stats.goldGainMul);
+          const g = Math.max(5, Math.round(r.amount * this.getStageGoldScale() * stats.goldGainMul));
           this.goldCollected += g;
           title = L(`星金 +${g}`, `Gold +${g}`, `ゴールド +${g}`);
           desc = L('受金幣加成影響。', 'Scaled by your Gold Gain.', 'ゴールド獲得倍率適用。');
@@ -3969,6 +4836,9 @@ export class GameEngine {
     const ts = this.timerState;
     const first = bosses[0];
     const activeBuffs: Array<{ id: string; icon: string; remainingSec: number; color: string }> = [];
+    if (this.overdriveTimer > 0) {
+      activeBuffs.push({ id: 'overdrive', icon: '✦⚡', remainingSec: this.overdriveTimer, color: '#FBBF24' });
+    }
     if (this.frenzyTimer > 0) {
       activeBuffs.push({ id: 'frenzy', icon: '⚡', remainingSec: this.frenzyTimer, color: '#fb923c' });
     }
@@ -3981,6 +4851,20 @@ export class GameEngine {
     if (this.shopBonuses.enemyDensityMul > 1) {
       activeBuffs.push({ id: 'blood_oath', icon: '🩸', remainingSec: 0, color: '#dc2626' });
     }
+
+    const ult = this.character.ultimate;
+    const ultimateHud: UltimateHudState | null = ult
+      ? {
+          id: ult.id,
+          name: ult.name,
+          icon: ult.icon,
+          color: ult.color,
+          accentColor: ult.accentColor,
+          cooldownSec: ult.cooldownSec,
+          remainingSec: this.ultimateCd,
+          ready: this.ultimateCd <= 0,
+        }
+      : null;
 
     this.callbacks.onHudUpdate({
       hp: Math.max(0, Math.round(this.hp)),
@@ -4013,6 +4897,9 @@ export class GameEngine {
       perf: this.perfEnabled ? { ...this.perfStats } : null,
       bgmTrack: bgmEngine.getCurrentTrack(),
       activeBuffs,
+      ultimate: ultimateHud,
+      merchantNearby: Boolean(this.merchantShrine?.playerInside),
+      battlefieldShopAvailable: true,
     });
   }
 
@@ -4092,13 +4979,130 @@ export class GameEngine {
     pl.spriteLoaded = this.playerSpriteLoaded;
     this.sanctuaryAura.pulsePhase = this.simTime;
     if (this.pixiReady && this.pixi) {
-      this.pixi.render(s, this.fx, dt);
-    } else {
+      try {
+        const ok = this.pixi.render(s, this.fx, dt);
+        if (ok && !this.pixi.hasFatalError) {
+          this.pixiConsecutiveErrors = 0;
+          return;
+        }
+        throw new Error('Pixi renderer reported fatal error or context loss');
+      } catch (err) {
+        this.pixiConsecutiveErrors += 1;
+        console.error(`[GameEngine] Pixi render error (#${this.pixiConsecutiveErrors}):`, err);
+        if (this.pixiConsecutiveErrors >= 3 || this.pixi.hasFatalError) {
+          console.warn('[GameEngine] Disabling Pixi renderer; falling back to Canvas2D.');
+          this.pixiReady = false;
+          this.canvas.style.opacity = '1';
+        }
+      }
+    }
+    try {
       renderGameFrameFx(this.ctx, s, this.fx);
+    } catch (err) {
+      console.error('[GameEngine] Canvas2D render error:', err);
     }
   }
 
   // ==================== DEBUG / VERIFICATION ====================
+
+  private installDebugHook(): void {
+    if (typeof window === 'undefined') return;
+    const handle = {
+      triggerEncirclementAndNova: () => {
+        const encDef: GameEventDef = this.content.events.get('ev_encirclement') ?? {
+          id: 'ev_encirclement',
+          kind: 'encirclement',
+          stages: 'all',
+          name: L('異變包圍網', 'Encirclement', '包囲網'),
+          description: L('敵潮形成包圍圈！', 'Enemies encircle you!', '敵が包囲網を形成！'),
+          icon: '◎',
+          color: '#f43f5e',
+          durationSec: 18,
+          weight: 1,
+          params: { count: 44, radius: 360 },
+        };
+        this.eventDirector.start(encDef, this.host);
+        this.hash.build(this.enemies);
+        const bomb = this.spawnPickup('nova_bomb', this.playerX, this.playerY, 1, true);
+        if (bomb) {
+          this.collectPickup(bomb, this.computeStats());
+          bomb.life = 0;
+        }
+        for (let i = 0; i < 400; i++) {
+          this.fx.damage.spawn(
+            this.playerX + (this.rng() - 0.5) * 420,
+            this.playerY + (this.rng() - 0.5) * 320,
+            80 + i,
+            { tier: i % 5 === 0 ? 'crit' : 'normal' }
+          );
+        }
+        this.emitHud();
+        return { enemies: this.enemies.length, pixiReady: this.pixiReady };
+      },
+      triggerUltimate: () => this.triggerUltimate(),
+      giveGold: (n: number) => {
+        const add = Math.max(0, Math.round(Number(n) || 0));
+        this.goldCollected += add;
+        this.emitHud();
+        return this.goldCollected;
+      },
+      maxBuildAndDraft: () => {
+        // Max owned weapons & fill up to weaponSlots (4) at Lv 6
+        for (const w of this.weapons) {
+          const def = WEAPONS[w.id];
+          if (def) w.level = def.maxLevel;
+        }
+        for (const def of WEAPON_LIST) {
+          if (this.weapons.length >= this.weaponSlots) break;
+          if (!this.weapons.some((w) => w.id === def.id)) {
+            this.weapons.push({ id: def.id, level: def.maxLevel });
+            this.weaponCooldowns.set(def.id, 0.2);
+          }
+        }
+        // Max owned passives & fill up to passiveSlots (4), prioritizing weapon synergy passives
+        for (const p of this.passives) {
+          const def = PASSIVES[p.id];
+          if (def) p.level = def.maxLevel;
+        }
+        for (const w of this.weapons) {
+          if (this.passives.length >= this.passiveSlots) break;
+          const syn = WEAPONS[w.id]?.synergyPassive;
+          if (syn && !this.passives.some((p) => p.id === syn)) {
+            this.passives.push({ id: syn, level: PASSIVES[syn].maxLevel });
+          }
+        }
+        for (const def of PASSIVE_LIST) {
+          if (this.passives.length >= this.passiveSlots) break;
+          if (!this.passives.some((p) => p.id === def.id)) {
+            this.passives.push({ id: def.id, level: def.maxLevel });
+          }
+        }
+        this.onBuildChanged();
+        const stats = this.computeStats();
+        this.maxHp = stats.maxHp;
+        this.hp = stats.maxHp;
+        this.pendingDrafts = 0;
+        this.awaitingUpgrade = false;
+        this.triggerUpgradeDraft();
+        return {
+          weapons: this.weapons.map((w) => ({ ...w })),
+          passives: this.passives.map((p) => ({ ...p })),
+        };
+      },
+      getState: () => ({
+        enemies: this.enemies.length,
+        visibleEnemies: this.findVisibleEnemies(),
+        pixiReady: this.pixiReady,
+        backend: this.pixiReady && this.pixi ? this.pixi.backend : 'canvas2d',
+        ultimateCd: this.ultimateCd,
+        flatAttack: this.flatAttack,
+        runGold: this.goldCollected,
+        props: this.props.length,
+      }),
+    };
+    this.debugHandle = handle;
+    (window as unknown as { __PANTHEON_DEBUG__?: unknown }).__PANTHEON_DEBUG__ = handle;
+  }
 
   /** Upcoming event schedule (for tests / tooling). */
   public debugSchedule(): ReadonlyArray<{ atSec: number; eventId: string }> {

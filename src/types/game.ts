@@ -40,9 +40,21 @@ export type ShopItemId =
   | 'consumable_dawn_elixir'
   | 'consumable_magnet_scroll'
   | 'consumable_fortune_charm'
-  | 'modifier_blood_oath';
+  | 'modifier_blood_oath'
+  | 'ultra_twin_star'
+  | 'ultra_dragon_arc'
+  | 'ultra_saintess'
+  | 'ultra_abyssal'
+  | 'ultra_celestial_lance'
+  | 'ultra_void_lightning'
+  | 'ultra_meteor_butterfly'
+  | 'ultra_prism_boomerang'
+  | 'ultra_frost_nova'
+  | 'ultra_crimson_scythe'
+  | 'ultra_gravity_singularity'
+  | 'ultra_aegis_mirrors';
 
-export type ShopCategory = 'relic' | 'armory' | 'consumable' | 'modifier';
+export type ShopCategory = 'relic' | 'armory' | 'ultra' | 'consumable' | 'modifier';
 
 export interface ShopItemDef {
   id: ShopItemId;
@@ -53,8 +65,78 @@ export interface ShopItemDef {
   icon: string;
   accentColor: string;
   cost: number;
-  maxQuantity: number; // 1 for permanent relics/armory/modifiers; e.g. 5 for stackable consumables
+  maxQuantity: number; // 1 for permanent relics/armory/ultra/modifiers; e.g. 5 for stackable consumables
   weaponMasteryId?: WeaponId;
+  ultraWeaponId?: WeaponId;
+  requiredAccountLevel?: number;
+}
+
+export interface AccountProgress {
+  level: number;
+  xp: number;
+  totalXp: number;
+}
+
+export type UltimateId =
+  | 'twin_star_supernova'
+  | 'white_dragon_judgment'
+  | 'sacred_codex_sanctuary'
+  | 'abyssal_singularity';
+
+export interface UltimateDef {
+  id: UltimateId;
+  name: LocalizedText;
+  description: LocalizedText;
+  icon: string;
+  color: string;
+  accentColor: string;
+  cooldownSec: number;
+}
+
+export interface UltimateHudState {
+  id: UltimateId;
+  name: LocalizedText;
+  icon: string;
+  color: string;
+  accentColor: string;
+  cooldownSec: number;
+  remainingSec: number;
+  ready: boolean;
+}
+
+export type FlatStatKind =
+  | 'flat_attack'
+  | 'flat_speed'
+  | 'flat_max_hp'
+  | 'flat_armor'
+  | 'flat_pickup'
+  | 'flat_heal'
+  | 'flat_gold';
+
+export type BattlefieldShopItemId =
+  | 'bshop_flat_atk'
+  | 'bshop_max_hp'
+  | 'bshop_speed'
+  | 'bshop_crit'
+  | 'bshop_armor'
+  | 'bshop_heal';
+
+export interface BattlefieldShopItem {
+  id: BattlefieldShopItemId;
+  name: LocalizedText;
+  description: LocalizedText;
+  icon: string;
+  accentColor: string;
+  cost: number;
+  purchased: number;
+  maxPurchases: number; // 0 = unlimited
+}
+
+export interface MerchantShrineState {
+  x: number;
+  y: number;
+  radius: number;
+  playerInside: boolean;
 }
 
 export interface ShopSaveState {
@@ -128,6 +210,7 @@ export interface CharacterDef {
     chibi: string;          // relative to import.meta.env.BASE_URL, e.g. 'sprites/gemini-chibi.webp'
   };
   stats: CharacterStats;
+  ultimate?: UltimateDef;
   unlockCost?: number;      // 0 or undefined = unlocked by default
   tags: string[];
 }
@@ -168,7 +251,9 @@ export interface WeaponDef {
   color: string;
   accentColor: string;
   maxLevel: number;
-  levels: WeaponLevelSpec[]; // index 0 = Lv 1 ... index maxLevel-1 = Lv max
+  levels: WeaponLevelSpec[]; // index 0 = Lv 1 ... index maxLevel-1 = Lv max (6)
+  ultraSpec?: WeaponLevelSpec;
+  ultraBlueprintId?: ShopItemId;
   statusEffect?: StatusEffectKind;
   synergyPassive?: PassiveId;
   evolvedName?: LocalizedText;
@@ -330,6 +415,8 @@ export interface SaveData {
   stageProgress?: Record<string, StageProgress>;
   /** Dedicated Shop purchases, consumables & toggleable modifiers (optional for back-compat). */
   shop?: ShopSaveState;
+  /** Persistent Account Level & XP for level-gated unlock meter. */
+  account?: AccountProgress;
   unlockedCharacters: CharacterId[];
   settings: {
     locale: Locale;
@@ -344,10 +431,21 @@ export interface SaveData {
 
 export interface UpgradeChoice {
   id: string;
-  kind: 'weapon_new' | 'weapon_upgrade' | 'passive_new' | 'passive_upgrade' | 'consumable_heal' | 'consumable_gold';
+  kind:
+    | 'weapon_new'
+    | 'weapon_upgrade'
+    | 'weapon_ultra'
+    | 'passive_new'
+    | 'passive_upgrade'
+    | 'endrun_flat_stat'
+    | 'consumable_heal'
+    | 'consumable_gold';
   weaponId?: WeaponId;
   passiveId?: PassiveId;
   nextLevel?: number;
+  flatStatKind?: FlatStatKind;
+  flatStatAmount?: number;
+  synergyPassiveId?: PassiveId;
   title: LocalizedText;
   description: LocalizedText;
   badge: LocalizedText;
@@ -358,6 +456,7 @@ export interface UpgradeChoice {
 export interface ActiveWeaponSlot {
   id: WeaponId;
   level: number;
+  isUltra?: boolean;
 }
 
 export interface ActivePassiveSlot {
@@ -405,6 +504,9 @@ export interface HudSnapshot {
   perf?: PerfStats | null;  // only when ?perf=1
   bgmTrack?: BgmTrackInfo | null;
   activeBuffs?: Array<{ id: string; icon: string; remainingSec: number; color: string }>;
+  ultimate?: UltimateHudState | null;
+  merchantNearby?: boolean;
+  battlefieldShopAvailable?: boolean;
 }
 
 export interface RunResult {
@@ -427,6 +529,9 @@ export interface RunResult {
   milestoneBonus: number;
   totalGoldEarned: number;
   newRecord: boolean;
+  accountXpEarned?: number;
+  accountLevelBefore?: number;
+  accountLevelAfter?: number;
   weapons: ActiveWeaponSlot[];
   passives: ActivePassiveSlot[];
 }
@@ -916,6 +1021,8 @@ export interface EngineWorldState {
   shieldCharges?: number;
   /** Active frenzy buff timer (>0 = attack/move haste) */
   frenzyTimer?: number;
+  /** Periodic glowing Merchant Shrine for in-run Battlefield Shop */
+  merchantShrine?: MerchantShrineState | null;
 }
 
 // ---------------- Entity types (moved from renderer.ts; renderer re-exports them) ----------------
@@ -1063,7 +1170,11 @@ export type EffectKind =
   | 'frost_nova'
   | 'gravity_vortex'
   | 'chain_arc'
-  | 'shield_reflect';
+  | 'shield_reflect'
+  | 'ult_supernova'
+  | 'ult_dragon_judgment'
+  | 'ult_codex_sanctuary'
+  | 'ult_abyssal_singularity';
 
 export interface EffectEntity {
   id: number;

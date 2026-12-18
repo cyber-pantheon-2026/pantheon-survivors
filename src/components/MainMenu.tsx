@@ -1,5 +1,10 @@
 import React from 'react';
-import type { CharacterId, SaveData } from '../types/game';
+import type { AccountProgress, CharacterId, SaveData } from '../types/game';
+import {
+  ACCOUNT_MAX_LEVEL,
+  ACCOUNT_UNLOCK_MILESTONES,
+  getXpForAccountLevel,
+} from '../data/account';
 import { CHARACTER_REGISTRY } from '../data/characters';
 import { STAGES } from '../data/stages';
 import { useI18n } from '../i18n/I18nContext';
@@ -8,7 +13,9 @@ import { soundEngine } from '../systems/soundEngine';
 
 export interface MainMenuProps {
   save: SaveData;
+  account: AccountProgress;
   onPlay: (preselectCharacterId?: CharacterId) => void;
+  onOpenAccountMeter: () => void;
   onOpenShop: () => void;
   onOpenTalents: () => void;
   onOpenSave: () => void;
@@ -23,7 +30,9 @@ function formatDuration(sec: number): string {
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   save,
+  account,
   onPlay,
+  onOpenAccountMeter,
   onOpenShop,
   onOpenTalents,
   onOpenSave,
@@ -38,6 +47,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     save.endlessRecord.bestTimeSec,
     ...Object.values(save.stageProgress ?? {}).map((p) => p.endlessBestSec),
   );
+  const isAccountMax = account.level >= ACCOUNT_MAX_LEVEL;
+  const accountXpNeeded = getXpForAccountLevel(account.level);
+  const accountXpRatio = isAccountMax
+    ? 1
+    : Math.max(0, Math.min(1, accountXpNeeded > 0 ? account.xp / accountXpNeeded : 0));
+  const nextMilestone = ACCOUNT_UNLOCK_MILESTONES.find((m) => m.level > account.level) ?? null;
 
   return (
     <section className="main-menu">
@@ -205,6 +220,57 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </div>
         </div>
       </div>
+
+      <button
+        type="button"
+        className="filigree-card account-menu-strip"
+        onClick={() => {
+          soundEngine.unlock();
+          soundEngine.playUiClick();
+          onOpenAccountMeter();
+        }}
+      >
+        <div className="account-menu-strip__left">
+          <span className="account-menu-strip__crest">★ AC LV {account.level}</span>
+          <div className="account-menu-strip__bar-col">
+            <div className="account-menu-strip__bar-head">
+              <span className="account-menu-strip__label">
+                {pick({
+                  'zh-TW': '帳號等級與超限藍圖解鎖進度',
+                  en: 'Account Level & Ultra Blueprint Unlocks',
+                  ja: 'アカウントレベル・ULTRA設計図解放進度',
+                })}
+              </span>
+              <span className="account-menu-strip__xp">
+                {isAccountMax
+                  ? 'MAX LEVEL'
+                  : `${account.xp.toLocaleString()} / ${accountXpNeeded.toLocaleString()} XP`}
+              </span>
+            </div>
+            <div className="account-meter-bar account-meter-bar--sm" aria-hidden="true">
+              <div
+                className="account-meter-bar__fill"
+                style={{ transform: `scaleX(${accountXpRatio})` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="account-menu-strip__right">
+          {nextMilestone ? (
+            <span className="account-menu-strip__next">
+              🔒 LV {nextMilestone.level}: {pick(nextMilestone.title)}
+            </span>
+          ) : (
+            <span className="account-menu-strip__next">
+              ✓ {pick({ 'zh-TW': '所有解鎖里程碑已達成', en: 'All Unlock Milestones Reached', ja: '全マイルストーン解放済' })}
+            </span>
+          )}
+          <span className="account-menu-strip__cta">
+            {pick({ 'zh-TW': '查看解鎖儀 →', en: 'Unlock Meter →', ja: '解放メーター →' })}
+          </span>
+        </div>
+      </button>
 
       <div className="stats-strip">
         <div className="filigree-card stats-strip__item">

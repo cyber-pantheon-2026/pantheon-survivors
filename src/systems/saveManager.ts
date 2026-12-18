@@ -1,3 +1,10 @@
+import {
+  accountFromTotalXp,
+  addAccountXp,
+  computeRunAccountXp,
+  createDefaultAccount,
+  getCumulativeXpForAccount,
+} from '../data/account';
 import { CHARACTER_REGISTRY } from '../data/characters';
 import {
   getDefaultShopState,
@@ -11,6 +18,7 @@ import {
   TALENTS,
 } from '../data/talents';
 import type {
+  AccountProgress,
   CharacterId,
   Locale,
   RunResult,
@@ -268,10 +276,15 @@ function sanitizeShopState(raw: unknown): ShopSaveState {
     }
   }
 
-  // Permanent relics & armory masteries are always active once owned
+  // Permanent relics, armory masteries & ultra blueprints are always active once owned
   for (const id of ownedSet) {
     const def = getShopItemById(id);
-    if (def && (def.category === 'relic' || def.category === 'armory')) {
+    if (
+      def &&
+      (def.category === 'relic' ||
+        def.category === 'armory' ||
+        def.category === 'ultra')
+    ) {
       enabledSet.add(id);
     }
   }
@@ -317,7 +330,11 @@ function mergeShopState(
   for (const id of owned) {
     const def = getShopItemById(id);
     if (!def) continue;
-    if (def.category === 'relic' || def.category === 'armory') {
+    if (
+      def.category === 'relic' ||
+      def.category === 'armory' ||
+      def.category === 'ultra'
+    ) {
       enabledSet.add(id);
     } else if (def.category === 'modifier') {
       // Preserve local toggle if local owned it; otherwise inherit remote toggle
@@ -341,6 +358,35 @@ function mergeShopState(
   };
 }
 
+function sanitizeAccountProgress(raw: unknown): AccountProgress {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return createDefaultAccount();
+  }
+  const r = raw as Record<string, unknown>;
+  const rawTotal = toSafeInt(r.totalXp, 0, 0);
+  const rawLevel = toSafeInt(r.level, 1, 1);
+  const rawXp = toSafeInt(r.xp, 0, 0);
+  const reconstructedTotal = getCumulativeXpForAccount({
+    level: rawLevel,
+    xp: rawXp,
+    totalXp: rawTotal,
+  });
+  return accountFromTotalXp(Math.max(rawTotal, reconstructedTotal));
+}
+
+export function getAccountProgress(save: SaveData): AccountProgress {
+  return sanitizeAccountProgress(save.account);
+}
+
+function mergeAccountProgress(
+  local: AccountProgress | undefined,
+  remote: AccountProgress | undefined,
+): AccountProgress {
+  const a = sanitizeAccountProgress(local);
+  const b = sanitizeAccountProgress(remote);
+  return accountFromTotalXp(Math.max(a.totalXp, b.totalXp));
+}
+
 export function createDefaultSave(): SaveData {
   return {
     version: CURRENT_SAVE_VERSION,
@@ -359,6 +405,7 @@ export function createDefaultSave(): SaveData {
     },
     stageProgress: {},
     shop: getDefaultShopState(),
+    account: createDefaultAccount(),
     unlockedCharacters: getDefaultUnlockedCharacters(),
     settings: {
       locale: detectBrowserLocale(),
@@ -405,6 +452,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     'version' in obj ||
     'stageProgress' in obj ||
     'shop' in obj ||
+    'account' in obj ||
     'settings' in obj;
   if (!hasKnownKey) {
     return null;
@@ -495,6 +543,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     Array.isArray(obj.stageProgress);
 
   const shop = sanitizeShopState(obj.shop);
+  const account = sanitizeAccountProgress(obj.account);
 
   const gold = toSafeInt(obj.gold, 0, 0);
   const spent = getTotalSpentTalentGold(talents) + getTotalSpentShopGold(shop);
@@ -521,6 +570,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
       isLegacyV1 ? endlessRecord.bestKills : 0,
     ),
     shop,
+    account,
     unlockedCharacters: Array.from(unlockedSet),
     settings: {
       locale,
@@ -608,6 +658,8 @@ export function refundAllTalents(save: SaveData): SaveData {
 export function purchaseShopItem(save: SaveData, itemId: ShopItemId): SaveData | null {
   const def = getShopItemById(itemId);
   if (!def) return null;
+  const account = getAccountProgress(save);
+  if (account.level < (def.requiredAccountLevel ?? 1)) return null;
   if (save.gold < def.cost) return null;
 
   const currentShop = sanitizeShopState(save.shop);
@@ -739,6 +791,12 @@ export interface RecordRunOutcome {
   unlocks: ProgressUnlock[];
   /** Campaign victory that beat the previous best clear time (or first clear). */
   isNewBestClear: boolean;
+  /** Account XP earned from this run. */
+  accountXpEarned: number;
+  /** Account level immediately before this run's XP was applied. */
+  accountLevelBefore: number;
+  /** Account level immediately after this run's XP was applied. */
+  accountLevelAfter: number;
 }
 
 export function getRunMode(result: RunResult): RunModeId {
@@ -830,6 +888,13 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     };
   }
 
+  const accountXpEarned = computeRunAccountXp(result);
+  const {
+    account: nextAccount,
+    levelBefore: accountLevelBefore,
+    levelAfter: accountLevelAfter,
+  } = addAccountXp(getAccountProgress(save), accountXpEarned);
+
   const nextSave: SaveData = {
     ...save,
     updatedAt: Date.now(),
@@ -840,6 +905,7 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     stageRecords: nextStageRecords,
     endlessRecord: nextEndlessRecord,
     stageProgress: nextStageProgress,
+    account: nextAccount,
   };
 
   return {
@@ -847,6 +913,9 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     isNewRecord,
     unlocks: diffUnlocks(save, nextSave),
     isNewBestClear,
+    accountXpEarned,
+    accountLevelBefore,
+    accountLevelAfter,
   };
 }
 
@@ -961,6 +1030,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     : { ...local.talents };
   const chosenGold = preferRemoteWallet ? remote.gold : local.gold;
   const mergedShop = mergeShopState(local.shop, remote.shop);
+  const mergedAccount = mergeAccountProgress(local.account, remote.account);
 
   return {
     version: CURRENT_SAVE_VERSION,
@@ -980,6 +1050,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     endlessRecord: mergedEndless,
     stageProgress: mergeProgress(local.stageProgress, remote.stageProgress),
     shop: mergedShop,
+    account: mergedAccount,
     unlockedCharacters,
     settings: {
       locale: local.settings.locale,

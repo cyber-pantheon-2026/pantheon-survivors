@@ -92,6 +92,8 @@ const BUFF_LABELS: Record<string, LocalizedText> = {
   aegis_shield: { 'zh-TW': '聖鏡護盾', en: 'Aegis', ja: '聖鏡シールド' },
   magnet: { 'zh-TW': '磁場增幅', en: 'Magnet', ja: '磁力展開' },
   blood_oath: { 'zh-TW': '血誓試煉', en: 'Blood Oath', ja: '血の誓い' },
+  overdrive: { 'zh-TW': '星光超頻', en: 'Overdrive', ja: '星光オーバードライブ' },
+  starlight_overdrive: { 'zh-TW': '星光超頻', en: 'Overdrive', ja: '星光オーバードライブ' },
 };
 
 const HudBuffs = memo(function HudBuffs({ store }: { store: HudStore }) {
@@ -140,7 +142,7 @@ const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
     store,
     (s) =>
       `${s.weaponSlots ?? MAX_SLOTS}|${s.passiveSlots ?? MAX_SLOTS}|` +
-      s.weapons.map((w) => `${w.id}:${w.level}`).join(',') +
+      s.weapons.map((w) => `${w.id}:${w.level}:${w.isUltra ? 1 : 0}`).join(',') +
       '|' +
       s.passives.map((p) => `${p.id}:${p.level}`).join(','),
   );
@@ -162,15 +164,21 @@ const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
             );
           }
           const def = WEAPONS[slot.id];
+          const isUltra = Boolean(slot.isUltra);
+          const weaponName = def
+            ? pick(isUltra && def.evolvedName ? def.evolvedName : def.name)
+            : slot.id;
           return (
             <div
               key={slot.id}
-              className="hud-slot"
-              style={{ borderColor: def?.color }}
-              title={def ? `${pick(def.name)} Lv ${slot.level}` : slot.id}
+              className={`hud-slot ${isUltra ? 'hud-slot--ultra' : ''}`}
+              style={{ borderColor: isUltra ? '#f6e3ad' : def?.color }}
+              title={isUltra ? `★ ULTRA · ${weaponName}` : `${weaponName} Lv ${slot.level}`}
             >
               <span>{def?.icon ?? '✦'}</span>
-              <span className="hud-slot__lv">{slot.level}</span>
+              <span className={`hud-slot__lv ${isUltra ? 'hud-slot__lv--ultra' : ''}`}>
+                {isUltra ? '★' : slot.level}
+              </span>
             </div>
           );
         })}
@@ -641,6 +649,139 @@ const PerfOverlay = memo(function PerfOverlay({ store }: { store: HudStore }) {
   );
 });
 
+const HudBattlefieldShopBtn = memo(function HudBattlefieldShopBtn({
+  store,
+  onOpenBattlefieldShop,
+}: {
+  store: HudStore;
+  onOpenBattlefieldShop?: () => void;
+}) {
+  const { pick } = useI18n();
+  const merchantNearby = useHudSelector(store, (s) => Boolean(s.merchantNearby));
+  const available = useHudSelector(store, (s) => s.battlefieldShopAvailable !== false);
+  if (!available || !onOpenBattlefieldShop) return null;
+
+  return (
+    <button
+      type="button"
+      className={`hud-bshop-btn ${merchantNearby ? 'hud-bshop-btn--nearby' : ''}`}
+      onClick={() => {
+        soundEngine.unlock();
+        soundEngine.playUiClick();
+        onOpenBattlefieldShop();
+      }}
+      title={pick({
+        'zh-TW': '開啟戰地補給商店（快捷鍵 B）',
+        en: 'Open Battlefield Supply Shop (Hotkey B)',
+        ja: '戦地補給ショップを開く（ショートカット B）',
+      })}
+    >
+      <span className="hud-bshop-btn__key">B</span>
+      <span className="hud-bshop-btn__icon" aria-hidden="true">
+        ⚖
+      </span>
+      <span className="hud-bshop-btn__label">
+        {pick({ 'zh-TW': '戰地商店', en: 'Shop', ja: '戦地商店' })}
+      </span>
+      {merchantNearby && <span className="hud-bshop-btn__dot" aria-hidden="true" />}
+    </button>
+  );
+});
+
+const HudUltimateDock = memo(function HudUltimateDock({
+  store,
+  character,
+  onTriggerUltimate,
+}: {
+  store: HudStore;
+  character: CharacterDef;
+  onTriggerUltimate?: () => void;
+}) {
+  const { pick } = useI18n();
+  const sig = useHudSelector(store, (s) => {
+    const u = s.ultimate;
+    if (!u) return 'none';
+    const secBucket = u.ready ? 0 : Math.ceil(u.remainingSec * 4);
+    return `${u.id}|${u.ready ? 1 : 0}|${secBucket}|${u.cooldownSec}`;
+  });
+  void sig;
+
+  const snapUlt = store.getSnapshot().ultimate;
+  const fallbackUlt = character.ultimate;
+  const ult = snapUlt
+    ? snapUlt
+    : fallbackUlt
+      ? {
+          id: fallbackUlt.id,
+          name: fallbackUlt.name,
+          icon: fallbackUlt.icon,
+          color: fallbackUlt.color,
+          accentColor: fallbackUlt.accentColor,
+          cooldownSec: fallbackUlt.cooldownSec,
+          remainingSec: 0,
+          ready: true,
+        }
+      : null;
+
+  if (!ult) return null;
+
+  const cd = Math.max(1, ult.cooldownSec);
+  const remaining = Math.max(0, ult.remainingSec);
+  const chargeRatio = ult.ready ? 1 : Math.max(0, Math.min(1, 1 - remaining / cd));
+  const remCeil = Math.ceil(remaining);
+
+  return (
+    <button
+      type="button"
+      className={`hud-ult-dock ${ult.ready ? 'hud-ult-dock--ready' : 'hud-ult-dock--cooling'}`}
+      style={
+        {
+          '--ult-color': ult.color,
+          '--ult-accent': ult.accentColor,
+        } as React.CSSProperties
+      }
+      disabled={!ult.ready || !onTriggerUltimate}
+      onClick={() => {
+        if (!ult.ready || !onTriggerUltimate) return;
+        soundEngine.unlock();
+        onTriggerUltimate();
+      }}
+      title={
+        ult.ready
+          ? `${pick(ult.name)} — ${pick({
+              'zh-TW': '按空白鍵或點擊施放必殺技！',
+              en: 'Press SPACE or click to unleash Ultimate!',
+              ja: 'SPACEキーまたはクリックで必殺技発動！',
+            })}`
+          : `${pick(ult.name)} (${remCeil}s)`
+      }
+    >
+      <div className="hud-ult-dock__emblem" aria-hidden="true">
+        <span className="hud-ult-dock__icon">{ult.icon}</span>
+      </div>
+
+      <div className="hud-ult-dock__body">
+        <div className="hud-ult-dock__top">
+          <span className="hud-ult-dock__key">SPACE</span>
+          <span className="hud-ult-dock__name">{pick(ult.name)}</span>
+          <span className="hud-ult-dock__status">
+            {ult.ready
+              ? pick({ 'zh-TW': '就緒', en: 'READY', ja: '準備完了' })
+              : `${remCeil}s`}
+          </span>
+        </div>
+
+        <div className="hud-ult-dock__track" aria-hidden="true">
+          <div
+            className="hud-ult-dock__fill hud-scale-fill"
+            style={{ transform: `scaleX(${chargeRatio})` }}
+          />
+        </div>
+      </div>
+    </button>
+  );
+});
+
 /* ------------------------------------------------------------------------ */
 /* Root HUD                                                                 */
 /* ------------------------------------------------------------------------ */
@@ -651,6 +792,8 @@ export interface GameHudProps {
   muted: boolean;
   onToggleMute: () => void;
   onTogglePause: () => void;
+  onTriggerUltimate?: () => void;
+  onOpenBattlefieldShop?: () => void;
   hintKey: string;
 }
 
@@ -660,6 +803,8 @@ export const GameHud = memo(function GameHud({
   muted,
   onToggleMute,
   onTogglePause,
+  onTriggerUltimate,
+  onOpenBattlefieldShop,
   hintKey,
 }: GameHudProps) {
   const { pick } = useI18n();
@@ -692,6 +837,10 @@ export const GameHud = memo(function GameHud({
         <div className="hud-right">
           <div className="hud-right__row">
             <HudMetrics store={store} />
+            <HudBattlefieldShopBtn
+              store={store}
+              onOpenBattlefieldShop={onOpenBattlefieldShop}
+            />
             <button
               type="button"
               className="hud-btn"
@@ -725,11 +874,17 @@ export const GameHud = memo(function GameHud({
 
       <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
         {pick({
-          'zh-TW': 'WASD / 方向鍵 / 滑鼠或觸控拖曳移動 · Esc 暫停',
-          en: 'WASD / Arrows / Drag anywhere to Move · Esc to Pause',
-          ja: 'WASD / 矢印キー / ドラッグで移動 · Esc でポーズ',
+          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · B 戰地商店 · Esc 暫停',
+          en: 'WASD / Arrows / Drag to Move · Space Ultimate · B Shop · Esc Pause',
+          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · B 戦地商店 · Esc ポーズ',
         })}
       </div>
+
+      <HudUltimateDock
+        store={store}
+        character={character}
+        onTriggerUltimate={onTriggerUltimate}
+      />
     </div>
   );
 });

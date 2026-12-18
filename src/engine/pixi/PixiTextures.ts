@@ -26,6 +26,7 @@ const BAKE_FRAMES = 8;
 const BAKE_SCALE = 1.5;
 const PICKUP_SCALE = 2;
 const DECAL_TILE = 256;
+const GLYPH_CACHE_CAP = 512;
 const FONT_STACK = `'Cinzel', 'Cormorant Garamond', 'Noto Serif TC', 'Noto Serif JP', Georgia, serif`;
 
 const hexColorCache = new Map<string, number>();
@@ -131,6 +132,8 @@ export class PixiTextureBank {
   readonly vortexTex: Texture;
   readonly runeRingTex: Texture;
   readonly fallbackPlayerTex: Texture;
+  readonly fallbackEnemyTex: Texture;
+  readonly merchantBadgeTex: Texture;
 
   // Stage & arena images (loaded asynchronously)
   private readonly stageImages = new Map<TileStyle, HTMLImageElement>();
@@ -150,6 +153,9 @@ export class PixiTextureBank {
   private readonly enemyBulletCache = new Map<string, Texture>();
   private readonly orbitalCache = new Map<string, Texture>();
   private readonly glyphCache = new Map<string, BakedGlyphTexture>();
+  // Double-buffered deferred destruction queue for evicted glyph textures
+  private pendingDestroyA: Texture[] = [];
+  private pendingDestroyB: Texture[] = [];
   private probeCtx: CanvasRenderingContext2D | null = null;
   private destroyed = false;
 
@@ -166,6 +172,8 @@ export class PixiTextureBank {
     this.vortexTex = this.fromCanvas(this.buildVortexTexture(256));
     this.runeRingTex = this.fromCanvas(this.buildRuneRingTexture(256));
     this.fallbackPlayerTex = this.fromCanvas(this.buildFallbackPlayer());
+    this.fallbackEnemyTex = this.fromCanvas(this.buildFallbackEnemy());
+    this.merchantBadgeTex = this.fromCanvas(this.buildMerchantBadge());
 
     this.fogImg = this.loadImg(`${baseUrl}arena/fog_256.png`);
     this.decalImg = this.loadImg(`${baseUrl}arena/decals_atlas.png`);
@@ -308,7 +316,8 @@ export class PixiTextureBank {
     const f = ((frame % BAKE_FRAMES) + BAKE_FRAMES) % BAKE_FRAMES;
     const key = `${arch.id}|${rq}|${f}`;
     const hit = this.enemyCache.get(key);
-    if (hit) return hit;
+    if (hit && !hit.texture.destroyed && !hit.flashTexture.destroyed) return hit;
+    if (hit) this.enemyCache.delete(key);
 
     const half = Math.ceil(rq * 1.65) + 4;
     const S = BAKE_SCALE;
@@ -332,7 +341,8 @@ export class PixiTextureBank {
 
   getRoleEnemyTexture(role: 'treasure_runner' | 'curse_totem' | 'rift_portal'): BakedPropTexture {
     const hit = this.roleCache.get(role);
-    if (hit) return hit;
+    if (hit && !hit.texture.destroyed && !hit.flashTexture.destroyed) return hit;
+    if (hit) this.roleCache.delete(role);
 
     const S = 2;
     let w = 48;
@@ -1096,20 +1106,28 @@ export class PixiTextureBank {
 
   // ------------------------------------------------------------------ Damage Glyphs
   getDamageGlyphTexture(text: string, tier: DamageTier): BakedGlyphTexture {
-    const key = `${tier}|${text}`;
+    const safeText = text && text.length > 0 ? text : '0';
+    const key = `${tier}|${safeText}`;
     const hit = this.glyphCache.get(key);
-    if (hit) return hit;
+    if (hit) {
+      if (!hit.texture.destroyed) {
+        // True LRU promotion: delete & re-insert at MRU tail
+        this.glyphCache.delete(key);
+        this.glyphCache.set(key, hit);
+        return hit;
+      }
+      this.glyphCache.delete(key);
+    }
 
-    if (this.glyphCache.size >= 384) {
+    while (this.glyphCache.size >= GLYPH_CACHE_CAP) {
       const oldestKey = this.glyphCache.keys().next().value;
-      if (oldestKey !== undefined) {
-        const evicted = this.glyphCache.get(oldestKey);
-        this.glyphCache.delete(oldestKey);
-        if (evicted) {
-          this.ownedTextures.delete(evicted.texture);
-          this.ownedSources.delete(evicted.texture.source as CanvasSource);
-          evicted.texture.destroy(true);
-        }
+      if (oldestKey === undefined) break;
+      const evicted = this.glyphCache.get(oldestKey);
+      this.glyphCache.delete(oldestKey);
+      if (evicted && evicted.texture && !evicted.texture.destroyed) {
+        // Defer GPU destruction (double-buffered) so active pooled Sprites
+        // NEVER reference a destroyed Texture mid-frame!
+        this.pendingDestroyA.push(evicted.texture);
       }
     }
 
@@ -1119,8 +1137,9 @@ export class PixiTextureBank {
     const font = `${st.italic ? 'italic ' : ''}${st.weight} ${fontPx}px ${FONT_STACK}`;
     if (!this.probeCtx) this.probeCtx = ctx2d(makeCanvas(4, 4));
     this.probeCtx.font = font;
-    const w = Math.ceil(this.probeCtx.measureText(text).width) + 10 * S;
-    const h = Math.ceil(fontPx * 1.35) + 6 * S;
+    const measuredW = this.probeCtx.measureText(safeText).width;
+    const w = Math.max(8, Math.ceil(Number.isFinite(measuredW) ? measuredW : fontPx) + 10 * S);
+    const h = Math.max(8, Math.ceil(fontPx * 1.35) + 6 * S);
     const c = makeCanvas(w, h);
     const g = ctx2d(c);
     g.font = font;
@@ -1129,16 +1148,16 @@ export class PixiTextureBank {
     const cx = w / 2;
     const cy = h / 2;
     g.fillStyle = st.stroke;
-    g.fillText(text, cx + 1.5 * S, cy + 2 * S);
+    g.fillText(safeText, cx + 1.5 * S, cy + 2 * S);
     g.lineJoin = 'round';
     g.lineWidth = 3.2 * S;
     g.strokeStyle = st.stroke;
-    g.strokeText(text, cx, cy);
+    g.strokeText(safeText, cx, cy);
     const grad = g.createLinearGradient(0, cy - fontPx * 0.5, 0, cy + fontPx * 0.5);
     grad.addColorStop(0, st.fill);
     grad.addColorStop(1, st.fill2);
     g.fillStyle = grad;
-    g.fillText(text, cx, cy);
+    g.fillText(safeText, cx, cy);
     g.globalCompositeOperation = 'source-atop';
     g.fillStyle = 'rgba(255,255,255,0.35)';
     g.fillRect(0, 0, w, cy - fontPx * 0.18);
@@ -1150,6 +1169,36 @@ export class PixiTextureBank {
     };
     this.glyphCache.set(key, entry);
     return entry;
+  }
+
+  /**
+   * Double-buffered deferred destruction for evicted glyph textures.
+   * Must be invoked at the START of PixiGameRenderer.render() AFTER hidden
+   * damage sprites have been detached to Texture.EMPTY.
+   */
+  flushDeferredDestroys(): void {
+    if (this.destroyed) return;
+    if (this.pendingDestroyB.length > 0) {
+      for (let i = 0; i < this.pendingDestroyB.length; i++) {
+        const tex = this.pendingDestroyB[i];
+        this.ownedTextures.delete(tex);
+        const src = tex.source as CanvasSource | undefined;
+        if (src) this.ownedSources.delete(src);
+        if (!tex.destroyed) {
+          try {
+            tex.destroy(true);
+          } catch {
+            // ignore already-destroyed / context-lost errors
+          }
+        }
+      }
+      this.pendingDestroyB.length = 0;
+    }
+    if (this.pendingDestroyA.length > 0) {
+      const tmp = this.pendingDestroyB;
+      this.pendingDestroyB = this.pendingDestroyA;
+      this.pendingDestroyA = tmp;
+    }
   }
 
   // ------------------------------------------------------------------ Procedural Builders
@@ -1365,9 +1414,133 @@ export class PixiTextureBank {
     return c;
   }
 
+  /** Crisp high-visibility fallback enemy sprite so zero hitboxes can ever turn invisible. */
+  private buildFallbackEnemy(): HTMLCanvasElement {
+    const c = makeCanvas(64, 64);
+    const g = ctx2d(c);
+    g.translate(32, 32);
+    const glow = g.createRadialGradient(0, 0, 4, 0, 0, 28);
+    glow.addColorStop(0, 'rgba(251, 113, 133, 0.7)');
+    glow.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(0, 0, 28, 0, TAU);
+    g.fill();
+
+    g.fillStyle = '#f43f5e';
+    g.strokeStyle = OUTLINE_COLOR;
+    g.lineWidth = 3.2;
+    g.beginPath();
+    g.moveTo(0, -21);
+    g.lineTo(18, 0);
+    g.lineTo(0, 21);
+    g.lineTo(-18, 0);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    g.fillStyle = '#fff1f2';
+    drawFourPointStar(g, 0, 0, 10, 3.6, 0);
+    g.fill();
+    return c;
+  }
+
+  /** Engraved golden-brass Merchant Shrine pedestal coin + [B] sigil badge (2x crisp). */
+  private buildMerchantBadge(): HTMLCanvasElement {
+    const S = 2;
+    const w = 72;
+    const h = 88;
+    const c = makeCanvas(w * S, h * S);
+    const g = ctx2d(c);
+    g.scale(S, S);
+    g.translate(w * 0.5, h * 0.52);
+
+    // Warm golden pedestal halo
+    const aura = g.createRadialGradient(0, -6, 3, 0, -6, 30);
+    aura.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
+    aura.addColorStop(0.55, 'rgba(251, 191, 36, 0.24)');
+    aura.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    g.fillStyle = aura;
+    g.beginPath();
+    g.arc(0, -6, 30, 0, TAU);
+    g.fill();
+
+    // Brass-and-velvet octagonal altar pedestal
+    g.fillStyle = '#241436';
+    g.strokeStyle = '#dfc07b';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(-18, 12);
+    g.lineTo(-13, 2);
+    g.lineTo(13, 2);
+    g.lineTo(18, 12);
+    g.lineTo(14, 20);
+    g.lineTo(-14, 20);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    // Pedestal brass trim line
+    g.fillStyle = '#f7dfa4';
+    g.fillRect(-13, 9, 26, 2.2);
+
+    // Floating golden coin medallion above altar
+    const coinY = -12;
+    const coinGrad = g.createLinearGradient(-13, coinY - 13, 13, coinY + 13);
+    coinGrad.addColorStop(0, '#fef9c3');
+    coinGrad.addColorStop(0.45, '#fbbf24');
+    coinGrad.addColorStop(1, '#b45309');
+    g.fillStyle = coinGrad;
+    g.strokeStyle = OUTLINE_COLOR;
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.arc(0, coinY, 14.5, 0, TAU);
+    g.fill();
+    g.stroke();
+
+    // Inner coin rim
+    g.strokeStyle = '#fffbeb';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.arc(0, coinY, 11.2, 0, TAU);
+    g.stroke();
+
+    // 4-point merchant star crest inside coin
+    g.fillStyle = '#78350f';
+    drawFourPointStar(g, 0, coinY, 7.6, 2.8, 0);
+    g.fill();
+    g.fillStyle = '#fef3c7';
+    g.beginPath();
+    g.arc(0, coinY, 2.2, 0, TAU);
+    g.fill();
+
+    // Crisp engraved [B] keycap plaque below pedestal
+    const px = -18;
+    const py = 23;
+    const pw = 36;
+    const ph = 15;
+    g.fillStyle = '#180e28';
+    g.strokeStyle = '#f7dfa4';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.rect(px, py, pw, ph);
+    g.fill();
+    g.stroke();
+
+    g.font = `700 10px ${FONT_STACK}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fef3c7';
+    g.fillText('[ B ]', 0, py + ph * 0.54);
+
+    return c;
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.pendingDestroyA.length = 0;
+    this.pendingDestroyB.length = 0;
     for (const tex of this.ownedTextures) {
       if (!tex.destroyed) tex.destroy(false);
     }

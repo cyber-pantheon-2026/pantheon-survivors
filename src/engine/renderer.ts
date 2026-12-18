@@ -382,7 +382,199 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
+    } else if (ef.kind === 'ult_supernova') {
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      const r = ef.radius * (0.15 + 0.85 * easeOut);
+      const alpha = Math.max(0, 1 - progress);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha * 0.55;
+      const glow = getGlowSprite(ef.color || '#FB7299', 0.25, 128);
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
+
+      ctx.strokeStyle = ef.color || '#FB7299';
+      ctx.lineWidth = 10 * alpha + 2.5;
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = ef.accentColor || '#FBBF24';
+      ctx.lineWidth = 5 * alpha + 1.5;
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.78, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#4FACFE';
+      ctx.lineWidth = 3 * alpha + 1;
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.54, 0, TAU);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FEF9C3';
+      ctx.globalAlpha = alpha * 0.8;
+      drawFourPointStar(ctx, ef.x, ef.y, r * 0.48, r * 0.12, time * 2.4 + ef.id);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (ef.kind === 'ult_dragon_judgment') {
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      const r = ef.radius * (0.2 + 0.8 * easeOut);
+      const alpha = Math.max(0, 1 - progress);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha * 0.45;
+      const glow = getGlowSprite('#93C5FD', 0.2, 128);
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Outer silver-white wing-storm shockwave
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 11 * alpha + 2.5;
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = ef.accentColor || '#93C5FD';
+      ctx.lineWidth = 5 * alpha + 1.5;
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.82, 0, TAU);
+      ctx.stroke();
+
+      // 8 radial judgment wing-beams
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 4 * alpha + 1;
+      ctx.globalAlpha = alpha * 0.72;
+      for (let k = 0; k < 8; k++) {
+        const a = ef.angle + (k * TAU) / 8;
+        ctx.beginPath();
+        ctx.moveTo(ef.x + Math.cos(a) * r * 0.22, ef.y + Math.sin(a) * r * 0.22);
+        ctx.lineTo(ef.x + Math.cos(a) * r, ef.y + Math.sin(a) * r);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else if (ef.kind === 'ult_codex_sanctuary') {
+      const fade = Math.min(1, ef.life / 0.35, progress * 5 + 0.25);
+      const r = ef.radius * (0.85 + 0.15 * Math.min(1, progress * 3));
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fade * 0.38;
+      const glow = getGlowSprite(ef.color || '#F59E0B', 0.18, 128);
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Cathedral golden filigree outer rings
+      ctx.strokeStyle = ef.color || '#F59E0B';
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = fade * 0.9;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = ef.accentColor || '#FEF3C7';
+      ctx.lineWidth = 2.4;
+      ctx.globalAlpha = fade * 0.78;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.86, 0, TAU);
+      ctx.stroke();
+
+      // Rotating geometric 8-point sacred star inside sanctuary
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = fade * 0.65;
+      drawFourPointStar(ctx, ef.x, ef.y, r * 0.82, r * 0.34, time * 1.1);
+      ctx.stroke();
+      drawFourPointStar(ctx, ef.x, ef.y, r * 0.82, r * 0.34, -time * 1.1 + Math.PI / 4);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (ef.kind === 'ult_abyssal_singularity') {
+      const fade = Math.min(1, ef.life / 0.3, progress * 6 + 0.25);
+      const r = ef.radius;
+      const pulse = 0.96 + 0.04 * Math.sin(time * 9);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fade * 0.5;
+      const glow = getGlowSprite(ef.color || '#38BDF8', 0.22, 128);
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Outer gravitational horizon ring
+      ctx.strokeStyle = ef.color || '#38BDF8';
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = fade * 0.6;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * pulse, 0, TAU);
+      ctx.stroke();
+
+      // 6 swirling inward vortex arms
+      ctx.strokeStyle = ef.accentColor || '#7DD3FC';
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = fade * 0.58;
+      for (let s = 0; s < 6; s++) {
+        const baseA = -time * 3.4 + (s * TAU) / 6;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r * (0.35 + (s % 2) * 0.28), baseA, baseA + 1.05);
+        ctx.stroke();
+      }
+
+      // Colossal abyssal core
+      ctx.fillStyle = 'rgba(4, 10, 28, 0.92)';
+      ctx.globalAlpha = fade;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.18 * pulse, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.2 * pulse, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
+  }
+
+  // Canvas2D fallback rendering for Merchant Shrine (in-run Battlefield Shop)
+  const shrine = state.world?.merchantShrine;
+  if (shrine) {
+    const r = shrine.radius;
+    const pulse = 0.92 + 0.08 * Math.sin(time * 4.2);
+    const active = shrine.playerInside;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = active ? 0.52 : 0.3;
+    const glow = getGlowSprite(active ? '#fde047' : '#34d399', 0.2, 128);
+    ctx.drawImage(glow, shrine.x - r * 1.15, shrine.y - r * 1.15, r * 2.3, r * 2.3);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Outer rune circle
+    ctx.strokeStyle = active ? '#fde047' : '#f59e0b';
+    ctx.lineWidth = active ? 3.2 : 2.2;
+    ctx.globalAlpha = active ? 0.95 : 0.72;
+    ctx.beginPath();
+    ctx.arc(shrine.x, shrine.y, r * pulse, 0, TAU);
+    ctx.stroke();
+
+    // Inner dashed rotating ring
+    ctx.strokeStyle = '#6ee7b7';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(shrine.x, shrine.y, r * 0.74, time * 0.7, time * 0.7 + TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Center gilded lantern pedestal
+    ctx.fillStyle = '#3b1d5e';
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.95;
+    ctx.beginPath();
+    ctx.arc(shrine.x, shrine.y, 16, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    drawFourPointStar(ctx, shrine.x, shrine.y, 9.5, 3.6, time * 1.4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   // Canvas2D fallback rendering for destructible battlefield props
@@ -1722,7 +1914,7 @@ function drawPointer(
   worldY: number,
   color: string,
   bgColor: string,
-  iconType: 'chest' | 'boss' | 'event'
+  iconType: 'chest' | 'boss' | 'event' | 'merchant'
 ): void {
   const { width, height, cameraX, cameraY, time } = state;
   const halfW = width * 0.5;
@@ -1779,6 +1971,10 @@ function drawPointer(
     ctx.lineTo(6, 4);
     ctx.closePath();
     ctx.fill();
+  } else if (iconType === 'merchant') {
+    ctx.fillStyle = '#fde047';
+    drawFourPointStar(ctx, 0, 0, 7.5, 2.8, time * 1.5);
+    ctx.fill();
   } else {
     ctx.fillStyle = color;
     drawFourPointStar(ctx, 0, 0, 7, 2.4, time);
@@ -1815,6 +2011,10 @@ export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: Re
       const o = objs[i];
       drawPointer(ctx, state, o.x, o.y, o.color, 'rgba(24, 16, 45, 0.92)', 'event');
     }
+  }
+  const shrine = state.world?.merchantShrine;
+  if (shrine) {
+    drawPointer(ctx, state, shrine.x, shrine.y, '#fde047', 'rgba(22, 46, 40, 0.92)', 'merchant');
   }
 }
 
