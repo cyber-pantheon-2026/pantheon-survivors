@@ -14,6 +14,7 @@
  */
 import { BoundedCache, ctx2d, makeCanvas } from './canvasCache';
 import { ease } from './juice';
+import { renderQuality } from './quality';
 
 export type DamageTier = 'normal' | 'big' | 'crit' | 'heal' | 'gold' | 'hurt';
 
@@ -39,6 +40,12 @@ export const DAMAGE_TIERS: Record<DamageTier, TierStyle> = {
 
 const glyphCache = new BoundedCache<HTMLCanvasElement>(512);
 
+let probeCtx: CanvasRenderingContext2D | null = null;
+function getProbe(): CanvasRenderingContext2D {
+  if (!probeCtx) probeCtx = ctx2d(makeCanvas(4, 4));
+  return probeCtx;
+}
+
 /** Render a string once into a canvas at 2x for crispness on DPR 2. */
 function getGlyph(text: string, tier: DamageTier): HTMLCanvasElement {
   const key = `${tier}|${text}`;
@@ -48,7 +55,7 @@ function getGlyph(text: string, tier: DamageTier): HTMLCanvasElement {
   const S = 2;
   const fontPx = st.size * S;
   const font = `${st.italic ? 'italic ' : ''}${st.weight} ${fontPx}px ${FONT_STACK}`;
-  const probe = ctx2d(makeCanvas(4, 4));
+  const probe = getProbe();
   probe.font = font;
   const w = Math.ceil(probe.measureText(text).width) + 10 * S;
   const h = Math.ceil(fontPx * 1.35) + 6 * S;
@@ -93,6 +100,9 @@ interface DmgNum {
   scale: number;
   targetId: number; // -1 = no merge
   bump: number; // re-pop timer when merged
+  /** cached glyph for (value, tier, prefix, suffix) — rebuilt only when value changes */
+  glyph: HTMLCanvasElement | null;
+  glyphValue: number;
 }
 
 export interface SpawnDamageOpts {
@@ -112,6 +122,7 @@ export class DamageNumberPool {
     this.items = Array.from({ length: capacity }, () => ({
       active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, value: 0,
       prefix: '', suffix: '', tier: 'normal' as DamageTier, scale: 1, targetId: -1, bump: 0,
+      glyph: null, glyphValue: NaN,
     }));
   }
 
@@ -129,8 +140,10 @@ export class DamageNumberPool {
         }
       }
     }
+    const cap = Math.max(8, Math.min(this.items.length, renderQuality.damageNumberCap));
+    if (this.cursor >= cap) this.cursor = 0;
     const d = this.items[this.cursor];
-    this.cursor = (this.cursor + 1) % this.items.length; // overwrite oldest
+    this.cursor = (this.cursor + 1) % cap; // overwrite oldest (hard cap)
     const crit = tier === 'crit' || tier === 'big';
     d.active = true;
     d.x = x;
@@ -146,6 +159,14 @@ export class DamageNumberPool {
     d.scale = opts.scale ?? 1;
     d.targetId = tid;
     d.bump = 0;
+    d.glyph = null;
+  }
+
+  /** Live numbers (for perf overlays). */
+  get activeCount(): number {
+    let n = 0;
+    for (const d of this.items) if (d.active) n++;
+    return n;
   }
 
   update(dt: number): void {
@@ -178,8 +199,12 @@ export class DamageNumberPool {
       const alpha = fadeT < 0.35 ? fadeT / 0.35 : 1;
       // tail shrink in last 35%
       if (fadeT < 0.35) s *= 0.75 + 0.25 * (fadeT / 0.35);
-      const text = `${d.prefix}${Math.round(d.value)}${d.suffix}`;
-      const glyph = getGlyph(text, d.tier);
+      const rv = Math.round(d.value);
+      if (!d.glyph || d.glyphValue !== rv) {
+        d.glyph = getGlyph(`${d.prefix}${rv}${d.suffix}`, d.tier);
+        d.glyphValue = rv;
+      }
+      const glyph = d.glyph;
       const w = (glyph.width / 2) * s;
       const h = (glyph.height / 2) * s;
       ctx.globalAlpha = alpha;

@@ -3,6 +3,7 @@ import type { CharacterId, SaveData } from '../types/game';
 import { CHARACTER_REGISTRY } from '../data/characters';
 import { STAGES } from '../data/stages';
 import { useI18n } from '../i18n/I18nContext';
+import { countClearedStages } from '../systems/saveManager';
 import { soundEngine } from '../systems/soundEngine';
 
 export interface MainMenuProps {
@@ -29,8 +30,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const baseUrl = import.meta.env.BASE_URL;
 
   const showcaseCharacters = CHARACTER_REGISTRY.slice(0, 4);
-  const normalStages = STAGES.filter((s) => !s.isEndless);
-  const clearedCount = normalStages.filter((s) => save.stageRecords[s.id]?.cleared).length;
+  const normalStages = STAGES;
+  const clearedCount = countClearedStages(save);
+  const endlessBest = Math.max(
+    save.endlessRecord.bestTimeSec,
+    ...Object.values(save.stageProgress ?? {}).map((p) => p.endlessBestSec),
+  );
 
   return (
     <section className="main-menu">
@@ -72,9 +77,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <p className="hero-subtitle">
               {pick({
                 'zh-TW':
-                  '化身星界萬神殿的 AI 少女們，在潮水般湧來的數據魔物與頭目彈幕中覺醒專屬武裝、累積星界金幣，征服五大關卡與無盡星界裂隙。',
-                en: 'Command the heroines of Cyber Pantheon against relentless waves of corrupted constructs. Forge celestial builds, master 5 distinct realms, and endure the Endless Astral Rift.',
-                ja: '星界パンテオンのAIヒロインたちを操り、押し寄せるデータの魔物とボスを撃破せよ。専用武装を覚醒させ、5つのステージと無限の星界裂隙へ挑もう。',
+                  '化身星界萬神殿的 AI 少女們，在潮水般湧來的數據魔物與頭目彈幕中覺醒專屬武裝、累積星界金幣，在 30 分鐘倒數中擊破中頭目與最終頭目，逐一征服六大戰場，再挑戰各關的無限模式。',
+                en: 'Command the heroines of Cyber Pantheon against relentless waves of corrupted constructs. Forge celestial builds, topple mid-bosses and a final boss in each 30-minute campaign, conquer 6 distinct realms, then test yourself in every realm’s Endless mode.',
+                ja: '星界パンテオンのAIヒロインたちを操り、押し寄せるデータの魔物とボスを撃破せよ。専用武装を覚醒させ、30分のキャンペーンで中ボスと最終ボスを撃破し、6つのステージを制覇して各ステージの無限モードへ挑もう。',
               })}
             </p>
 
@@ -209,9 +214,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             {pick({ 'zh-TW': '無限模式最佳紀錄', en: 'Endless Best Time', ja: '無限モード最長記録' })}
           </span>
           <span className="stats-strip__value">
-            {save.endlessRecord.bestTimeSec > 0
-              ? formatDuration(save.endlessRecord.bestTimeSec)
-              : '--:--'}
+            {endlessBest > 0 ? formatDuration(endlessBest) : '--:--'}
           </span>
         </div>
       </div>

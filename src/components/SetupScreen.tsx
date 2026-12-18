@@ -1,33 +1,37 @@
 import React, { useState } from 'react';
-import type { CharacterId, SaveData, StageId } from '../types/game';
+import type { CharacterId, RunMode, SaveData, StageId } from '../types/game';
 import { CHARACTER_REGISTRY, getCharacterById } from '../data/characters';
 import { WEAPONS } from '../data/weapons';
-import { STAGES, getStageById } from '../data/stages';
+import { getStageById } from '../data/stages';
 import { useI18n } from '../i18n/I18nContext';
+import { CS, fmt } from '../i18n/campaignStrings';
+import { isModeUnlocked } from '../systems/saveManager';
 import { soundEngine } from '../systems/soundEngine';
+import { StageSelect } from './StageSelect';
+import { ReduceEffectsToggle } from './ReduceEffectsToggle';
 
 export interface SetupScreenProps {
   save: SaveData;
   selectedCharacterId: CharacterId;
   selectedStageId: StageId;
+  selectedMode: RunMode;
+  freshUnlocks: ReadonlySet<string>;
   onSelectCharacter: (id: CharacterId) => void;
-  onSelectStage: (id: StageId) => void;
+  onSelectStage: (id: StageId, mode: RunMode) => void;
+  onToggleReduceEffects: () => void;
   onLaunch: () => void;
   onBack: () => void;
-}
-
-function formatDuration(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export const SetupScreen: React.FC<SetupScreenProps> = ({
   save,
   selectedCharacterId,
   selectedStageId,
+  selectedMode,
+  freshUnlocks,
   onSelectCharacter,
   onSelectStage,
+  onToggleReduceEffects,
   onLaunch,
   onBack,
 }) => {
@@ -38,6 +42,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const selectedChar = getCharacterById(selectedCharacterId);
   const selectedStage = getStageById(selectedStageId);
   const startWeapon = WEAPONS[selectedChar.startingWeapon];
+  const canLaunch = isModeUnlocked(save, selectedStage.id, selectedMode);
 
   const statRows = [
     {
@@ -79,16 +84,23 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             })}
           </h1>
         </div>
-        <button
-          type="button"
-          className="btn-velvet"
-          onClick={() => {
-            soundEngine.playUiClick();
-            onBack();
-          }}
-        >
-          ← {pick({ 'zh-TW': '返回主選單', en: 'Back to Menu', ja: 'メニューへ戻る' })}
-        </button>
+        <div className="setup-header__actions">
+          <ReduceEffectsToggle
+            compact
+            value={Boolean(save.settings.reduceEffects)}
+            onToggle={onToggleReduceEffects}
+          />
+          <button
+            type="button"
+            className="btn-velvet"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onBack();
+            }}
+          >
+            ← {pick({ 'zh-TW': '返回主選單', en: 'Back to Menu', ja: 'メニューへ戻る' })}
+          </button>
+        </div>
       </div>
 
       <div className="setup-mobile-tabs">
@@ -114,7 +126,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             setMobileTab('stage');
           }}
         >
-          ⚔ {pick({ 'zh-TW': '選擇關卡', en: 'Stage / Endless', ja: 'ステージ / 無限' })}
+          ⚔ {pick({ 'zh-TW': '選擇關卡', en: 'Stage / Mode', ja: 'ステージ / モード' })}
         </button>
       </div>
 
@@ -230,120 +242,17 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           }`}
         >
           <div className="setup-panel__heading">
-            <h2>
-              {pick({
-                'zh-TW': '選擇戰場與模式',
-                en: 'Select Stage & Mode',
-                ja: 'ステージ・モード選択',
-              })}
-            </h2>
-            <span className="setup-panel__count">
-              {pick({
-                'zh-TW': '5 大關卡 + 無限裂隙',
-                en: '5 Stages + Endless',
-                ja: '5ステージ + 無限モード',
-              })}
-            </span>
+            <h2>{pick(CS.stageSelectTitle)}</h2>
+            <span className="setup-panel__count">{pick(CS.stageSelectCount)}</span>
           </div>
 
-          <div className="stages-list">
-            {STAGES.map((stage) => {
-              const isSelected = stage.id === selectedStage.id;
-              const record = save.stageRecords[stage.id];
-              const stars = '★'.repeat(stage.difficultyStars) + '☆'.repeat(Math.max(0, 5 - stage.difficultyStars));
-
-              return (
-                <button
-                  key={stage.id}
-                  type="button"
-                  className={`stage-card ${stage.isEndless ? 'stage-card--endless' : ''} ${
-                    isSelected ? 'stage-card--selected' : ''
-                  }`}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onSelectStage(stage.id);
-                  }}
-                >
-                  <div className="stage-card__top">
-                    <div className="stage-card__title">
-                      <span
-                        className={`stage-card__num ${
-                          stage.isEndless ? 'stage-card__num--endless' : ''
-                        }`}
-                      >
-                        {stage.isEndless
-                          ? pick({ 'zh-TW': '∞ 無限', en: '∞ ENDLESS', ja: '∞ 無限' })
-                          : `STAGE ${stage.index}`}
-                      </span>
-                      <span>{pick(stage.name)}</span>
-                    </div>
-                    <span className="stage-card__stars" aria-label={`Difficulty ${stage.difficultyStars}`}>
-                      {stars}
-                    </span>
-                  </div>
-
-                  <p className="stage-card__desc">{pick(stage.description)}</p>
-
-                  {stage.isEndless ? (
-                    <div className="stage-card__meta">
-                      <span className="stage-card__pill">
-                        ⏱ {pick({ 'zh-TW': '最佳存活：', en: 'Best Time: ', ja: '最長生存：' })}
-                        <strong>
-                          {save.endlessRecord.bestTimeSec > 0
-                            ? formatDuration(save.endlessRecord.bestTimeSec)
-                            : '--:--'}
-                        </strong>
-                      </span>
-                      <span className="stage-card__pill">
-                        ☠ {pick({ 'zh-TW': '最高擊破：', en: 'Best Kills: ', ja: '最多撃破：' })}
-                        <strong>{save.endlessRecord.bestKills.toLocaleString()}</strong>
-                      </span>
-                      <span className="stage-card__pill">
-                        ✦ {pick({ 'zh-TW': '最高等級：', en: 'Best Lv: ', ja: '最高Lv：' })}
-                        <strong>{save.endlessRecord.bestLevel || 0}</strong>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="stage-card__meta">
-                      <span className="stage-card__pill">
-                        ⏱ {formatDuration(stage.durationSec)}
-                      </span>
-                      <span className="stage-card__pill">
-                        🪙 +{stage.clearGoldBonus.toLocaleString()}{' '}
-                        {pick({ 'zh-TW': '通關金幣', en: 'Clear Bonus', ja: 'クリア報酬' })}
-                      </span>
-                      {record?.bestKills ? (
-                        <span className="stage-card__pill">
-                          ☠ {pick({ 'zh-TW': '最高擊破：', en: 'Best: ', ja: '最高撃破：' })}
-                          {record.bestKills.toLocaleString()}
-                        </span>
-                      ) : null}
-                      {record?.cleared ? (
-                        <span className="stage-card__cleared">
-                          <span>✓ {pick({ 'zh-TW': '已通關', en: 'Cleared', ja: 'クリア済' })}</span>
-                          {record.clearedWith.length > 0 && (
-                            <span className="stage-cleared-icons">
-                              {record.clearedWith.slice(0, 5).map((cid) => {
-                                const c = getCharacterById(cid);
-                                return (
-                                  <img
-                                    key={cid}
-                                    src={`${baseUrl}${c.sprites.chibi}`}
-                                    alt={pick(c.name)}
-                                    title={pick(c.name)}
-                                  />
-                                );
-                              })}
-                            </span>
-                          )}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <StageSelect
+            save={save}
+            selectedStageId={selectedStage.id}
+            selectedMode={selectedMode}
+            freshUnlocks={freshUnlocks}
+            onSelect={onSelectStage}
+          />
         </div>
       </div>
 
@@ -358,33 +267,39 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             />
             <div className="launch-summary__text">
               <span className="launch-summary__primary">
-                {pick(selectedChar.name)} · {pick(selectedStage.name)}
+                {pick(selectedChar.name)} · {fmt(pick(CS.stageLabel), { n: selectedStage.index })}{' '}
+                {pick(selectedStage.name)}
               </span>
               <span className="launch-summary__secondary">
                 {startWeapon.icon} {pick(startWeapon.name)}
-                {selectedStage.isEndless
-                  ? ` · ${pick({ 'zh-TW': '無限波次挑戰', en: 'Endless Escalation', ja: '無限ウェーブ挑戦' })}`
-                  : ` · ${formatDuration(selectedStage.durationSec)}`}
+                {' · '}
+                {selectedMode === 'endless'
+                  ? `∞ ${pick(CS.modeEndless)} — ${pick(CS.modeEndlessDesc)}`
+                  : `⚔ ${pick(CS.modeCampaign)} — ${pick(CS.modeCampaignDesc)}`}
               </span>
             </div>
           </div>
 
           <button
             type="button"
-            className="btn-gold launch-btn"
+            className={`btn-gold launch-btn ${selectedMode === 'endless' ? 'launch-btn--endless' : ''}`}
+            disabled={!canLaunch}
             onClick={() => {
+              if (!canLaunch) return;
               soundEngine.unlock();
               soundEngine.playUiClick();
               onLaunch();
             }}
           >
-            <span>⚔</span>
+            <span>{canLaunch ? (selectedMode === 'endless' ? '∞' : '⚔') : '🔒'}</span>
             <span>
-              {pick({
-                'zh-TW': '開始出擊',
-                en: 'Launch Run',
-                ja: '出撃開始',
-              })}
+              {pick(
+                !canLaunch
+                  ? CS.launchLocked
+                  : selectedMode === 'endless'
+                    ? CS.launchEndless
+                    : CS.launchCampaign,
+              )}
             </span>
           </button>
         </div>

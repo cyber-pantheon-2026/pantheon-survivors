@@ -3,6 +3,7 @@ import type { SaveData } from '../types/game';
 import { STAGES } from '../data/stages';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  countClearedStages,
   exportSaveJson,
   importSaveJson,
   mergeSaveData,
@@ -51,8 +52,8 @@ export const SaveModal: React.FC<SaveModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const normalStages = STAGES.filter((s) => !s.isEndless);
-  const clearedCount = normalStages.filter((s) => save.stageRecords[s.id]?.cleared).length;
+  const normalStages = STAGES;
+  const clearedCount = countClearedStages(save);
 
   const formattedUpdatedAt = save.updatedAt
     ? new Date(save.updatedAt).toLocaleString(

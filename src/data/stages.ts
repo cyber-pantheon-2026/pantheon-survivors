@@ -1,9 +1,13 @@
 import type {
+  DifficultyRampDef,
   EnemyArchetypeDef,
   EnemyArchetypeId,
   StageDef,
   StageId,
+  StageWave,
 } from '../types/game';
+import { STAGE_FINAL_BOSS, STAGE_MID_BOSSES } from './bosses';
+import { STAGE_EVENT_SCHEDULES, getStageEventPool } from './events';
 
 export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
   glitch_wisp: {
@@ -17,7 +21,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 78,
     damage: 7,
     radius: 13,
-    xpValue: 3,
+    xpValue: 1.5,
     goldChance: 0.08,
     goldValue: 4,
     color: '#7d62c9',
@@ -35,7 +39,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 108,
     damage: 9,
     radius: 14,
-    xpValue: 4,
+    xpValue: 1.5,
     goldChance: 0.1,
     goldValue: 5,
     color: '#b8457a',
@@ -53,7 +57,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 66,
     damage: 11,
     radius: 16,
-    xpValue: 5,
+    xpValue: 1,
     goldChance: 0.12,
     goldValue: 6,
     color: '#4f9e78',
@@ -71,7 +75,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 64,
     damage: 15,
     radius: 19,
-    xpValue: 9,
+    xpValue: 0.6,
     goldChance: 0.16,
     goldValue: 10,
     color: '#b07a2a',
@@ -89,7 +93,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 88,
     damage: 13,
     radius: 15,
-    xpValue: 8,
+    xpValue: 0.6,
     goldChance: 0.15,
     goldValue: 9,
     color: '#3a9db0',
@@ -109,7 +113,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 74,
     damage: 16,
     radius: 18,
-    xpValue: 10,
+    xpValue: 0.6,
     goldChance: 0.16,
     goldValue: 11,
     color: '#4d78c4',
@@ -127,7 +131,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 96,
     damage: 19,
     radius: 20,
-    xpValue: 14,
+    xpValue: 0.7,
     goldChance: 0.2,
     goldValue: 14,
     color: '#8f5bc0',
@@ -147,7 +151,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     speed: 56,
     damage: 24,
     radius: 24,
-    xpValue: 16,
+    xpValue: 0.8,
     goldChance: 0.22,
     goldValue: 16,
     color: '#8a8aa3',
@@ -282,14 +286,115 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
   },
 };
 
+// =====================================================================
+// Campaign difficulty ramp
+// =====================================================================
+
+/**
+ * Default ambient ramp (see DifficultyRampDef in types/game.ts).
+ * t = minutes past 5:00 elapsed. Flat for the first 5 minutes, then continuous:
+ *
+ *   elapsed   t    hpMul  dmgMul  spawnRate  maxAlive
+ *    5:00     0    1.00   1.00     1.0         50
+ *   10:00     5    1.60   1.15     1.5        130
+ *   15:00    10    2.40   1.30     2.0        210
+ *   20:00    15    3.40   1.45     2.5        290
+ *   25:00    20    4.60   1.60     3.0 (cap)  370
+ *   30:00    25    6.00   1.75     3.0        420 (cap)
+ *  +5:00     30    7.60   1.90     3.0        420      (final-boss count-up keeps ramping)
+ *
+ * Combined with the per-block waves (0–2 min fodder opener ~2.3/s, 2–5 min ~2.5/s, then
+ * 30–40 spawns/s base after 5:00) the arena goes from a handful of enemies at 5:00 to
+ * ~50 at 10:00, ~200+ at 20:00 and the 420 cap around 30:00 / count-up.
+ */
+export const DEFAULT_RAMP: DifficultyRampDef = {
+  flatUntilSec: 300,
+  hpPerMin: 0.1,
+  hpQuadPerMin2: 0.004,
+  damagePerMin: 0.03,
+  speedPerMin: 0.008,
+  speedCap: 1.35,
+  spawnRatePerMin: 0.1,
+  spawnRateCap: 3.0,
+  maxAliveBase: 50,
+  maxAlivePerMin: 16,
+  maxAliveCap: 420,
+  midBossSpawnMul: 0.3,
+  finalBossSpawnMul: 0.45,
+  endlessLoopBossMul: 0.75,
+};
+
+/** Per-stage ramp: later stages ramp slightly steeper and start a bit denser. */
+function stageRamp(stageIndex: number): Partial<DifficultyRampDef> {
+  const k = stageIndex - 1;
+  return {
+    hpPerMin: +(DEFAULT_RAMP.hpPerMin + 0.005 * k).toFixed(3),
+    damagePerMin: +(DEFAULT_RAMP.damagePerMin + 0.004 * k).toFixed(3),
+    maxAliveBase: DEFAULT_RAMP.maxAliveBase + 3 * k,
+  };
+}
+
+/**
+ * Builds 6 ambient waves (one per 5-minute block, elapsed 0..1800). Numeric scaling over
+ * time comes from DEFAULT_RAMP; `hpScale` here only carries the per-stage multiplier, and
+ * spawn interval/batch tighten mildly per block. The last wave is reused after 30:00.
+ * Repeating an id in a roster list weights it.
+ */
+function buildWaves(
+  stageIndex: number,
+  rosters: EnemyArchetypeId[][],
+  speedBase = 1.0
+): StageWave[] {
+  const hpMul = [1.0, 1.08, 1.16, 1.25, 1.35, 1.45][stageIndex - 1];
+  const intervals = [1.2, 0.6, 0.55, 0.5, 0.5, 0.5];
+  const batches = [3, 18, 18, 20, 20, 20];
+  // 0:00–2:00 opener on every stage: only fodder, so a level-1 build can always get going.
+  const opener: StageWave = {
+    startSec: 0,
+    endSec: 120,
+    spawnInterval: 1.3,
+    batchSize: 3,
+    enemies: ['glitch_wisp', 'glitch_wisp', 'shadow_bat'],
+    hpScale: 1.0,
+    speedScale: 1.0,
+  };
+  const blocks = rosters.map((enemies, i) => ({
+    startSec: i === 0 ? 120 : i * 300,
+    endSec: (i + 1) * 300,
+    spawnInterval: intervals[i],
+    batchSize: batches[i],
+    enemies,
+    // 0–5 min stays gentle on every stage; the stage multiplier applies in full after 5:00.
+    hpScale: i === 0 ? +(1 + (hpMul - 1) * 0.4).toFixed(2) : hpMul,
+    speedScale: i === 0 ? 1.0 : +(speedBase + i * 0.01).toFixed(2),
+  }));
+  return [opener, ...blocks];
+}
+
+function campaignFor(stageId: StageId, stageIndex: number, clearGoldBonus: number): StageDef['campaign'] {
+  return {
+    midBossIds: STAGE_MID_BOSSES[stageIndex - 1],
+    finalBossId: STAGE_FINAL_BOSS[stageIndex - 1],
+    eventIds: getStageEventPool(stageId),
+    eventSchedule: STAGE_EVENT_SCHEDULES[stageId],
+    ramp: stageRamp(stageIndex),
+    schedule: { minPerBlock: 2, maxPerBlock: 3, blockSec: 300, bossClearanceSec: 25, minGapSec: 40 },
+    clearGoldBonus,
+  };
+}
+
+// =====================================================================
+// Stages
+// =====================================================================
+
 export const STAGES: StageDef[] = [
   {
     id: 'stage_1_twilight_cathedral',
     index: 1,
     isEndless: false,
-    durationSec: 180,
+    durationSec: 1800,
     difficultyStars: 1,
-    clearGoldBonus: 250,
+    clearGoldBonus: 600,
     name: {
       'zh-TW': '黃昏聖堂中庭',
       en: 'Twilight Cathedral',
@@ -302,9 +407,9 @@ export const STAGES: StageDef[] = [
     },
     description: {
       'zh-TW':
-        '沐浴在紫金暮色下的古老聖堂石庭。異變靈火與幽影蝠群正從玫瑰窗的裂縫湧入，最適合作為初入星界的熱身試煉。',
-      en: 'An ancient gothic courtyard bathed in violet-gold dusk. Glitch wisps and shadow bats pour through shattered rose windows — an ideal proving ground for new Pantheon runs.',
-      ja: '紫金の黄昏に包まれた古の聖堂中庭。薔薇窓の亀裂から霊火と影蝙蝠が溢れ出す、最初の一戦に最適な試練の場。',
+        '沐浴在紫金暮色下的古老聖堂石庭。彩繪玻璃投下的光束緩緩掃過地面——金光治癒、緋光灼燒。撐過 30 分鐘，迎戰黃昏守鐘者・阿爾卡納。',
+      en: 'An ancient gothic courtyard bathed in violet-gold dusk. Stained-glass light beams sweep the flagstones — gold light heals, crimson light burns. Survive 30 minutes and face Arcana, the Twilight Bellkeeper.',
+      ja: '紫金の黄昏に包まれた古の聖堂中庭。ステンドグラスの光が床を掃く——金の光は癒し、緋の光は焼く。30分を生き抜き、黄昏の鐘守アルカナに挑め。',
     },
     theme: {
       bgPrimary: '#150e28',
@@ -313,61 +418,48 @@ export const STAGES: StageDef[] = [
       accentGlow: '#dfc07b',
       tileStyle: 'cathedral',
     },
-    waves: [
-      {
-        startSec: 0,
-        endSec: 40,
-        spawnInterval: 1.15,
-        batchSize: 3,
-        enemies: ['glitch_wisp', 'shadow_bat'],
-        hpScale: 1.0,
-        speedScale: 1.0,
+    waves: buildWaves(1, [
+      ['glitch_wisp', 'glitch_wisp', 'shadow_bat'],
+      ['glitch_wisp', 'shadow_bat', 'syntax_slime'],
+      ['shadow_bat', 'syntax_slime', 'clockwork_knight'],
+      ['syntax_slime', 'clockwork_knight', 'shadow_bat', 'void_seraph'],
+      ['clockwork_knight', 'void_seraph', 'shadow_bat'],
+      ['clockwork_knight', 'void_seraph', 'lunar_golem', 'shadow_bat'],
+    ]),
+    bossSpawns: [],
+    campaign: campaignFor('stage_1_twilight_cathedral', 1, 600),
+    hazard: {
+      kind: 'light_beams',
+      name: { 'zh-TW': '彩窗光束', en: 'Stained-Glass Beams', ja: 'ステンドグラスの光' },
+      description: {
+        'zh-TW': '玫瑰窗投下的光束掃過中庭：金光治癒，緋光灼傷。',
+        en: 'Rose-window beams sweep the courtyard: gold light heals, crimson light burns.',
+        ja: '薔薇窓の光が中庭を掃く。金の光は癒し、緋の光は焼く。',
       },
-      {
-        startSec: 40,
-        endSec: 85,
-        spawnInterval: 0.95,
-        batchSize: 4,
-        enemies: ['glitch_wisp', 'shadow_bat', 'syntax_slime'],
-        hpScale: 1.15,
-        speedScale: 1.03,
-      },
-      {
-        startSec: 85,
-        endSec: 135,
-        spawnInterval: 0.85,
-        batchSize: 5,
-        enemies: ['shadow_bat', 'syntax_slime', 'clockwork_knight'],
-        hpScale: 1.32,
-        speedScale: 1.06,
-      },
-      {
-        startSec: 135,
-        endSec: 180,
-        spawnInterval: 0.72,
-        batchSize: 6,
-        enemies: ['glitch_wisp', 'shadow_bat', 'syntax_slime', 'clockwork_knight'],
-        hpScale: 1.5,
-        speedScale: 1.1,
-      },
-    ],
-    bossSpawns: [
-      { timeSec: 85, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 165, enemyId: 'boss_bellkeeper', isFinalBoss: true },
-    ],
+      color: '#f472b6',
+      accentColor: '#fde68a',
+      startSec: 90,
+      rampPerBlock: 0.3,
+      params: { count: 3, width: 64, length: 1100, speed: 0.3, damage: 3, heal: 4, tickSec: 0.5, healRatio: 0.4 },
+    },
+    environment: {
+      ambient: 'dust_motes',
+      palette: { ground: '#1d1433', groundAlt: '#2a1d47', fog: 'rgba(76, 52, 120, 0.35)', light: '#f6d9a0', accent: '#dfc07b' },
+      vignette: 0.45,
+    },
   },
 
   {
     id: 'stage_2_neon_arcade',
     index: 2,
     isEndless: false,
-    durationSec: 210,
+    durationSec: 1800,
     difficultyStars: 2,
-    clearGoldBonus: 420,
+    clearGoldBonus: 900,
     name: {
-      'zh-TW': '星光伺服器迴廊',
-      en: 'Starlight Server Corridor',
-      ja: '星光サーバー回廊',
+      'zh-TW': '霓虹街機迴廊',
+      en: 'Neon Arcade',
+      ja: 'ネオン・アーケード回廊',
     },
     subtitle: {
       'zh-TW': '第二幕・超頻脈衝',
@@ -376,9 +468,9 @@ export const STAGES: StageDef[] = [
     },
     description: {
       'zh-TW':
-        '無盡延伸的霓虹電路迴廊與高速數據管線。遠程霓虹哨機與語法史萊姆將交織密集火力網，考驗走位與清場節奏。',
-      en: 'Endless neon circuit walkways pulsing with starlight data streams. Ranged Neon Drones weave crossfire between swarming packs, testing your positioning.',
-      ja: '星光の回路が無限に連なるネオンサーバー回廊。遠距離射撃を行うネオンドローンが弾幕を張り、回避と殲滅力を試す。',
+        '無盡延伸的霓虹街機與高速數據管線。地面上的雷射軌道會在預警後啟動並來回平移，遠程霓虹哨機交織火力網，考驗走位與清場節奏。',
+      en: 'An endless neon arcade threaded with data pipelines. Laser lanes arm after a warning flash and slide across the floor while Neon Drones weave crossfire — positioning is everything.',
+      ja: '果てしなく続くネオンのアーケード。予告の後にレーザーレーンが起動して床を横切り、ネオンドローンが弾幕を張る。立ち回りがすべて。',
     },
     theme: {
       bgPrimary: '#0c1528',
@@ -387,60 +479,47 @@ export const STAGES: StageDef[] = [
       accentGlow: '#38bdf8',
       tileStyle: 'circuit',
     },
-    waves: [
-      {
-        startSec: 0,
-        endSec: 45,
-        spawnInterval: 1.0,
-        batchSize: 4,
-        enemies: ['glitch_wisp', 'syntax_slime', 'neon_drone'],
-        hpScale: 1.15,
-        speedScale: 1.05,
+    waves: buildWaves(2, [
+      ['glitch_wisp', 'glitch_wisp', 'glitch_wisp', 'shadow_bat', 'shadow_bat', 'neon_drone'],
+      ['glitch_wisp', 'syntax_slime', 'neon_drone'],
+      ['syntax_slime', 'neon_drone', 'clockwork_knight'],
+      ['neon_drone', 'clockwork_knight', 'shadow_bat', 'abyssal_jelly'],
+      ['neon_drone', 'clockwork_knight', 'void_seraph'],
+      ['neon_drone', 'void_seraph', 'lunar_golem', 'clockwork_knight'],
+    ], 1.02),
+    bossSpawns: [],
+    campaign: campaignFor('stage_2_neon_arcade', 2, 900),
+    hazard: {
+      kind: 'laser_grid',
+      name: { 'zh-TW': '雷射網格', en: 'Laser Grid', ja: 'レーザーグリッド' },
+      description: {
+        'zh-TW': '預警閃爍後啟動的移動雷射軌道，會同時灼傷玩家與敵人。',
+        en: 'Moving laser lanes that arm after a warning flash — they burn you and enemies alike.',
+        ja: '予告の点滅後に起動する移動レーザー。プレイヤーも敵も焼き払う。',
       },
-      {
-        startSec: 45,
-        endSec: 100,
-        spawnInterval: 0.85,
-        batchSize: 5,
-        enemies: ['shadow_bat', 'syntax_slime', 'neon_drone', 'clockwork_knight'],
-        hpScale: 1.35,
-        speedScale: 1.08,
-      },
-      {
-        startSec: 100,
-        endSec: 160,
-        spawnInterval: 0.74,
-        batchSize: 6,
-        enemies: ['neon_drone', 'clockwork_knight', 'shadow_bat', 'abyssal_jelly'],
-        hpScale: 1.6,
-        speedScale: 1.12,
-      },
-      {
-        startSec: 160,
-        endSec: 210,
-        spawnInterval: 0.65,
-        batchSize: 7,
-        enemies: ['neon_drone', 'clockwork_knight', 'void_seraph'],
-        hpScale: 1.85,
-        speedScale: 1.16,
-      },
-    ],
-    bossSpawns: [
-      { timeSec: 95, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 195, enemyId: 'boss_sentinel', isFinalBoss: true },
-    ],
+      color: '#22d3ee',
+      accentColor: '#f0abfc',
+      startSec: 90,
+      rampPerBlock: 0.3,
+      params: { count: 3, width: 30, length: 1600, speed: 60, damage: 5, tickSec: 0.5, intervalSec: 7, telegraphSec: 1.3, activeSec: 2.0, affectsEnemies: true },
+    },
+    environment: {
+      ambient: 'neon_sparks',
+      palette: { ground: '#0b1426', groundAlt: '#111f3a', fog: 'rgba(14, 116, 144, 0.28)', light: '#7dd3fc', accent: '#f0abfc' },
+      vignette: 0.4,
+    },
   },
 
   {
     id: 'stage_3_abyssal_trench',
     index: 3,
     isEndless: false,
-    durationSec: 240,
+    durationSec: 1800,
     difficultyStars: 3,
-    clearGoldBonus: 650,
+    clearGoldBonus: 1250,
     name: {
       'zh-TW': '深淵數據海溝',
-      en: 'Abyssal Data Trench',
+      en: 'Abyssal Trench',
       ja: '深淵データ海溝',
     },
     subtitle: {
@@ -450,9 +529,9 @@ export const STAGES: StageDef[] = [
     },
     description: {
       'zh-TW':
-        '沉睡在萬米資料海洋底部的發光海溝。高韌性的深淵水母與古像守護著沉沒主機，在壓迫感十足的潮汐中迎接古鯨核心降臨。',
-      en: 'A bioluminescent trench fathoms below the data ocean. Resilient Abyssal Jellies and hulking golems swarm from the dark currents before the Leviathan awakens.',
-      ja: 'データ深海の底に沈む発光海溝。耐久力の高い深淵水母と巨像が暗流から押し寄せ、やがて古鯨リヴァイアサンが覚醒する。',
+        '沉睡在萬米資料海洋底部的發光海溝。周期轉向的洋流會推動你的身體，視野被深海黑暗壓縮，水母與巨像從暗處湧來，直到古鯨核心甦醒。',
+      en: 'A bioluminescent trench fathoms below the data ocean. Shifting currents shove you around and the darkness shrinks your vision as jellies and golems drift in — until the Leviathan wakes.',
+      ja: 'データ深海の底に眠る発光海溝。向きを変える海流が体を押し流し、闇が視界を狭める。水母と巨像が迫り、やがて古鯨が目覚める。',
     },
     theme: {
       bgPrimary: '#081829',
@@ -461,62 +540,48 @@ export const STAGES: StageDef[] = [
       accentGlow: '#5aa9e6',
       tileStyle: 'abyss',
     },
-    waves: [
-      {
-        startSec: 0,
-        endSec: 55,
-        spawnInterval: 0.92,
-        batchSize: 4,
-        enemies: ['syntax_slime', 'abyssal_jelly', 'neon_drone'],
-        hpScale: 1.35,
-        speedScale: 1.06,
+    waves: buildWaves(3, [
+      ['glitch_wisp', 'glitch_wisp', 'glitch_wisp', 'shadow_bat', 'shadow_bat', 'abyssal_jelly'],
+      ['syntax_slime', 'abyssal_jelly', 'shadow_bat'],
+      ['abyssal_jelly', 'syntax_slime', 'neon_drone'],
+      ['abyssal_jelly', 'clockwork_knight', 'neon_drone'],
+      ['abyssal_jelly', 'lunar_golem', 'void_seraph'],
+      ['abyssal_jelly', 'lunar_golem', 'void_seraph', 'neon_drone'],
+    ], 0.98),
+    bossSpawns: [],
+    campaign: campaignFor('stage_3_abyssal_trench', 3, 1250),
+    hazard: {
+      kind: 'water_current',
+      name: { 'zh-TW': '深淵洋流', en: 'Abyssal Currents', ja: '深淵の海流' },
+      description: {
+        'zh-TW': '每隔數秒轉向的洋流推動你與敵人，深海黑暗限制了視野。',
+        en: 'Currents that shift direction every few seconds push you and enemies; the dark limits your vision.',
+        ja: '数秒ごとに向きを変える海流があなたと敵を押し流し、闇が視界を奪う。',
       },
-      {
-        startSec: 55,
-        endSec: 120,
-        spawnInterval: 0.8,
-        batchSize: 6,
-        enemies: ['abyssal_jelly', 'clockwork_knight', 'neon_drone', 'shadow_bat'],
-        hpScale: 1.65,
-        speedScale: 1.1,
-      },
-      {
-        startSec: 120,
-        endSec: 185,
-        spawnInterval: 0.7,
-        batchSize: 7,
-        enemies: ['abyssal_jelly', 'lunar_golem', 'void_seraph'],
-        hpScale: 1.95,
-        speedScale: 1.14,
-      },
-      {
-        startSec: 185,
-        endSec: 240,
-        spawnInterval: 0.62,
-        batchSize: 8,
-        enemies: ['abyssal_jelly', 'lunar_golem', 'void_seraph', 'neon_drone'],
-        hpScale: 2.25,
-        speedScale: 1.18,
-      },
-    ],
-    bossSpawns: [
-      { timeSec: 80, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 165, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 225, enemyId: 'boss_leviathan', isFinalBoss: true },
-    ],
+      color: '#38bdf8',
+      accentColor: '#0ea5e9',
+      startSec: 90,
+      rampPerBlock: 0.25,
+      params: { strength: 60, intervalSec: 10, telegraphSec: 2, visionRadius: 420, affectsEnemies: true },
+    },
+    environment: {
+      ambient: 'bubbles',
+      palette: { ground: '#071a2c', groundAlt: '#0c2a45', fog: 'rgba(8, 47, 73, 0.5)', light: '#67e8f9', accent: '#5aa9e6' },
+      vignette: 0.6,
+    },
   },
 
   {
     id: 'stage_4_lunar_ark',
     index: 4,
     isEndless: false,
-    durationSec: 270,
+    durationSec: 1800,
     difficultyStars: 4,
-    clearGoldBonus: 950,
+    clearGoldBonus: 1650,
     name: {
-      'zh-TW': '月面休眠觀測站',
-      en: 'Lunar Stasis Observatory',
-      ja: '月面休眠観測ステーション',
+      'zh-TW': '月面方舟觀測站',
+      en: 'Lunar Ark',
+      ja: '月面方舟観測ステーション',
     },
     subtitle: {
       'zh-TW': '第四幕・銀月蝕刻',
@@ -525,9 +590,9 @@ export const STAGES: StageDef[] = [
     },
     description: {
       'zh-TW':
-        '高懸於寂靜星海之上的銀色環狀觀測台。虛空熾天使與月面巨像組成精銳軍陣，唯有成形的武器構築方能突破月蝕封鎖。',
-      en: 'A silent silver ring-observatory suspended above the stars. Void Seraphs and Lunar Golems march in elite formations under the gaze of the Eclipse Watcher.',
-      ja: '静寂の星海に浮かぶ銀色の環状観測台。虚空の熾天使と月面ゴーレムの精鋭部隊が迫り、完成度の高いビルドが求められる。',
+        '高懸於寂靜星海之上的銀色環狀方舟。低重力讓每一步都帶著慣性漂移，隕石不時砸落月面，月蝕觀測神在軌道上靜靜凝視。',
+      en: 'A silent silver ring-ark suspended above the stars. Low gravity turns every step into a drift, meteors pound the regolith, and the Eclipse Watcher gazes down from orbit.',
+      ja: '静寂の星海に浮かぶ銀の環状方舟。低重力で一歩ごとに慣性が残り、隕石が月面を打つ。月蝕観測神が軌道から見下ろしている。',
     },
     theme: {
       bgPrimary: '#131326',
@@ -536,73 +601,59 @@ export const STAGES: StageDef[] = [
       accentGlow: '#c084fc',
       tileStyle: 'lunar',
     },
-    waves: [
-      {
-        startSec: 0,
-        endSec: 60,
-        spawnInterval: 0.85,
-        batchSize: 5,
-        enemies: ['shadow_bat', 'clockwork_knight', 'void_seraph'],
-        hpScale: 1.65,
-        speedScale: 1.1,
+    waves: buildWaves(4, [
+      ['glitch_wisp', 'glitch_wisp', 'shadow_bat', 'shadow_bat', 'shadow_bat', 'syntax_slime'],
+      ['shadow_bat', 'syntax_slime', 'clockwork_knight'],
+      ['clockwork_knight', 'lunar_golem', 'shadow_bat'],
+      ['lunar_golem', 'void_seraph', 'neon_drone'],
+      ['lunar_golem', 'void_seraph', 'abyssal_jelly'],
+      ['lunar_golem', 'lunar_golem', 'void_seraph', 'neon_drone'],
+    ], 1.0),
+    bossSpawns: [],
+    campaign: campaignFor('stage_4_lunar_ark', 4, 1650),
+    hazard: {
+      kind: 'meteor_impacts',
+      name: { 'zh-TW': '低重力隕擊', en: 'Low-Gravity Meteors', ja: '低重力隕石' },
+      description: {
+        'zh-TW': '低重力讓移動帶有慣性漂移；注意地面的隕石落點預警。',
+        en: 'Low gravity makes movement drift; watch for meteor impact warnings on the ground.',
+        ja: '低重力で移動が滑る。地面の隕石落下予告に注意。',
       },
-      {
-        startSec: 60,
-        endSec: 135,
-        spawnInterval: 0.74,
-        batchSize: 6,
-        enemies: ['lunar_golem', 'void_seraph', 'neon_drone', 'abyssal_jelly'],
-        hpScale: 2.0,
-        speedScale: 1.15,
-      },
-      {
-        startSec: 135,
-        endSec: 205,
-        spawnInterval: 0.64,
-        batchSize: 8,
-        enemies: ['lunar_golem', 'void_seraph', 'clockwork_knight'],
-        hpScale: 2.4,
-        speedScale: 1.2,
-      },
-      {
-        startSec: 205,
-        endSec: 270,
-        spawnInterval: 0.56,
-        batchSize: 9,
-        enemies: ['lunar_golem', 'void_seraph', 'abyssal_jelly', 'neon_drone'],
-        hpScale: 2.8,
-        speedScale: 1.24,
-      },
-    ],
-    bossSpawns: [
-      { timeSec: 90, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 180, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 252, enemyId: 'boss_eclipse', isFinalBoss: true },
-    ],
+      color: '#cbd5e1',
+      accentColor: '#fb923c',
+      startSec: 90,
+      rampPerBlock: 0.3,
+      params: { count: 2, radius: 85, damage: 11, intervalSec: 4.5, telegraphSec: 1.5, driftFriction: 4, affectsEnemies: true },
+    },
+    environment: {
+      ambient: 'moon_dust',
+      palette: { ground: '#17172b', groundAlt: '#232241', fog: 'rgba(148, 163, 184, 0.18)', light: '#e2e8f0', accent: '#c084fc' },
+      vignette: 0.5,
+    },
   },
 
   {
     id: 'stage_5_pantheon_throne',
     index: 5,
     isEndless: false,
-    durationSec: 300,
+    durationSec: 1800,
     difficultyStars: 5,
-    clearGoldBonus: 1500,
+    clearGoldBonus: 2100,
     name: {
       'zh-TW': '星界萬神殿王座',
-      en: 'Celestial Pantheon Summit',
+      en: 'Pantheon Throne',
       ja: '星界パンテオン王座',
     },
     subtitle: {
-      'zh-TW': '終幕・神域加冕',
-      en: 'Final Act · Crown of the Pantheon',
-      ja: '最終幕・神域の戴冠',
+      'zh-TW': '第五幕・神域加冕',
+      en: 'Act V · Crown of the Pantheon',
+      ja: '第五幕・神域の戴冠',
     },
     description: {
       'zh-TW':
-        '群星交會的萬神殿最高大理石神座。全部異變軍團與歷代典獄長將傾巢而出，唯有擊敗裁決君王・帕拉迪姆，方能贏得星界最高榮耀。',
-      en: 'The marble apex where all constellations converge. Every legion descends in relentless waves before Paradigm, Sovereign of the Pantheon, arrives for final judgment.',
-      ja: '全星座が交わる万神殿の最高玉座。あらゆる異変軍団と監守者が総攻撃を仕掛け、最後に裁決君王パラダイムが降臨する究極の決戦場。',
+        '群星交會的萬神殿最高大理石神座。神柱環繞旋轉、審判之環接連落下，唯有擊敗裁決君王・帕拉迪姆，方能贏得星界最高榮耀。',
+      en: 'The marble apex where all constellations converge. Divine pillars orbit the throne and judgment rings fall in sequence — defeat Paradigm, the Pantheon Sovereign, to claim the highest glory.',
+      ja: '全星座が交わる万神殿の玉座。神柱が周回し審判の環が次々と落ちる。裁決君王パラダイムを倒し、星界最高の栄誉を掴め。',
     },
     theme: {
       bgPrimary: '#1a1026',
@@ -611,73 +662,59 @@ export const STAGES: StageDef[] = [
       accentGlow: '#f7dfa4',
       tileStyle: 'throne',
     },
-    waves: [
-      {
-        startSec: 0,
-        endSec: 65,
-        spawnInterval: 0.8,
-        batchSize: 6,
-        enemies: ['clockwork_knight', 'neon_drone', 'abyssal_jelly', 'void_seraph'],
-        hpScale: 2.0,
-        speedScale: 1.14,
+    waves: buildWaves(5, [
+      ['glitch_wisp', 'glitch_wisp', 'glitch_wisp', 'shadow_bat', 'shadow_bat', 'syntax_slime'],
+      ['syntax_slime', 'clockwork_knight', 'void_seraph'],
+      ['clockwork_knight', 'void_seraph', 'neon_drone'],
+      ['void_seraph', 'lunar_golem', 'clockwork_knight'],
+      ['void_seraph', 'lunar_golem', 'abyssal_jelly', 'neon_drone'],
+      ['void_seraph', 'lunar_golem', 'lunar_golem', 'clockwork_knight'],
+    ], 1.03),
+    bossSpawns: [],
+    campaign: campaignFor('stage_5_pantheon_throne', 5, 2100),
+    hazard: {
+      kind: 'divine_pillars',
+      name: { 'zh-TW': '神罰之柱', en: 'Divine Pillars', ja: '神罰の柱' },
+      description: {
+        'zh-TW': '環繞旋轉的神柱碰觸即傷，審判之環會在預警後落下。',
+        en: 'Orbiting divine pillars burn on contact; judgment rings slam down after a warning.',
+        ja: '周回する神柱は触れると傷を負う。審判の環は予告の後に落ちる。',
       },
-      {
-        startSec: 65,
-        endSec: 140,
-        spawnInterval: 0.68,
-        batchSize: 7,
-        enemies: ['abyssal_jelly', 'void_seraph', 'lunar_golem', 'neon_drone'],
-        hpScale: 2.45,
-        speedScale: 1.18,
-      },
-      {
-        startSec: 140,
-        endSec: 220,
-        spawnInterval: 0.6,
-        batchSize: 9,
-        enemies: ['lunar_golem', 'void_seraph', 'clockwork_knight', 'shadow_bat'],
-        hpScale: 2.95,
-        speedScale: 1.24,
-      },
-      {
-        startSec: 220,
-        endSec: 300,
-        spawnInterval: 0.52,
-        batchSize: 10,
-        enemies: ['lunar_golem', 'void_seraph', 'abyssal_jelly', 'neon_drone'],
-        hpScale: 3.45,
-        speedScale: 1.28,
-      },
-    ],
-    bossSpawns: [
-      { timeSec: 95, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 190, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 278, enemyId: 'boss_sovereign', isFinalBoss: true },
-    ],
+      color: '#fde68a',
+      accentColor: '#f59e0b',
+      startSec: 90,
+      rampPerBlock: 0.3,
+      params: { count: 4, radius: 32, length: 320, width: 70, speed: 0.55, damage: 7, tickSec: 0.5, intervalSec: 8, telegraphSec: 1.5, activeSec: 0.8 },
+    },
+    environment: {
+      ambient: 'gold_petals',
+      palette: { ground: '#1d122b', groundAlt: '#2c1c42', fog: 'rgba(120, 90, 40, 0.22)', light: '#fde68a', accent: '#f7dfa4' },
+      vignette: 0.4,
+    },
   },
 
   {
     id: 'endless_astral_rift',
     index: 6,
-    isEndless: true,
-    durationSec: 0,
-    difficultyStars: 5,
-    clearGoldBonus: 0,
+    isEndless: false,
+    durationSec: 1800,
+    difficultyStars: 6,
+    clearGoldBonus: 2700,
     name: {
-      'zh-TW': '星界裂隙・無限模式',
-      en: 'Astral Rift: Endless',
-      ja: '星界裂隙・エンドレス',
+      'zh-TW': '星界裂隙',
+      en: 'Astral Rift',
+      ja: '星界裂隙',
     },
     subtitle: {
-      'zh-TW': '無盡試煉・突破極限',
-      en: 'Infinite Escalation · Break Your Limit',
-      ja: '無限試練・限界突破',
+      'zh-TW': '第六幕・奇點彼方',
+      en: 'Act VI · Beyond the Singularity',
+      ja: '第六幕・特異点の彼方',
     },
     description: {
       'zh-TW':
-        '沒有終點的時空星雲裂隙。敵潮強度、速度與頭目每隔數分鐘持續攀升，每存活 1 分鐘可額外獲得遞增里程碑金幣獎勵！',
-      en: 'An endless astral nebula with no finish line. Swarms and bosses escalate relentlessly every minute while granting stacking milestone Gold bonuses for every minute survived!',
-      ja: '終わりのない星雲の裂け目。敵の強さとボス襲来が毎分激化し、1分生き延びるごとに加算されるマイルストーン報酬ゴールドを獲得できる！',
+        '萬神殿之外、時空崩解的星雲裂隙。重力井在場上游移，同時拉扯你與敵人——善用它聚怪，或被它吞噬。裂隙之主・奇點在終點等待。',
+      en: 'Beyond the Pantheon lies a nebula where spacetime unravels. Drifting gravity wells drag you and enemies alike — use them to clump foes, or be swallowed. Singularity awaits at the end.',
+      ja: '万神殿の彼方、時空が崩れる星雲の裂け目。漂う重力井戸があなたも敵も引き寄せる——敵をまとめるか、呑まれるか。裂隙の主シンギュラリティが待つ。',
     },
     theme: {
       bgPrimary: '#110a24',
@@ -686,52 +723,35 @@ export const STAGES: StageDef[] = [
       accentGlow: '#a78bfa',
       tileStyle: 'rift',
     },
-    waves: [
-      {
-        startSec: 0,
-        endSec: 60,
-        spawnInterval: 0.95,
-        batchSize: 4,
-        enemies: ['glitch_wisp', 'shadow_bat', 'syntax_slime'],
-        hpScale: 1.05,
-        speedScale: 1.02,
+    waves: buildWaves(6, [
+      ['glitch_wisp', 'glitch_wisp', 'shadow_bat', 'shadow_bat', 'syntax_slime', 'neon_drone'],
+      ['shadow_bat', 'syntax_slime', 'neon_drone', 'clockwork_knight'],
+      ['clockwork_knight', 'abyssal_jelly', 'void_seraph'],
+      ['void_seraph', 'lunar_golem', 'abyssal_jelly', 'neon_drone'],
+      ['void_seraph', 'lunar_golem', 'clockwork_knight', 'neon_drone'],
+      ['void_seraph', 'lunar_golem', 'abyssal_jelly', 'lunar_golem'],
+    ], 1.05),
+    bossSpawns: [],
+    campaign: campaignFor('endless_astral_rift', 6, 2700),
+    hazard: {
+      kind: 'gravity_wells',
+      name: { 'zh-TW': '重力井', en: 'Gravity Wells', ja: '重力井戸' },
+      description: {
+        'zh-TW': '游移的重力井吸引你與敵人，核心會造成傷害。',
+        en: 'Drifting gravity wells pull in you and enemies; their cores deal damage.',
+        ja: '漂う重力井戸があなたと敵を引き寄せ、中心はダメージを与える。',
       },
-      {
-        startSec: 60,
-        endSec: 150,
-        spawnInterval: 0.82,
-        batchSize: 5,
-        enemies: ['shadow_bat', 'syntax_slime', 'clockwork_knight', 'neon_drone'],
-        hpScale: 1.4,
-        speedScale: 1.08,
-      },
-      {
-        startSec: 150,
-        endSec: 270,
-        spawnInterval: 0.7,
-        batchSize: 7,
-        enemies: ['clockwork_knight', 'neon_drone', 'abyssal_jelly', 'void_seraph'],
-        hpScale: 1.9,
-        speedScale: 1.14,
-      },
-      {
-        startSec: 270,
-        endSec: 99999,
-        spawnInterval: 0.56,
-        batchSize: 9,
-        enemies: ['abyssal_jelly', 'void_seraph', 'lunar_golem', 'neon_drone'],
-        hpScale: 2.5,
-        speedScale: 1.2,
-      },
-    ],
-    bossSpawns: [
-      { timeSec: 120, enemyId: 'miniboss_warden', isFinalBoss: false },
-      { timeSec: 240, enemyId: 'boss_bellkeeper', isFinalBoss: false },
-      { timeSec: 360, enemyId: 'boss_sentinel', isFinalBoss: false },
-      { timeSec: 480, enemyId: 'boss_leviathan', isFinalBoss: false },
-      { timeSec: 600, enemyId: 'boss_eclipse', isFinalBoss: false },
-      { timeSec: 720, enemyId: 'boss_sovereign', isFinalBoss: false },
-    ],
+      color: '#a78bfa',
+      accentColor: '#1e1b4b',
+      startSec: 90,
+      rampPerBlock: 0.3,
+      params: { count: 2, radius: 280, strength: 70, damage: 4, tickSec: 0.5, intervalSec: 14, speed: 40, affectsEnemies: true },
+    },
+    environment: {
+      ambient: 'star_motes',
+      palette: { ground: '#120b26', groundAlt: '#1f1240', fog: 'rgba(91, 33, 182, 0.3)', light: '#c4b5fd', accent: '#a78bfa' },
+      vignette: 0.55,
+    },
   },
 ];
 

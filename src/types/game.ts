@@ -192,17 +192,30 @@ export interface StageTheme {
 
 export interface StageDef {
   id: StageId;
-  index: number;            // 1..5 for story stages, 6 for Endless
+  index: number;            // 1..6 (Stage 6 = Astral Rift; every stage has Campaign + Endless)
+  /** @deprecated legacy flag; every stage now has both modes. Use RunMode instead. */
   isEndless: boolean;
-  durationSec: number;      // target duration for normal stages; 0 for endless
-  difficultyStars: number;  // 1..5
+  durationSec: number;      // legacy; campaign length is CAMPAIGN_DURATION_SEC (1800)
+  difficultyStars: number;  // 1..6
   clearGoldBonus: number;
   name: LocalizedText;
   subtitle: LocalizedText;
   description: LocalizedText;
   theme: StageTheme;
+  /**
+   * Ambient enemy composition over ELAPSED seconds (0..1800 for campaign). The last
+   * wave is reused beyond its endSec (count-up / endless). Numeric scaling on top of
+   * these comes from DifficultyRampDef (flat for the first 5 min).
+   */
   waves: StageWave[];
+  /** @deprecated legacy boss schedule; replaced by `campaign` (mid bosses + final boss). */
   bossSpawns: StageBossSpawn[];
+  /** New campaign data (bosses / events / hazard / ramp). Optional only during the migration. */
+  campaign?: StageCampaignDef;
+  /** Signature environmental hazard of the stage (spec §5). */
+  hazard?: StageHazardDef | null;
+  /** Render-side ambience hints (ground art, particles, lighting palette). */
+  environment?: StageEnvironmentDef;
 }
 
 export interface TalentDef {
@@ -230,6 +243,15 @@ export interface EndlessRecord {
   bestCharacter: CharacterId | null;
 }
 
+/** Per-stage campaign/endless progression (spec §1). */
+export interface StageProgress {
+  cleared: boolean;
+  bestClearTimeSec: number;   // total run seconds incl. final-boss count-up; 0 = none
+  endlessUnlocked: boolean;
+  endlessBestSec: number;
+  endlessBestKills: number;
+}
+
 export interface SaveData {
   version: number;
   updatedAt: number;
@@ -240,12 +262,15 @@ export interface SaveData {
   talents: Record<TalentId, number>;
   stageRecords: Record<string, StageClearRecord>;
   endlessRecord: EndlessRecord;
+  /** keyed by StageId; optional so old/cloud JSON stays valid (filled by sanitize). */
+  stageProgress?: Record<string, StageProgress>;
   unlockedCharacters: CharacterId[];
   settings: {
     locale: Locale;
     muted: boolean;
     volume: number;
     googleClientId: string;
+    reduceEffects?: boolean;
   };
 }
 
@@ -293,11 +318,35 @@ export interface HudSnapshot {
   } | null;
   bannerText: LocalizedText | null;
   fps: number;
+
+  // ---- Campaign overhaul (always filled by the engine; optional for back-compat) ----
+  mode?: RunMode;
+  runPhase?: RunPhase;
+  /** Display value in seconds: remaining (countdown) or count-up seconds (final / endless). */
+  timerSec?: number;
+  timer?: RunTimerState;
+  bosses?: BossHudInfo[];
+  bossWarning?: BossWarningInfo | null;
+  /** Most recent / currently running event (banner). `seq` changes per new event. */
+  event?: EventHudInfo | null;
+  /** All currently running events. */
+  events?: EventHudInfo[];
+  weaponSlots?: number;     // current max weapon slots (grows via chests)
+  passiveSlots?: number;
+  difficulty?: number;      // current ramp multiplier on enemy HP (1 = base)
+  perf?: PerfStats | null;  // only when ?perf=1
 }
 
 export interface RunResult {
   victory: boolean;
   isEndless: boolean;
+  mode?: RunMode;
+  /** Campaign victory: total run seconds incl. count-up (= elapsedSec). */
+  clearTimeSec?: number;
+  /** Seconds the final boss took (count-up value at its death). */
+  finalBossTimeSec?: number;
+  bossesDefeated?: number;
+  chestsOpened?: number;
   stageId: StageId;
   characterId: CharacterId;
   elapsedSec: number;
@@ -313,3 +362,644 @@ export interface RunResult {
 }
 
 export type ScreenMode = 'menu' | 'setup' | 'playing';
+
+// =====================================================================
+// Campaign overhaul — shared contracts (engine <-> content <-> render <-> ui)
+// =====================================================================
+
+/** Campaign length: HUD counts down from 30:00. */
+export const CAMPAIGN_DURATION_SEC = 1800;
+/** Mid-boss cadence (elapsed): 5/10/15/20/25 min; final boss at 30:00. Endless: every 5 min. */
+export const BOSS_INTERVAL_SEC = 300;
+
+export type RunMode = 'campaign' | 'endless';
+/**
+ * countdown = campaign 30:00 -> 00:00; final = final boss alive, HUD counts UP (+mm:ss);
+ * endless = counts up from 00:00 forever.
+ */
+export type RunPhase = 'countdown' | 'final' | 'endless';
+
+export interface RunTimerState {
+  mode: RunMode;
+  phase: RunPhase;
+  elapsedSec: number;           // total simulated seconds since run start
+  /** What the HUD shows: remaining secs (countdown) or count-up secs (final / endless). */
+  displaySec: number;
+  countingUp: boolean;
+  campaignDurationSec: number;  // 1800
+  /** Seconds since the final boss spawned (campaign 'final' phase), else 0. */
+  overtimeSec: number;
+  /** Elapsed second of the next scheduled boss, or null (campaign final phase). */
+  nextBossAtSec: number | null;
+}
+
+/** Options passed as the 6th GameEngine constructor arg. */
+export interface GameEngineOptions {
+  mode: RunMode;
+  reduceEffects?: boolean;
+  /** Override URL flags (default: read `?perf=1` / `?stress=1` from location.search). */
+  perf?: boolean;
+  stress?: boolean;
+  /** Deterministic RNG seed (stress mode defaults to a fixed seed). */
+  seed?: number;
+}
+
+// ---------------- Difficulty ramp ----------------
+
+/**
+ * Ambient spawn scaling. t = max(0, elapsedSec - flatUntilSec) / 60 (minutes past the flat window).
+ * hpMul      = 1 + hpPerMin * t + hpQuadPerMin2 * t^2
+ * damageMul  = 1 + damagePerMin * t
+ * speedMul   = min(speedCap, 1 + speedPerMin * t)
+ * spawnRate  = 1 + spawnRatePerMin * t   (spawn interval divided by this)
+ * maxAlive   = min(maxAliveCap, maxAliveBase + maxAlivePerMin * t)
+ * Keeps ramping during the final-boss count-up and in endless (unbounded except caps).
+ */
+export interface DifficultyRampDef {
+  flatUntilSec: number;         // 300 = flat for the first 5 minutes
+  hpPerMin: number;
+  hpQuadPerMin2: number;
+  damagePerMin: number;
+  speedPerMin: number;
+  speedCap: number;
+  spawnRatePerMin: number;
+  spawnRateCap: number;
+  maxAliveBase: number;
+  maxAlivePerMin: number;
+  maxAliveCap: number;
+  /** Ambient spawn-rate multiplier while a mid boss is alive (spec: reduced, not zero). */
+  midBossSpawnMul: number;
+  /** ... while the final boss is alive. */
+  finalBossSpawnMul: number;
+  /** Extra HP/damage multiplier applied to bosses per completed 30-min endless loop. */
+  endlessLoopBossMul: number;
+}
+
+// ---------------- Bosses ----------------
+
+export type BossId = string;
+export type BossKind = 'mid' | 'final';
+
+export type BossAttackKind =
+  | 'radial_burst'   // ring of `count` projectiles around the boss
+  | 'aimed_spread'   // fan of `count` projectiles at the player (spreadRad total)
+  | 'spiral'         // rotating stream: `count` shots over `durationSec`
+  | 'charge'         // telegraphed line dash toward the player (width = radius)
+  | 'slam'           // telegraphed circle AoE (radius) at the player's position
+  | 'meteor_rain'    // `count` telegraphed circles scattered around the player
+  | 'nova'           // telegraphed ring/circle AoE centred on the boss (radius)
+  | 'laser_sweep'    // telegraphed rotating beam from the boss (length, width = radius)
+  | 'summon'         // spawns `count` x summonId minions around the boss
+  | 'teleport'       // blink near the player after telegraph
+  | 'pull';          // telegraphed vortex pulling the player toward the boss (radius, speed = pull px/s, durationSec)
+
+export interface BossAttackDef {
+  kind: BossAttackKind;
+  cooldownSec: number;
+  telegraphSec: number;
+  /** Damage per hit (projectile / AoE). Scaled by the boss damage multiplier. */
+  damage: number;
+  count?: number;
+  speed?: number;         // projectile speed / dash speed (px/s)
+  radius?: number;        // AoE radius, beam/charge width
+  length?: number;        // beam length / dash distance
+  spreadRad?: number;
+  durationSec?: number;   // spiral / laser sweep active time
+  summonId?: EnemyArchetypeId;
+  weight?: number;        // selection weight inside the phase (default 1)
+}
+
+export interface BossPhaseDef {
+  /** Phase becomes active when hp/maxHp <= hpThreshold. First phase = 1. */
+  hpThreshold: number;
+  name?: LocalizedText;
+  speedMul?: number;
+  damageMul?: number;
+  /** Multiplier on all attack cooldowns in this phase (e.g. 0.7 = faster). */
+  cooldownMul?: number;
+  attacks: BossAttackDef[];
+  enraged?: boolean;
+}
+
+export interface BossDef {
+  id: BossId;
+  stageId: StageId;
+  kind: BossKind;
+  /** mid: 1..5 (spawn at order*5 min); final: 6. */
+  order: number;
+  name: LocalizedText;
+  title: LocalizedText;            // epithet for HP bar / warning
+  /** Visual fallback: drawn like this archetype until render has a bespoke look. */
+  baseArchetype: EnemyArchetypeId;
+  /** Optional shape override (default: the base archetype's shape). */
+  shape?: EnemyArchetypeDef['shape'];
+  /** Base HP at spawn time (engine multiplies by player power estimate / endless loop). */
+  hp: number;
+  radius: number;
+  speed: number;
+  contactDamage: number;
+  color: string;
+  coreColor: string;
+  xpValue: number;
+  goldValue: number;
+  phases: BossPhaseDef[];
+  /** Reward chest dropped on death (mid bosses). Final boss = stage clear. */
+  chestId?: RewardChestId;
+  /** optional sprite path relative to BASE_URL */
+  sprite?: string;
+}
+
+// ---------------- Reward chests ----------------
+
+export type RewardChestId = string;
+export type ChestTier = 'common' | 'rare' | 'epic' | 'legendary';
+
+export type RewardKind =
+  | 'multi_level_up'    // amount = number of upgrade drafts
+  | 'weapon_evolution'  // amount = levels added to one owned weapon (can exceed draft cadence)
+  | 'extra_slot'        // +1 weapon slot and +1 passive slot (up to 6/6)
+  | 'big_gold'          // amount = base gold (scaled by gold gain)
+  | 'full_heal'         // amount = fraction of max HP (1 = full)
+  | 'max_hp_up'         // amount = flat max HP bonus for the run
+  | 'might_up'          // amount = additive might for the run (0.1 = +10%)
+  | 'magnet'            // pull every gem
+  | 'revive';           // +amount revives
+
+export interface RewardEntry {
+  kind: RewardKind;
+  amount: number;
+  weight: number;
+}
+
+export interface RewardChestDef {
+  id: RewardChestId;
+  tier: ChestTier;
+  name: LocalizedText;
+  color: string;
+  /** Always granted. */
+  guaranteed: RewardEntry[];
+  /** `rolls` extra weighted picks from `pool` (no duplicates). */
+  rolls: number;
+  pool: RewardEntry[];
+}
+
+/** Payload of GameEngineCallbacks.onChestOpen (engine pauses until acknowledgeChest()). */
+export interface ChestRewardItem {
+  kind: RewardKind;
+  icon: string;
+  title: LocalizedText;
+  desc: LocalizedText;
+  color?: string;
+}
+export interface ChestReward {
+  chestId: RewardChestId;
+  tier: ChestTier;
+  name: LocalizedText;
+  items: ChestRewardItem[];
+}
+
+// ---------------- Events ----------------
+
+export type GameEventId = string;
+export type GameEventKind =
+  | 'treasure_runner'  // fleeing loot goblin: count, hp, speed; drops gold/chest on death
+  | 'encirclement'     // ring of enemies closing in: count, radius, enemyId
+  | 'elite_wave'       // count elites (hpMul, damageMul, enemyId?)
+  | 'blood_moon'       // spawnMul + xpMul for durationSec
+  | 'meteor_shower'    // telegraphed impact zones: intervalSec, radius, damage, telegraphSec
+  | 'charge_shrine'    // stand in circle (radius) for chargeSec -> reward chest
+  | 'supply_drop'      // chest + guard pack (count, enemyId)
+  | 'curse_totem'      // destructible totem (hp); enemies buffed (buffMul) until destroyed or timeout
+  | 'rift_portals'     // count spawner portals (hp, intervalSec, enemyId) to destroy
+  | 'swarm_rush'       // fast weak swarm from one side: count, enemyId, speed
+  | 'hazard_surge';    // stage hazard intensity x buffMul for durationSec
+
+export interface GameEventParams {
+  count?: number;
+  radius?: number;
+  hp?: number;               // base HP for spawned objects (totem/portal/runner), ramp-scaled
+  hpMul?: number;            // elite HP multiplier
+  damage?: number;
+  damageMul?: number;
+  speed?: number;
+  enemyId?: EnemyArchetypeId;
+  spawnMul?: number;
+  xpMul?: number;
+  intervalSec?: number;
+  telegraphSec?: number;
+  chargeSec?: number;
+  buffMul?: number;
+  goldValue?: number;
+  rewardChestId?: RewardChestId;
+}
+
+export interface GameEventDef {
+  id: GameEventId;
+  kind: GameEventKind;
+  /** 'all' = shared event; otherwise themed for these stages. */
+  stages: StageId[] | 'all';
+  name: LocalizedText;
+  description: LocalizedText;
+  icon: string;
+  color: string;
+  /** Max lifetime; event ends early when its objective completes. */
+  durationSec: number;
+  weight: number;
+  /** Earliest elapsed second this event may be scheduled (e.g. avoid minute 0-1). */
+  minElapsedSec?: number;
+  params: GameEventParams;
+}
+
+/** Event schedule rules (engine default: 2-3 events per 5-min block, >= 25 s clear of boss spawns). */
+export interface EventScheduleDef {
+  minPerBlock: number;
+  maxPerBlock: number;
+  blockSec: number;
+  bossClearanceSec: number;
+  minGapSec: number;
+}
+
+// ---------------- Stage hazards & environment ----------------
+
+export type HazardKind =
+  | 'light_beams'     // stage 1: sweeping stained-glass beams (damage or heal zones)
+  | 'laser_grid'      // stage 2: moving laser lanes (telegraph -> active)
+  | 'water_current'   // stage 3: directional current pushing player (+ reduced vision)
+  | 'meteor_impacts'  // stage 4: telegraphed impacts (+ low-gravity drift)
+  | 'divine_pillars'  // stage 5: rotating pillars / judgment rings
+  | 'gravity_wells';  // stage 6: wells pulling player & enemies
+
+export interface StageHazardParams {
+  count?: number;
+  damage?: number;        // per tick / per impact
+  heal?: number;          // heal per tick (light beams heal variant)
+  tickSec?: number;
+  intervalSec?: number;   // cycle time / spawn interval
+  telegraphSec?: number;
+  activeSec?: number;
+  speed?: number;         // sweep speed (rad/s) or lane speed (px/s)
+  width?: number;
+  length?: number;
+  radius?: number;
+  strength?: number;      // push/pull px/s
+  /** Abyss: radius of visibility around the player (render darkens beyond). */
+  visionRadius?: number;
+  /** Lunar: velocity damping (lower = more drift). 0 disables low-gravity. */
+  driftFriction?: number;
+  affectsEnemies?: boolean;
+  healRatio?: number;     // fraction of beams/zones that heal instead of damage (0..1)
+}
+
+export interface StageHazardDef {
+  kind: HazardKind;
+  name: LocalizedText;
+  description: LocalizedText;
+  color: string;
+  accentColor: string;
+  /** Hazard starts after this elapsed second (default 30). */
+  startSec?: number;
+  /** Intensity grows by this fraction per 5-min block (default 0.15). */
+  rampPerBlock?: number;
+  params: StageHazardParams;
+}
+
+export type AmbientParticleKind =
+  | 'dust_motes'
+  | 'neon_sparks'
+  | 'bubbles'
+  | 'moon_dust'
+  | 'gold_petals'
+  | 'star_motes';
+
+export interface StageEnvironmentDef {
+  ambient: AmbientParticleKind;
+  palette: {
+    ground: string;
+    groundAlt: string;
+    fog: string;
+    light: string;        // lighting multiply tint
+    accent: string;
+  };
+  vignette?: number;      // 0..1
+}
+
+export interface StageCampaignDef {
+  /** Exactly 5 ids: spawn at elapsed 5/10/15/20/25 min. */
+  midBossIds: BossId[];
+  finalBossId: BossId;
+  /** Event pool (shared + themed ids) used by the auto-scheduler and endless. */
+  eventIds: GameEventId[];
+  /**
+   * Optional fixed campaign schedule (elapsed seconds). If present the engine uses it
+   * verbatim for 0..1800 (must keep >= bossClearanceSec away from 300k boss moments);
+   * endless repeats it modulo 1800. If absent the engine auto-schedules from eventIds.
+   */
+  eventSchedule?: Array<{ atSec: number; eventId: GameEventId }>;
+  ramp?: Partial<DifficultyRampDef>;
+  schedule?: Partial<EventScheduleDef>;
+  /** Gold bonus on campaign clear (falls back to StageDef.clearGoldBonus). */
+  clearGoldBonus?: number;
+}
+
+// ---------------- Render/HUD-facing runtime state ----------------
+
+export interface BossHudInfo {
+  uid: number;               // entity id
+  bossId: BossId;
+  name: LocalizedText;
+  title: LocalizedText;
+  kind: BossKind;
+  hp: number;
+  maxHp: number;
+  phase: number;             // 1-based
+  phaseCount: number;
+  phaseName?: LocalizedText;
+  enraged: boolean;
+}
+
+export interface BossWarningInfo {
+  bossId: BossId;
+  name: LocalizedText;
+  title: LocalizedText;
+  kind: BossKind;
+  inSec: number;             // seconds until spawn (0 = spawning now)
+}
+
+export interface EventHudInfo {
+  seq: number;               // unique per event instance
+  id: GameEventId;
+  kind: GameEventKind;
+  title: LocalizedText;
+  desc: LocalizedText;
+  icon: string;
+  color: string;
+  remainingSec?: number;
+  progress?: number;         // 0..1 objective progress (shrine charge, portals destroyed...)
+}
+
+export interface PerfStats {
+  fps: number;
+  frameMs: number;           // avg wall time per rAF frame (update + render)
+  updateMs: number;          // avg sim time per frame
+  renderMs: number;
+  stepsPerFrame: number;
+  enemies: number;
+  projectiles: number;
+  enemyProjectiles: number;
+  pickups: number;
+  effects: number;
+  particles: number;
+  hazards: number;
+  stress: boolean;
+}
+
+export type TelegraphShape = 'circle' | 'line' | 'cone' | 'ring';
+
+export interface TelegraphState {
+  id: number;
+  shape: TelegraphShape;
+  x: number;
+  y: number;
+  angle: number;
+  radius: number;            // circle/ring outer radius, cone radius
+  innerRadius?: number;      // ring
+  length?: number;           // line
+  width?: number;            // line
+  arc?: number;              // cone total angle (rad)
+  progress: number;          // 0..1 (1 = about to hit)
+  /** true while the attack is live and dealing damage (e.g. laser sweep, charge lane). */
+  active: boolean;
+  danger: boolean;           // false = beneficial (heal / shrine)
+  color: string;
+  source: 'boss' | 'event' | 'hazard';
+}
+
+export interface HazardState {
+  id: number;
+  kind: HazardKind;
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  width: number;
+  length: number;
+  phase: 'warn' | 'active';
+  progress: number;          // 0..1 within current phase
+  dirX: number;              // push/sweep direction
+  dirY: number;
+  strength: number;
+  heal: boolean;             // light beams heal variant
+  color: string;
+  accentColor: string;
+}
+
+export interface EventObjectState {
+  id: number;
+  eventSeq: number;
+  kind: GameEventKind;
+  x: number;
+  y: number;
+  radius: number;
+  progress: number;          // 0..1 (shrine charge / totem hp / portal hp)
+  color: string;
+  active: boolean;           // shrine: player inside
+}
+
+/** Extra world state the engine publishes each frame (RenderFrameState.world). */
+export interface EngineWorldState {
+  stageId: StageId;
+  mode: RunMode;
+  runPhase: RunPhase;
+  timer: RunTimerState;
+  /** last non-zero movement vector, normalised (8-dir sprite facing). */
+  faceX: number;
+  faceY: number;
+  telegraphs: TelegraphState[];
+  hazards: HazardState[];
+  eventObjects: EventObjectState[];
+  bosses: BossHudInfo[];
+  /** Abyss hazard: radius of visibility around the player in world px, null = full. */
+  visionRadius: number | null;
+  /** Blood moon etc.: full-screen tint colour + strength (0..1). */
+  tint: { color: string; alpha: number } | null;
+  reduceEffects: boolean;
+}
+
+// ---------------- Entity types (moved from renderer.ts; renderer re-exports them) ----------------
+
+export interface PlayerRenderState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  facingX: number; // 1 (right) or -1 (left)
+  /** last non-zero movement vector (normalised) for 8-dir sprites */
+  faceX?: number;
+  faceY?: number;
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
+  invulnTimer: number;
+  walkPhase: number;
+  character: CharacterDef;
+  sprite: HTMLImageElement | null;
+  spriteLoaded: boolean;
+}
+
+export interface EnemyEntity {
+  id: number;
+  archetype: EnemyArchetypeDef;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  knockX: number;
+  knockY: number;
+  hitFlash: number;
+  slowTimer: number;
+  animPhase: number;
+  facingX: number;
+  shootTimer: number;
+  telegraphTimer: number;
+  telegraphMax: number;
+  telegraphTargetX: number;
+  telegraphTargetY: number;
+  isFinalBoss: boolean;
+  xpValue: number;
+  goldValue: number;
+  goldChance: number;
+  // ---- overhaul (optional) ----
+  bossKind?: BossKind;
+  bossId?: BossId;
+  phase?: number;            // 1-based
+  phaseCount?: number;
+  phaseFlash?: number;       // 0..1 decays after a phase change
+  enraged?: boolean;
+  elite?: boolean;
+  /** curse totem buff active */
+  buffed?: boolean;
+  /** event object roles drawn by render (treasure runner, totem, portal) */
+  role?: 'treasure_runner' | 'curse_totem' | 'rift_portal';
+  /** draw scale multiplier (elites/bosses) */
+  scale?: number;
+}
+
+export interface OrbitalEntity {
+  index: number;
+  angle: number;
+  distance: number;
+  radius: number;
+  x: number;
+  y: number;
+  color: string;
+  accentColor: string;
+}
+
+export type PlayerProjectileKind =
+  | 'star_bolt'
+  | 'dragon_wave'
+  | 'tidal_beam'
+  | 'celestial_lance'
+  | 'prism_boomerang';
+
+export interface ProjectileEntity {
+  id: number;
+  kind: PlayerProjectileKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  radius: number;
+  length: number;
+  damage: number;
+  pierceLeft: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  accentColor: string;
+  hitSet: Set<number>;
+  homingTargetId?: number;
+  boomerangPhase?: 'out' | 'return';
+  boomerangMaxOutTime?: number;
+  boomerangElapsed?: number;
+  boomerangSpeed?: number;
+  spinAngle?: number;
+  knockback: number;
+  trail: Array<{ x: number; y: number }>;
+}
+
+export interface EnemyProjectileEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  life: number;
+  color: string;
+  coreColor: string;
+}
+
+export type EffectKind =
+  | 'arc_slash'
+  | 'tidal_crescent'
+  | 'sanctuary_pulse'
+  | 'lightning_bolt'
+  | 'meteor_fall'
+  | 'meteor_zone'
+  | 'revive_nova'
+  | 'chest_burst';
+
+export interface EffectEntity {
+  id: number;
+  kind: EffectKind;
+  x: number;
+  y: number;
+  angle: number;
+  radius: number;
+  arcSpan: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  accentColor: string;
+  points?: Array<{ x: number; y: number }>;
+  startX?: number;
+  startY?: number;
+  targetX?: number;
+  targetY?: number;
+  damage?: number;
+  zoneRadius?: number;
+  zoneDuration?: number;
+  tickTimer?: number;
+}
+
+export type PickupKind =
+  | 'xp_small'
+  | 'xp_mid'
+  | 'xp_large'
+  | 'gold'
+  | 'heal'
+  | 'magnet'
+  | 'chest';
+
+export interface PickupEntity {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  value: number;
+  bobPhase: number;
+  magnetized: boolean;
+  life: number;
+  /** chest pickups: which RewardChestDef to open (default common) */
+  chestId?: RewardChestId;
+  chestTier?: ChestTier;
+}

@@ -17,6 +17,7 @@
  */
 import type { EffectEntity } from '../renderer';
 import { ease } from './juice';
+import { getGlowSprite } from './canvasCache';
 
 const SEG = 28;
 
@@ -73,15 +74,14 @@ export function drawCrescentSlash(ctx: CanvasRenderingContext2D, ef: EffectEntit
   crescentPath(ctx, start + ef.arcSpan * Math.max(0, tail - 0.08), a1 - ef.arcSpan * 0.04, r * 0.96, thick * 1.5, 0.78);
   ctx.fill();
 
-  // 2) body — linear gradient across the blade from accent (outer) to color (inner)
-  const g = ctx.createRadialGradient(0, 0, r - thick, 0, 0, r);
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(0.35, ef.color);
-  g.addColorStop(0.85, ef.accentColor);
-  g.addColorStop(1, '#ffffff');
+  // 2) body — two flat fills (colour body + accent toward the edge); no per-frame gradient
+  ctx.globalAlpha = 0.85 * fade;
+  ctx.fillStyle = ef.color;
+  crescentPath(ctx, a0, a1, r - thick * 0.15, thick * 0.85, 0.82);
+  ctx.fill();
   ctx.globalAlpha = 0.92 * fade;
-  ctx.fillStyle = g;
-  crescentPath(ctx, a0, a1, r, thick, 0.82);
+  ctx.fillStyle = ef.accentColor;
+  crescentPath(ctx, a0, a1, r, thick * 0.45, 0.82);
   ctx.fill();
 
   // 3) hot edge — thin additive sliver on the cutting edge only
@@ -170,16 +170,12 @@ export function drawLightning(ctx: CanvasRenderingContext2D, ef: EffectEntity, t
     ctx.lineTo(mid.x + 30 + jit(5), mid.y + 34);
     ctx.stroke();
   }
-  // impact bloom + expanding shock ring
-  const ig = ctx.createRadialGradient(ef.x, ef.y, 0, ef.x, ef.y, ef.radius * 0.8);
-  ig.addColorStop(0, 'rgba(255,255,255,0.85)');
-  ig.addColorStop(0.35, ef.color);
-  ig.addColorStop(1, 'rgba(0,0,0,0)');
+  // impact bloom (baked glow sprites) + expanding shock ring
   ctx.globalAlpha = alpha * (boltOn ? 0.9 : 0.35);
-  ctx.fillStyle = ig;
-  ctx.beginPath();
-  ctx.arc(ef.x, ef.y, ef.radius * 0.8, 0, Math.PI * 2);
-  ctx.fill();
+  const br = ef.radius * 0.8;
+  ctx.drawImage(getGlowSprite(ef.color, 0.2, 64), ef.x - br, ef.y - br, br * 2, br * 2);
+  const wr = br * 0.45;
+  ctx.drawImage(getGlowSprite('#ffffff', 0.3, 64), ef.x - wr, ef.y - wr, wr * 2, wr * 2);
   ctx.globalCompositeOperation = 'source-over';
   ctx.strokeStyle = ef.accentColor;
   ctx.globalAlpha = alpha * 0.8;

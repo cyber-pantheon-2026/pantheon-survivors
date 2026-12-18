@@ -17,6 +17,7 @@
  */
 import { ctx2d, hash2D, makeCanvas } from './canvasCache';
 import { STAGE_ART, type StageArt, type TileStyle } from './stageArt';
+import { renderQuality } from './quality';
 
 function loadImage(src: string): HTMLImageElement {
   const img = new Image();
@@ -78,7 +79,7 @@ export class ArenaBackground {
 
     if (this.tilePattern) {
       const s = this.art.tileScale;
-      this.tilePattern.setTransform(new DOMMatrix([s, 0, 0, s, ox, oy]));
+      this.tilePattern.setTransform(this.setM(s, ox, oy));
       ctx.fillStyle = this.tilePattern;
       ctx.fillRect(0, 0, width, height);
     }
@@ -86,15 +87,27 @@ export class ArenaBackground {
     // anti-tiling: huge, slow dark blotches (period 256*7 = 1792 world px, coprime-ish with 512 tile)
     if (this.macroPattern && this.art.macroAlpha > 0) {
       const m = 7;
-      this.macroPattern.setTransform(new DOMMatrix([m, 0, 0, m, ox + 97, oy + 211]));
+      this.macroPattern.setTransform(this.setM(m, ox + 97, oy + 211));
       ctx.globalAlpha = this.art.macroAlpha;
       ctx.fillStyle = this.macroPattern;
       ctx.fillRect(0, 0, width, height);
       ctx.globalAlpha = 1;
     }
 
-    this.drawDecals(ctx, width, height, camX, camY);
+    if (renderQuality.decals) this.drawDecals(ctx, width, height, camX, camY);
     ctx.restore();
+  }
+
+  private readonly mat = new DOMMatrix();
+  private setM(s: number, e: number, f: number): DOMMatrix {
+    const m = this.mat;
+    m.a = s;
+    m.b = 0;
+    m.c = 0;
+    m.d = s;
+    m.e = e;
+    m.f = f;
+    return m;
   }
 
   private drawDecals(ctx: CanvasRenderingContext2D, width: number, height: number, camX: number, camY: number): void {

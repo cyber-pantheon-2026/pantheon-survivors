@@ -1,0 +1,646 @@
+import React, { memo, useEffect, useRef, useState } from 'react';
+import type {
+  BossHudInfo,
+  BossWarningInfo,
+  CharacterDef,
+  EventHudInfo,
+  HudSnapshot,
+  LocalizedText,
+  PerfStats,
+  RunPhase,
+} from '../../types/game';
+import { CAMPAIGN_DURATION_SEC, BOSS_INTERVAL_SEC } from '../../types/game';
+import { PASSIVES, WEAPONS } from '../../data/weapons';
+import { useI18n } from '../../i18n/I18nContext';
+import { CS, fmt, formatClock } from '../../i18n/campaignStrings';
+import { soundEngine } from '../../systems/soundEngine';
+import { useHudSelector, type HudStore } from './hudStore';
+
+const MAX_SLOTS = 6;
+
+function pct(v: number, max: number): number {
+  if (!(max > 0)) return 0;
+  return Math.max(0, Math.min(1, v / max));
+}
+
+function getPhase(h: HudSnapshot): RunPhase {
+  return h.runPhase ?? h.timer?.phase ?? (h.isEndless ? 'endless' : 'countdown');
+}
+
+function getDisplaySec(h: HudSnapshot): number {
+  if (typeof h.timerSec === 'number') return h.timerSec;
+  if (h.timer) return h.timer.displaySec;
+  const phase = getPhase(h);
+  if (phase === 'countdown') {
+    const dur = h.stageDurationSec > 0 ? h.stageDurationSec : CAMPAIGN_DURATION_SEC;
+    return Math.max(0, dur - h.elapsedSec);
+  }
+  return h.elapsedSec;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Vitals + slots                                                           */
+/* ------------------------------------------------------------------------ */
+
+const HudVitals = memo(function HudVitals({
+  store,
+  character,
+}: {
+  store: HudStore;
+  character: CharacterDef;
+}) {
+  const { pick } = useI18n();
+  const hp = useHudSelector(store, (s) => Math.max(0, Math.ceil(s.hp)));
+  const maxHp = useHudSelector(store, (s) => Math.ceil(s.maxHp));
+  const revives = useHudSelector(store, (s) => s.revivesLeft);
+  const baseUrl = import.meta.env.BASE_URL;
+  const ratio = pct(hp, maxHp);
+  return (
+    <div className="hud-vitals">
+      <div className="hud-avatar">
+        <img src={`${baseUrl}${character.sprites.chibi}`} alt={pick(character.name)} />
+      </div>
+      <div className="hud-hp-col">
+        <div className="hud-hp-head">
+          <span className="hud-hp-text">
+            {hp} / {maxHp}
+          </span>
+          {revives > 0 && (
+            <span
+              className="hud-revives"
+              title={pick({ 'zh-TW': '剩餘復活次數', en: 'Revives Left', ja: '残り復活回数' })}
+            >
+              {'✦'.repeat(Math.min(revives, 5))}
+            </span>
+          )}
+        </div>
+        <div className={`hud-hp-track ${ratio < 0.3 ? 'hud-hp-track--low' : ''}`}>
+          <div className="hud-hp-fill hud-scale-fill" style={{ transform: `scaleX(${ratio})` }} />
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  // Weapons/passives change rarely: key the subscription on a cheap signature string.
+  const sig = useHudSelector(
+    store,
+    (s) =>
+      `${s.weaponSlots ?? MAX_SLOTS}|${s.passiveSlots ?? MAX_SLOTS}|` +
+      s.weapons.map((w) => `${w.id}:${w.level}`).join(',') +
+      '|' +
+      s.passives.map((p) => `${p.id}:${p.level}`).join(','),
+  );
+  const snap = store.getSnapshot();
+  void sig;
+  const wSlots = Math.min(MAX_SLOTS, snap.weaponSlots ?? MAX_SLOTS);
+  const pSlots = Math.min(MAX_SLOTS, snap.passiveSlots ?? MAX_SLOTS);
+  return (
+    <div className="hud-slots-group">
+      <div className="hud-slots-row" aria-label={pick(CS.ariaWeapons)}>
+        {Array.from({ length: MAX_SLOTS }).map((_, idx) => {
+          const slot = snap.weapons[idx];
+          if (!slot) {
+            return (
+              <div
+                key={`w-empty-${idx}`}
+                className={`hud-slot hud-slot--empty ${idx >= wSlots ? 'hud-slot--locked' : ''}`}
+              />
+            );
+          }
+          const def = WEAPONS[slot.id];
+          return (
+            <div
+              key={slot.id}
+              className="hud-slot"
+              style={{ borderColor: def?.color }}
+              title={def ? `${pick(def.name)} Lv ${slot.level}` : slot.id}
+            >
+              <span>{def?.icon ?? '✦'}</span>
+              <span className="hud-slot__lv">{slot.level}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="hud-slots-row" aria-label={pick(CS.ariaPassives)}>
+        {Array.from({ length: MAX_SLOTS }).map((_, idx) => {
+          const slot = snap.passives[idx];
+          if (!slot) {
+            return (
+              <div
+                key={`p-empty-${idx}`}
+                className={`hud-slot hud-slot--passive hud-slot--empty ${
+                  idx >= pSlots ? 'hud-slot--locked' : ''
+                }`}
+              />
+            );
+          }
+          const def = PASSIVES[slot.id];
+          return (
+            <div
+              key={slot.id}
+              className="hud-slot hud-slot--passive"
+              style={{ borderColor: def?.color }}
+              title={def ? `${pick(def.name)} Lv ${slot.level}` : slot.id}
+            >
+              <span>{def?.icon ?? '✧'}</span>
+              <span className="hud-slot__lv">{slot.level}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+});
+
+const HudXp = memo(function HudXp({ store }: { store: HudStore }) {
+  const level = useHudSelector(store, (s) => s.level);
+  const ratio = useHudSelector(store, (s) => Math.round(pct(s.xp, s.xpToNext) * 200) / 200);
+  return (
+    <div className="hud-xp-wrap">
+      <div className="hud-xp-fill hud-scale-fill" style={{ transform: `scaleX(${ratio})` }} />
+      <div key={level} className="hud-level-pill hud-level-pill--pop">
+        LV {level}
+      </div>
+    </div>
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Big stylised campaign clock                                              */
+/* ------------------------------------------------------------------------ */
+
+const BOSS_MARKS = [1, 2, 3, 4, 5].map((i) => i * BOSS_INTERVAL_SEC);
+
+const CampaignClock = memo(function CampaignClock({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const phase = useHudSelector(store, getPhase);
+  const display = useHudSelector(store, (s) => Math.floor(getDisplaySec(s)));
+  const elapsedBucket = useHudSelector(store, (s) => Math.floor(s.elapsedSec / 5));
+  const nextBossAt = useHudSelector(store, (s) => s.timer?.nextBossAtSec ?? null);
+  const elapsed = store.getSnapshot().elapsedSec;
+  void elapsedBucket;
+
+  const critical = phase === 'countdown' && display <= 10;
+  const label =
+    phase === 'final'
+      ? pick(CS.timerFinal)
+      : phase === 'endless'
+        ? pick(CS.timerEndless)
+        : pick(CS.timerCampaign);
+  const text = phase === 'final' ? `+${formatClock(display)}` : formatClock(display);
+  const nextIn =
+    phase === 'endless' && nextBossAt !== null ? Math.max(0, Math.ceil(nextBossAt - elapsed)) : null;
+
+  return (
+    <div className={`hud-clock hud-clock--${phase} ${critical ? 'hud-clock--critical' : ''}`}>
+      <span className="hud-clock__label">{label}</span>
+      {/* key on phase so the flip animation replays on countdown → count-up */}
+      <span key={phase} className="hud-clock__digits" aria-live="off">
+        {text}
+      </span>
+      {phase === 'countdown' && (
+        <div className="hud-clock__track" aria-hidden="true">
+          <div
+            className="hud-clock__track-fill hud-scale-fill"
+            style={{ transform: `scaleX(${pct(elapsed, CAMPAIGN_DURATION_SEC)})` }}
+          />
+          {BOSS_MARKS.map((t) => (
+            <span
+              key={t}
+              className={`hud-clock__pip ${elapsed >= t ? 'hud-clock__pip--done' : ''}`}
+              style={{ left: `${(t / CAMPAIGN_DURATION_SEC) * 100}%` }}
+            />
+          ))}
+          <span className="hud-clock__pip hud-clock__pip--final" style={{ left: '100%' }} />
+        </div>
+      )}
+      {nextIn !== null && (
+        <span className="hud-clock__sub">{fmt(pick(CS.nextBoss), { t: formatClock(nextIn) })}</span>
+      )}
+    </div>
+  );
+});
+
+/** Full-screen dramatic flash when the timer flips to the final-boss count-up. */
+const PhaseFlipOverlay = memo(function PhaseFlipOverlay({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const phase = useHudSelector(store, getPhase);
+  const prev = useRef<RunPhase>(phase);
+  const [flipKey, setFlipKey] = useState(0);
+  useEffect(() => {
+    if (prev.current === 'countdown' && phase === 'final') {
+      setFlipKey((k) => k + 1);
+      const t = window.setTimeout(() => setFlipKey(0), 3200);
+      prev.current = phase;
+      return () => window.clearTimeout(t);
+    }
+    prev.current = phase;
+    return undefined;
+  }, [phase]);
+  if (!flipKey) return null;
+  return (
+    <div key={flipKey} className="hud-phase-flip" aria-hidden="true">
+      <div className="hud-phase-flip__flash" />
+      <div className="hud-phase-flip__band">
+        <span className="hud-phase-flip__time">00:00</span>
+        <span className="hud-phase-flip__title">{pick(CS.warningFinal)}</span>
+      </div>
+    </div>
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Bosses                                                                   */
+/* ------------------------------------------------------------------------ */
+
+const BossBar = memo(function BossBar({ boss }: { boss: BossHudInfo }) {
+  const { pick } = useI18n();
+  const ratio = pct(boss.hp, boss.maxHp);
+  const isFinal = boss.kind === 'final';
+  return (
+    <div
+      className={`boss-bar ${isFinal ? 'boss-bar--final' : 'boss-bar--mid'} ${
+        boss.enraged ? 'boss-bar--enraged' : ''
+      }`}
+    >
+      <div className="boss-bar__head">
+        <span className="boss-bar__tag">{pick(isFinal ? CS.finalBoss : CS.midBoss)}</span>
+        <span className="boss-bar__name">{pick(boss.name)}</span>
+        <span className="boss-bar__title">{pick(boss.title)}</span>
+        {boss.enraged && <span className="boss-bar__enraged">{pick(CS.enraged)}</span>}
+      </div>
+      <div className="boss-bar__track">
+        <div className="boss-bar__chip hud-scale-fill" style={{ transform: `scaleX(${ratio})` }} />
+        <div className="boss-bar__fill hud-scale-fill" style={{ transform: `scaleX(${ratio})` }} />
+        {boss.phaseCount > 1 &&
+          Array.from({ length: boss.phaseCount - 1 }).map((_, i) => (
+            <span
+              key={i}
+              className="boss-bar__notch"
+              style={{ left: `${((boss.phaseCount - 1 - i) / boss.phaseCount) * 100}%` }}
+            />
+          ))}
+        <span className="boss-bar__hp">{Math.round(ratio * 100)}%</span>
+      </div>
+      {boss.phaseCount > 1 && (
+        <div className="boss-bar__phase">
+          <span key={boss.phase} className="boss-bar__phase-text">
+            {fmt(pick(CS.phase), { p: boss.phase, n: boss.phaseCount })}
+            {boss.phaseName ? ` · ${pick(boss.phaseName)}` : ''}
+          </span>
+          <span className="boss-bar__pips">
+            {Array.from({ length: boss.phaseCount }).map((_, i) => (
+              <span
+                key={i}
+                className={`boss-bar__pip ${i < boss.phase ? 'boss-bar__pip--on' : ''}`}
+              />
+            ))}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+});
+
+function bossSignature(s: HudSnapshot): string {
+  const list = s.bosses;
+  if (list && list.length) {
+    let out = '';
+    for (const b of list) {
+      out += `${b.uid}:${Math.ceil(pct(b.hp, b.maxHp) * 400)}:${b.phase}:${b.enraged ? 1 : 0};`;
+    }
+    return out;
+  }
+  return s.boss ? `legacy:${Math.ceil(pct(s.boss.hp, s.boss.maxHp) * 400)}` : '';
+}
+
+const BossBars = memo(function BossBars({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const sig = useHudSelector(store, bossSignature);
+  void sig;
+  const snap = store.getSnapshot();
+  const bosses: BossHudInfo[] =
+    snap.bosses && snap.bosses.length
+      ? [...snap.bosses].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'final' ? -1 : 1))
+      : snap.boss
+        ? [
+            {
+              uid: -1,
+              bossId: 'legacy',
+              name: snap.boss.name,
+              title: snap.boss.name,
+              kind: 'mid',
+              hp: snap.boss.hp,
+              maxHp: snap.boss.maxHp,
+              phase: 1,
+              phaseCount: 1,
+              enraged: false,
+            },
+          ]
+        : [];
+
+  // "Defeated" stamp when a boss disappears from the list.
+  const prevRef = useRef<Map<number, BossHudInfo>>(new Map());
+  const [defeated, setDefeated] = useState<{ key: number; name: LocalizedText; final: boolean } | null>(
+    null,
+  );
+  useEffect(() => {
+    const prev = prevRef.current;
+    const next = new Map<number, BossHudInfo>();
+    for (const b of bosses) next.set(b.uid, b);
+    for (const [uid, b] of prev) {
+      if (!next.has(uid) && pct(b.hp, b.maxHp) < 0.25) {
+        setDefeated({ key: Date.now(), name: b.name, final: b.kind === 'final' });
+      }
+    }
+    prevRef.current = next;
+  });
+  useEffect(() => {
+    if (!defeated) return undefined;
+    const t = window.setTimeout(() => setDefeated(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [defeated]);
+
+  return (
+    <>
+      {bosses.length > 0 && (
+        <div className="boss-bars">
+          {bosses.slice(0, 3).map((b) => (
+            <BossBar key={b.uid} boss={b} />
+          ))}
+        </div>
+      )}
+      {defeated && (
+        <div
+          key={defeated.key}
+          className={`boss-defeated ${defeated.final ? 'boss-defeated--final' : ''}`}
+          aria-hidden="true"
+        >
+          <span className="boss-defeated__stamp">
+            {pick({ 'zh-TW': '討伐成功', en: 'DEFEATED', ja: '討伐完了' })}
+          </span>
+          <span className="boss-defeated__name">{pick(defeated.name)}</span>
+        </div>
+      )}
+    </>
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Boss incoming warning                                                    */
+/* ------------------------------------------------------------------------ */
+
+function warningSignature(s: HudSnapshot): string {
+  const w = s.bossWarning;
+  return w ? `${w.bossId}|${w.kind}|${Math.ceil(w.inSec)}` : '';
+}
+
+const BossWarning = memo(function BossWarning({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const sig = useHudSelector(store, warningSignature);
+  if (!sig) return null;
+  const w = store.getSnapshot().bossWarning as BossWarningInfo;
+  const isFinal = w.kind === 'final';
+  const secs = Math.ceil(w.inSec);
+  return (
+    <div
+      key={w.bossId}
+      className={`boss-warning ${isFinal ? 'boss-warning--final' : ''}`}
+      role="status"
+    >
+      <div className="boss-warning__vignette" aria-hidden="true" />
+      <div className="boss-warning__band">
+        <span className="boss-warning__stripes" aria-hidden="true" />
+        <span className="boss-warning__icon">⚠</span>
+        <div className="boss-warning__text">
+          <span className="boss-warning__headline">
+            {pick(isFinal ? CS.warningFinal : CS.warningIncoming)}
+          </span>
+          <span className="boss-warning__name">
+            {pick(w.name)} <em>{pick(w.title)}</em>
+          </span>
+        </div>
+        {secs > 0 && (
+          <span key={secs} className="boss-warning__count">
+            {fmt(pick(CS.warningIn), { s: secs })}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Event banners                                                            */
+/* ------------------------------------------------------------------------ */
+
+function eventSignature(s: HudSnapshot): string {
+  const list = s.events && s.events.length ? s.events : s.event ? [s.event] : [];
+  let out = '';
+  for (const e of list) {
+    out += `${e.seq}:${e.remainingSec !== undefined ? Math.ceil(e.remainingSec) : '-'}:${
+      e.progress !== undefined ? Math.round(e.progress * 50) : '-'
+    };`;
+  }
+  return out;
+}
+
+const EventChip = memo(function EventChip({ ev }: { ev: EventHudInfo }) {
+  const { pick } = useI18n();
+  return (
+    <div
+      className="event-banner"
+      style={{ '--event-color': ev.color } as React.CSSProperties}
+    >
+      <span className="event-banner__burst" aria-hidden="true" />
+      <span className="event-banner__icon">{ev.icon}</span>
+      <div className="event-banner__body">
+        <span className="event-banner__label">{pick(CS.eventLabel)}</span>
+        <span className="event-banner__title">{pick(ev.title)}</span>
+        <span className="event-banner__desc">{pick(ev.desc)}</span>
+        {(ev.progress !== undefined || ev.remainingSec !== undefined) && (
+          <div className="event-banner__meter">
+            {ev.progress !== undefined && (
+              <div
+                className="event-banner__meter-fill hud-scale-fill"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, ev.progress))})` }}
+              />
+            )}
+            {ev.remainingSec !== undefined && (
+              <span className="event-banner__time">
+                {fmt(pick(CS.eventRemaining), { s: Math.max(0, Math.ceil(ev.remainingSec)) })}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const EventBanners = memo(function EventBanners({ store }: { store: HudStore }) {
+  const sig = useHudSelector(store, eventSignature);
+  void sig;
+  const snap = store.getSnapshot();
+  const list = snap.events && snap.events.length ? snap.events : snap.event ? [snap.event] : [];
+  if (list.length === 0) return null;
+  return (
+    <div className="event-stack">
+      {list.slice(0, 3).map((ev) => (
+        <EventChip key={ev.seq} ev={ev} />
+      ))}
+    </div>
+  );
+});
+
+/** Short engine banners (chest opened, stress mode, …). */
+const HudBanner = memo(function HudBanner({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const banner = useHudSelector(store, (s) => s.bannerText);
+  if (!banner) return null;
+  const text = pick(banner);
+  return (
+    <div key={text} className="hud-banner hud-banner--pop">
+      {text}
+    </div>
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Right side metrics + perf overlay                                        */
+/* ------------------------------------------------------------------------ */
+
+const HudMetrics = memo(function HudMetrics({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const kills = useHudSelector(store, (s) => s.kills);
+  const gold = useHudSelector(store, (s) => s.gold);
+  return (
+    <>
+      <div className="hud-metric-pill" title={pick({ 'zh-TW': '擊破數', en: 'Kills', ja: '撃破数' })}>
+        <span>☠</span>
+        <span>{kills.toLocaleString()}</span>
+      </div>
+      <div
+        className="hud-metric-pill hud-metric-pill--gold"
+        title={pick({ 'zh-TW': '本場金幣', en: 'Run Gold', ja: '獲得ゴールド' })}
+      >
+        <span>🪙</span>
+        <span>{gold.toLocaleString()}</span>
+      </div>
+    </>
+  );
+});
+
+const PerfOverlay = memo(function PerfOverlay({ store }: { store: HudStore }) {
+  const perf = useHudSelector(store, (s) => s.perf ?? null) as PerfStats | null;
+  if (!perf) return null;
+  return (
+    <div className="hud-perf" aria-hidden="true">
+      <div>
+        FPS <b>{Math.round(perf.fps)}</b> · {perf.frameMs.toFixed(2)} ms
+      </div>
+      <div>
+        upd {perf.updateMs.toFixed(2)} · rnd {perf.renderMs.toFixed(2)} · steps {perf.stepsPerFrame.toFixed(1)}
+      </div>
+      <div>
+        E {perf.enemies} · P {perf.projectiles} · EP {perf.enemyProjectiles} · K {perf.pickups}
+      </div>
+      <div>
+        FX {perf.effects} · pt {perf.particles} · hz {perf.hazards}
+        {perf.stress ? ' · STRESS' : ''}
+      </div>
+    </div>
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Root HUD                                                                 */
+/* ------------------------------------------------------------------------ */
+
+export interface GameHudProps {
+  store: HudStore;
+  character: CharacterDef;
+  muted: boolean;
+  onToggleMute: () => void;
+  onTogglePause: () => void;
+  hintKey: string;
+}
+
+export const GameHud = memo(function GameHud({
+  store,
+  character,
+  muted,
+  onToggleMute,
+  onTogglePause,
+  hintKey,
+}: GameHudProps) {
+  const { pick } = useI18n();
+  const [showHint, setShowHint] = useState(true);
+  useEffect(() => {
+    setShowHint(true);
+    const t = window.setTimeout(() => setShowHint(false), 6200);
+    return () => window.clearTimeout(t);
+  }, [hintKey]);
+
+  return (
+    <div className="hud-layer">
+      <HudXp store={store} />
+      <PhaseFlipOverlay store={store} />
+      <BossWarning store={store} />
+
+      <div className="hud-top-grid">
+        <div className="hud-left">
+          <HudVitals store={store} character={character} />
+          <HudSlots store={store} />
+        </div>
+
+        <div className="hud-center">
+          <CampaignClock store={store} />
+          <BossBars store={store} />
+          <HudBanner store={store} />
+        </div>
+
+        <div className="hud-right">
+          <HudMetrics store={store} />
+          <button
+            type="button"
+            className="hud-btn"
+            onClick={() => {
+              soundEngine.unlock();
+              onToggleMute();
+            }}
+            aria-label={pick(muted ? CS.ariaUnmute : CS.ariaMute)}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <button
+            type="button"
+            className="hud-btn"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              onTogglePause();
+            }}
+            aria-label={pick({ 'zh-TW': '暫停', en: 'Pause', ja: 'ポーズ' })}
+          >
+            ⏸
+          </button>
+        </div>
+      </div>
+
+      <EventBanners store={store} />
+      <PerfOverlay store={store} />
+
+      <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
+        {pick({
+          'zh-TW': 'WASD / 方向鍵 / 滑鼠或觸控拖曳移動 · Esc 暫停',
+          en: 'WASD / Arrows / Drag anywhere to Move · Esc to Pause',
+          ja: 'WASD / 矢印キー / ドラッグで移動 · Esc でポーズ',
+        })}
+      </div>
+    </div>
+  );
+});

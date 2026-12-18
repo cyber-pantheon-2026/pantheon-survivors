@@ -1,71 +1,64 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CharacterDef,
+  ChestReward,
   HudSnapshot,
+  RunMode,
   RunResult,
   SaveData,
   StageDef,
   UpgradeChoice,
 } from '../types/game';
-import { PASSIVES, WEAPONS } from '../data/weapons';
-import { GameEngine } from '../engine/GameEngine';
-import { useI18n } from '../i18n/I18nContext';
-import { soundEngine } from '../systems/soundEngine';
+import { CAMPAIGN_DURATION_SEC } from '../types/game';
+import { GameEngine, type GameEngineCallbacks } from '../engine/GameEngine';
+import type { ProgressUnlock } from '../systems/saveManager';
 import { LevelUpModal } from './LevelUpModal';
 import { PauseModal } from './PauseModal';
 import { ResultModal } from './ResultModal';
+import { ChestRewardModal } from './ChestRewardModal';
+import { GameHud } from './hud/GameHud';
+import { HudStore } from './hud/hudStore';
+
+export interface RunCompleteOutcome {
+  isNewRecord: boolean;
+  isNewBestClear: boolean;
+  unlocks: ProgressUnlock[];
+}
 
 export interface GameScreenProps {
   character: CharacterDef;
   stage: StageDef;
+  mode: RunMode;
   save: SaveData;
   runKey: number;
   muted: boolean;
   volume: number;
+  reduceEffects: boolean;
   onToggleMute: () => void;
   onChangeVolume: (volume: number) => void;
-  onRunComplete: (result: RunResult) => boolean;
+  onToggleReduceEffects: () => void;
+  onRunComplete: (result: RunResult) => RunCompleteOutcome;
   onPlayAgain: () => void;
+  onNextStage: (() => void) | null;
   onOpenTalentsFromResult: () => void;
   onReturnSetup: () => void;
 }
 
-function formatClock(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-export const GameScreen: React.FC<GameScreenProps> = ({
-  character,
-  stage,
-  save,
-  runKey,
-  muted,
-  volume,
-  onToggleMute,
-  onChangeVolume,
-  onRunComplete,
-  onPlayAgain,
-  onOpenTalentsFromResult,
-  onReturnSetup,
-}) => {
-  const { pick } = useI18n();
-  const baseUrl = import.meta.env.BASE_URL;
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const engineRef = useRef<GameEngine | null>(null);
-  const onRunCompleteRef = useRef(onRunComplete);
-  onRunCompleteRef.current = onRunComplete;
-
-  const [hud, setHud] = useState<HudSnapshot>({
+function createInitialHud(
+  character: CharacterDef,
+  mode: RunMode,
+  save: SaveData,
+): HudSnapshot {
+  const isEndless = mode === 'endless';
+  return {
     hp: character.stats.maxHp,
     maxHp: character.stats.maxHp,
     xp: 0,
     xpToNext: 10,
     level: 1,
     elapsedSec: 0,
-    stageDurationSec: stage.durationSec,
-    isEndless: stage.isEndless,
+    stageDurationSec: isEndless ? 0 : CAMPAIGN_DURATION_SEC,
+    isEndless,
     kills: 0,
     gold: 0,
     revivesLeft: save.talents.revival || 0,
@@ -74,19 +67,65 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     boss: null,
     bannerText: null,
     fps: 60,
-  });
+    mode,
+    runPhase: isEndless ? 'endless' : 'countdown',
+    timerSec: isEndless ? 0 : CAMPAIGN_DURATION_SEC,
+    bosses: [],
+    bossWarning: null,
+    event: null,
+    events: [],
+  };
+}
+
+interface ResultState {
+  result: RunResult;
+  outcome: RunCompleteOutcome;
+}
+
+/**
+ * Hosts the canvas engine. The HUD lives in <GameHud>, which subscribes to a
+ * throttled (≤10 Hz) HudStore — this component itself only re-renders on
+ * discrete state changes (level-up, chest, pause, result), never per frame.
+ */
+export const GameScreen: React.FC<GameScreenProps> = ({
+  character,
+  stage,
+  mode,
+  save,
+  runKey,
+  muted,
+  volume,
+  reduceEffects,
+  onToggleMute,
+  onChangeVolume,
+  onToggleReduceEffects,
+  onRunComplete,
+  onPlayAgain,
+  onNextStage,
+  onOpenTalentsFromResult,
+  onReturnSetup,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+  const onRunCompleteRef = useRef(onRunComplete);
+  onRunCompleteRef.current = onRunComplete;
+
+  // One store per run; recreated when the run identity changes.
+  const runIdentity = `${runKey}|${character.id}|${stage.id}|${mode}`;
+  const store = useMemo(
+    () => new HudStore(createInitialHud(character, mode, save)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [runIdentity],
+  );
+  useEffect(() => () => store.dispose(), [store]);
 
   const [levelUpChoices, setLevelUpChoices] = useState<UpgradeChoice[] | null>(null);
+  const [chest, setChest] = useState<ChestReward | null>(null);
   const [paused, setPaused] = useState(false);
-  const [runResult, setRunResult] = useState<RunResult | null>(null);
-  const [showControlsHint, setShowControlsHint] = useState(true);
+  const [resultState, setResultState] = useState<ResultState | null>(null);
 
-  // Fade out bottom controls hint after 6 seconds
-  useEffect(() => {
-    setShowControlsHint(true);
-    const timer = window.setTimeout(() => setShowControlsHint(false), 6200);
-    return () => window.clearTimeout(timer);
-  }, [runKey, character.id, stage.id]);
+  const reduceEffectsRef = useRef(reduceEffects);
+  reduceEffectsRef.current = reduceEffects;
 
   // Mount & manage GameEngine lifecycle
   useEffect(() => {
@@ -94,25 +133,38 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     if (!canvas) return;
 
     setLevelUpChoices(null);
+    setChest(null);
     setPaused(false);
-    setRunResult(null);
+    setResultState(null);
 
-    const engine = new GameEngine(canvas, character, stage, save, {
+    const callbacks: GameEngineCallbacks = {
       onHudUpdate: (snapshot: HudSnapshot) => {
-        setHud(snapshot);
+        store.push(snapshot);
       },
       onLevelUpChoices: (choices: UpgradeChoice[]) => {
+        store.flushNow();
         setLevelUpChoices(choices);
       },
+      onChestOpen: (reward: ChestReward) => {
+        store.flushNow();
+        setChest(reward);
+      },
       onRunEnd: (result: RunResult) => {
-        const isNewRecord = onRunCompleteRef.current(result);
+        store.flushNow();
+        const outcome = onRunCompleteRef.current(result);
         setLevelUpChoices(null);
+        setChest(null);
         setPaused(false);
-        setRunResult({
-          ...result,
-          newRecord: result.newRecord || isNewRecord,
+        setResultState({
+          result: { ...result, newRecord: result.newRecord || outcome.isNewRecord },
+          outcome,
         });
       },
+    };
+
+    const engine = new GameEngine(canvas, character, stage, save, callbacks, {
+      mode,
+      reduceEffects: reduceEffectsRef.current,
     });
 
     engineRef.current = engine;
@@ -129,269 +181,108 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       engine.destroy();
       engineRef.current = null;
     };
-    // Intentionally start fresh only when runKey / character / stage changes
+    // Intentionally start fresh only when the run identity changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runKey, character.id, stage.id]);
+  }, [store]);
+
+  // Live-apply the reduce-effects setting.
+  useEffect(() => {
+    engineRef.current?.setReduceEffects(reduceEffects);
+  }, [reduceEffects]);
+
+  const blockingOverlay = Boolean(levelUpChoices || chest || resultState);
 
   const togglePause = useCallback(() => {
-    if (levelUpChoices || runResult) return;
+    if (blockingOverlay) return;
     const engine = engineRef.current;
     if (!engine) return;
     const next = !engine.isPaused();
     engine.setPaused(next);
+    store.flushNow();
     setPaused(next);
-  }, [levelUpChoices, runResult]);
+  }, [blockingOverlay, store]);
 
   // Esc / P pause keyboard shortcut
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-        if (levelUpChoices || runResult) return;
+        if (blockingOverlay) return;
         e.preventDefault();
         togglePause();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePause, levelUpChoices, runResult]);
+  }, [togglePause, blockingOverlay]);
 
   const handleSelectUpgrade = useCallback((choice: UpgradeChoice) => {
-    const engine = engineRef.current;
     setLevelUpChoices(null);
-    if (engine) {
-      engine.applyUpgradeChoice(choice);
-    }
+    engineRef.current?.applyUpgradeChoice(choice);
+  }, []);
+
+  const handleClaimChest = useCallback(() => {
+    setChest(null);
+    engineRef.current?.acknowledgeChest();
   }, []);
 
   const handleResume = useCallback(() => {
-    const engine = engineRef.current;
-    if (engine) {
-      engine.setPaused(false);
-    }
+    engineRef.current?.setPaused(false);
     setPaused(false);
   }, []);
 
   const handleRetreat = useCallback(() => {
-    const engine = engineRef.current;
     setPaused(false);
-    if (engine) {
-      engine.abandonRun();
-    }
+    engineRef.current?.abandonRun();
   }, []);
 
-  const xpPct = hud.xpToNext > 0 ? Math.min(100, (hud.xp / hud.xpToNext) * 100) : 0;
-  const hpPct = hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
-  const bossPct =
-    hud.boss && hud.boss.maxHp > 0
-      ? Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))
-      : 0;
+  const snap = store.getSnapshot();
 
   return (
-    <div className="game-screen">
+    <div className={`game-screen ${reduceEffects ? 'fx-reduced' : ''}`}>
       <canvas ref={canvasRef} className="game-canvas" />
 
-      {/* Crisp Non-Obtrusive Gameplay HUD */}
-      <div className="hud-layer">
-        {/* Top Edge XP Bar + Level Pill */}
-        <div className="hud-xp-wrap">
-          <div className="hud-xp-fill" style={{ width: `${xpPct}%` }} />
-          <div className="hud-level-pill">LV {hud.level}</div>
-        </div>
+      <GameHud
+        store={store}
+        character={character}
+        muted={muted}
+        onToggleMute={onToggleMute}
+        onTogglePause={togglePause}
+        hintKey={runIdentity}
+      />
 
-        <div className="hud-top-grid">
-          {/* Top-Left: Character Mini-Frame, HP, Revives, Weapons & Passives */}
-          <div className="hud-left">
-            <div className="hud-vitals">
-              <div className="hud-avatar">
-                <img
-                  src={`${baseUrl}${character.sprites.chibi}`}
-                  alt={pick(character.name)}
-                />
-              </div>
-
-              <div className="hud-hp-col">
-                <div className="hud-hp-head">
-                  <span className="hud-hp-text">
-                    {Math.ceil(hud.hp)} / {Math.ceil(hud.maxHp)}
-                  </span>
-                  {hud.revivesLeft > 0 && (
-                    <span
-                      className="hud-revives"
-                      title={pick({ 'zh-TW': '剩餘復活次數', en: 'Revives Left', ja: '残り復活回数' })}
-                    >
-                      {'✦'.repeat(Math.min(hud.revivesLeft, 5))}
-                    </span>
-                  )}
-                </div>
-                <div className="hud-hp-track">
-                  <div className="hud-hp-fill" style={{ width: `${hpPct}%` }} />
-                </div>
-              </div>
-            </div>
-
-            <div className="hud-slots-group">
-              <div className="hud-slots-row" aria-label="Weapons">
-                {Array.from({ length: 6 }).map((_, idx) => {
-                  const slot = hud.weapons[idx];
-                  if (!slot) {
-                    return <div key={`w-empty-${idx}`} className="hud-slot hud-slot--empty" />;
-                  }
-                  const def = WEAPONS[slot.id];
-                  return (
-                    <div
-                      key={slot.id}
-                      className="hud-slot"
-                      style={{ borderColor: def?.color }}
-                      title={def ? `${pick(def.name)} Lv ${slot.level}` : slot.id}
-                    >
-                      <span>{def?.icon ?? '✦'}</span>
-                      <span className="hud-slot__lv">{slot.level}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="hud-slots-row" aria-label="Passives">
-                {Array.from({ length: 6 }).map((_, idx) => {
-                  const slot = hud.passives[idx];
-                  if (!slot) {
-                    return (
-                      <div
-                        key={`p-empty-${idx}`}
-                        className="hud-slot hud-slot--passive hud-slot--empty"
-                      />
-                    );
-                  }
-                  const def = PASSIVES[slot.id];
-                  return (
-                    <div
-                      key={slot.id}
-                      className="hud-slot hud-slot--passive"
-                      style={{ borderColor: def?.color }}
-                      title={def ? `${pick(def.name)} Lv ${slot.level}` : slot.id}
-                    >
-                      <span>{def?.icon ?? '✧'}</span>
-                      <span className="hud-slot__lv">{slot.level}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Top-Center: Timer, Boss Warning Banner, Boss HP Bar */}
-          <div className="hud-center">
-            <div className="hud-timer">
-              <span>{formatClock(hud.elapsedSec)}</span>
-              {hud.isEndless ? (
-                <span className="hud-timer__endless">∞ ENDLESS</span>
-              ) : (
-                <span className="hud-timer__target">/ {formatClock(hud.stageDurationSec)}</span>
-              )}
-            </div>
-
-            {hud.bannerText && (
-              <div className="hud-banner">{pick(hud.bannerText)}</div>
-            )}
-
-            {hud.boss && (
-              <div className="hud-boss-bar">
-                <div className="hud-boss-bar__head">
-                  <span>☠ {pick(hud.boss.name)}</span>
-                  <span>
-                    {Math.max(0, Math.ceil(hud.boss.hp)).toLocaleString()} /{' '}
-                    {Math.ceil(hud.boss.maxHp).toLocaleString()}
-                  </span>
-                </div>
-                <div className="hud-boss-bar__track">
-                  <div className="hud-boss-bar__fill" style={{ width: `${bossPct}%` }} />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Top-Right: Kills, Gold, Mute, Pause */}
-          <div className="hud-right">
-            <div className="hud-metric-pill" title={pick({ 'zh-TW': '擊破數', en: 'Kills', ja: '撃破数' })}>
-              <span>☠</span>
-              <span>{hud.kills.toLocaleString()}</span>
-            </div>
-
-            <div
-              className="hud-metric-pill hud-metric-pill--gold"
-              title={pick({ 'zh-TW': '本場金幣', en: 'Run Gold', ja: '獲得ゴールド' })}
-            >
-              <span>🪙</span>
-              <span>{hud.gold.toLocaleString()}</span>
-            </div>
-
-            <button
-              type="button"
-              className="hud-btn"
-              onClick={() => {
-                soundEngine.unlock();
-                onToggleMute();
-              }}
-              aria-label={muted ? 'Unmute' : 'Mute'}
-            >
-              {muted ? '🔇' : '🔊'}
-            </button>
-
-            <button
-              type="button"
-              className="hud-btn"
-              onClick={() => {
-                soundEngine.unlock();
-                soundEngine.playUiClick();
-                togglePause();
-              }}
-              aria-label={pick({ 'zh-TW': '暫停', en: 'Pause', ja: 'ポーズ' })}
-            >
-              ⏸
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom-Center Subtle Fade-Out Controls Hint */}
-        <div
-          className={`hud-controls-hint ${
-            showControlsHint ? '' : 'hud-controls-hint--hidden'
-          }`}
-        >
-          {pick({
-            'zh-TW': 'WASD / 方向鍵 / 滑鼠或觸控拖曳移動 · Esc 暫停',
-            en: 'WASD / Arrows / Drag anywhere to Move · Esc to Pause',
-            ja: 'WASD / 矢印キー / ドラッグで移動 · Esc でポーズ',
-          })}
-        </div>
-      </div>
-
-      {/* Overlays */}
-      {levelUpChoices && levelUpChoices.length > 0 && !runResult && (
-        <LevelUpModal
-          level={hud.level}
-          choices={levelUpChoices}
-          onSelect={handleSelectUpgrade}
-        />
+      {/* Overlays (chest first: it may arrive while a level-up is queued) */}
+      {chest && !resultState && (
+        <ChestRewardModal reward={chest} reduceEffects={reduceEffects} onClaim={handleClaimChest} />
       )}
 
-      {paused && !levelUpChoices && !runResult && (
+      {levelUpChoices && levelUpChoices.length > 0 && !chest && !resultState && (
+        <LevelUpModal level={snap.level} choices={levelUpChoices} onSelect={handleSelectUpgrade} />
+      )}
+
+      {paused && !levelUpChoices && !chest && !resultState && (
         <PauseModal
           muted={muted}
           volume={volume}
-          weapons={hud.weapons}
-          passives={hud.passives}
+          reduceEffects={reduceEffects}
+          weapons={snap.weapons}
+          passives={snap.passives}
           onResume={handleResume}
           onToggleMute={onToggleMute}
           onChangeVolume={onChangeVolume}
+          onToggleReduceEffects={onToggleReduceEffects}
           onRetreat={handleRetreat}
         />
       )}
 
-      {runResult && (
+      {resultState && (
         <ResultModal
-          result={runResult}
+          result={resultState.result}
+          mode={mode}
+          unlocks={resultState.outcome.unlocks}
+          isNewBestClear={resultState.outcome.isNewBestClear}
+          reduceEffects={reduceEffects}
           onPlayAgain={onPlayAgain}
+          onNextStage={onNextStage}
           onOpenTalents={onOpenTalentsFromResult}
           onReturnSetup={onReturnSetup}
         />

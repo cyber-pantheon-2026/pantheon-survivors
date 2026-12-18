@@ -115,11 +115,24 @@ export function getOutlined(
  * Pre-rendered soft glow dot (radial falloff). Used by particles & lights
  * with globalCompositeOperation = 'lighter'. Size is fixed; scale on draw.
  */
-const glowCache = new BoundedCache<HTMLCanvasElement>(96);
+// Two-level cache (color -> numeric key) so the per-particle / per-light hot
+// path does a couple of Map lookups and never allocates a template string.
+const glowCache = new Map<string, Map<number, HTMLCanvasElement>>();
+let glowCount = 0;
 export function getGlowSprite(color: string, hardness = 0.25, size = 64): HTMLCanvasElement {
-  const key = `${color}|${hardness}|${size}`;
-  const hit = glowCache.get(key);
+  let per = glowCache.get(color);
+  if (!per) {
+    if (glowCount > 256) {
+      glowCache.clear();
+      glowCount = 0;
+    }
+    per = new Map();
+    glowCache.set(color, per);
+  }
+  const nk = Math.round(hardness * 1000) * 8192 + size;
+  const hit = per.get(nk);
   if (hit) return hit;
+  glowCount++;
   const c = makeCanvas(size, size);
   const g = ctx2d(c);
   const r = size / 2;
@@ -138,7 +151,54 @@ export function getGlowSprite(color: string, hardness = 0.25, size = 64): HTMLCa
   fall.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = fall;
   g.fillRect(0, 0, size, size);
-  return glowCache.set(key, c);
+  per.set(nk, c);
+  return c;
+}
+
+/**
+ * Identity + numeric keyed bake cache (no string building on the hot path).
+ * `owner` is any stable object/string (archetype def, colour string literal…).
+ */
+const keyedCache = new Map<unknown, Map<number, HTMLCanvasElement>>();
+let keyedCount = 0;
+export function getKeyedSprite(owner: unknown, key: number, build: () => HTMLCanvasElement): HTMLCanvasElement {
+  let per = keyedCache.get(owner);
+  if (!per) {
+    if (keyedCount > 2048) {
+      keyedCache.clear();
+      keyedCount = 0;
+    }
+    per = new Map();
+    keyedCache.set(owner, per);
+  }
+  let c = per.get(key);
+  if (!c) {
+    c = build();
+    per.set(key, c);
+    keyedCount++;
+  }
+  return c;
+}
+
+/** Pre-baked soft contact-shadow ellipse (128x44). Draw scaled. */
+let shadowSprite: HTMLCanvasElement | null = null;
+export function getShadowSprite(): HTMLCanvasElement {
+  if (shadowSprite) return shadowSprite;
+  const w = 128;
+  const h = 44;
+  const c = makeCanvas(w, h);
+  const g = ctx2d(c);
+  g.fillStyle = 'rgb(8, 4, 16)';
+  g.globalAlpha = 0.55;
+  g.beginPath();
+  g.ellipse(w / 2, h / 2, w * 0.48, h * 0.42, 0, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 0.35;
+  g.beginPath();
+  g.ellipse(w / 2, h / 2, w * 0.28, h * 0.24, 0, 0, Math.PI * 2);
+  g.fill();
+  shadowSprite = c;
+  return c;
 }
 
 /** Parse '#rgb' / '#rrggbb' to [r,g,b]. Falls back to white. */

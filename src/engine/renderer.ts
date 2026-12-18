@@ -1,165 +1,56 @@
-import type { CharacterDef, EnemyArchetypeDef, StageTheme } from '../types/game';
+/**
+ * renderer.ts — entity drawing for Pantheon Survivors (Canvas2D).
+ *
+ * Performance model (see fx/quality.ts for the budget knobs):
+ *   - Horde enemies are BAKED: each (archetype, size, anim frame, facing) is
+ *     rendered once into an outlined offscreen canvas and blitted with a
+ *     single drawImage — no per-enemy save/restore, paths or gradients.
+ *   - Pickups, projectile glows and enemy bullets are baked per colour.
+ *   - Rotated sprites use a manual setTransform against the frame's base
+ *     matrix instead of save/rotate/restore.
+ *   - No per-frame gradients, shadowBlur, filters or string building on the
+ *     hot path; culling against the view bounds everywhere.
+ *
+ * Entity types live in ../types/game.ts (owned by the engine) and are
+ * re-exported here for backwards compatibility.
+ */
+import type {
+  EffectEntity,
+  EngineWorldState,
+  EnemyArchetypeDef,
+  EnemyEntity,
+  EnemyProjectileEntity,
+  OrbitalEntity,
+  PickupEntity,
+  PlayerRenderState,
+  ProjectileEntity,
+  StageTheme,
+} from '../types/game';
+import {
+  ctx2d,
+  getGlowSprite,
+  getKeyedSprite,
+  getOutlined,
+  getShadowSprite,
+  getSilhouette,
+  makeCanvas,
+} from './fx/canvasCache';
+import { renderQuality } from './fx/quality';
 
-export interface PlayerRenderState {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  facingX: number; // 1 (right) or -1 (left)
-  hp: number;
-  maxHp: number;
-  hitFlashTimer: number;
-  invulnTimer: number;
-  walkPhase: number;
-  character: CharacterDef;
-  sprite: HTMLImageElement | null;
-  spriteLoaded: boolean;
-}
+export type {
+  EffectEntity,
+  EffectKind,
+  EnemyEntity,
+  EnemyProjectileEntity,
+  OrbitalEntity,
+  PickupEntity,
+  PickupKind,
+  PlayerProjectileKind,
+  PlayerRenderState,
+  ProjectileEntity,
+} from '../types/game';
 
-export interface EnemyEntity {
-  id: number;
-  archetype: EnemyArchetypeDef;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  hp: number;
-  maxHp: number;
-  speed: number;
-  damage: number;
-  knockX: number;
-  knockY: number;
-  hitFlash: number;
-  slowTimer: number;
-  animPhase: number;
-  facingX: number;
-  shootTimer: number;
-  telegraphTimer: number;
-  telegraphMax: number;
-  telegraphTargetX: number;
-  telegraphTargetY: number;
-  isFinalBoss: boolean;
-  xpValue: number;
-  goldValue: number;
-  goldChance: number;
-}
-
-export interface OrbitalEntity {
-  index: number;
-  angle: number;
-  distance: number;
-  radius: number;
-  x: number;
-  y: number;
-  color: string;
-  accentColor: string;
-}
-
-export type PlayerProjectileKind =
-  | 'star_bolt'
-  | 'dragon_wave'
-  | 'tidal_beam'
-  | 'celestial_lance'
-  | 'prism_boomerang';
-
-export interface ProjectileEntity {
-  id: number;
-  kind: PlayerProjectileKind;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  radius: number;
-  length: number;
-  damage: number;
-  pierceLeft: number;
-  life: number;
-  maxLife: number;
-  color: string;
-  accentColor: string;
-  hitSet: Set<number>;
-  homingTargetId?: number;
-  boomerangPhase?: 'out' | 'return';
-  boomerangMaxOutTime?: number;
-  boomerangElapsed?: number;
-  boomerangSpeed?: number;
-  spinAngle?: number;
-  knockback: number;
-  trail: Array<{ x: number; y: number }>;
-}
-
-export interface EnemyProjectileEntity {
-  id: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  damage: number;
-  life: number;
-  color: string;
-  coreColor: string;
-}
-
-export type EffectKind =
-  | 'arc_slash'
-  | 'tidal_crescent'
-  | 'sanctuary_pulse'
-  | 'lightning_bolt'
-  | 'meteor_fall'
-  | 'meteor_zone'
-  | 'revive_nova'
-  | 'chest_burst';
-
-export interface EffectEntity {
-  id: number;
-  kind: EffectKind;
-  x: number;
-  y: number;
-  angle: number;
-  radius: number;
-  arcSpan: number;
-  life: number;
-  maxLife: number;
-  color: string;
-  accentColor: string;
-  // Lightning bolt jagged vertices
-  points?: Array<{ x: number; y: number }>;
-  // Meteor fall start/target & impact payload
-  startX?: number;
-  startY?: number;
-  targetX?: number;
-  targetY?: number;
-  damage?: number;
-  zoneRadius?: number;
-  zoneDuration?: number;
-  // Meteor zone tick timer
-  tickTimer?: number;
-}
-
-export type PickupKind =
-  | 'xp_small'
-  | 'xp_mid'
-  | 'xp_large'
-  | 'gold'
-  | 'heal'
-  | 'magnet'
-  | 'chest';
-
-export interface PickupEntity {
-  id: number;
-  kind: PickupKind;
-  x: number;
-  y: number;
-  value: number;
-  bobPhase: number;
-  magnetized: boolean;
-  life: number;
-}
-
+/** Legacy particle shape (particles are now pooled in fx/particles.ts). */
 export interface ParticleEntity {
   x: number;
   y: number;
@@ -172,6 +63,7 @@ export interface ParticleEntity {
   shape: 'circle' | 'star' | 'ring' | 'spark';
 }
 
+/** Legacy damage number (numbers are now pooled in fx/damageNumbers.ts). */
 export interface DamageNumberEntity {
   x: number;
   y: number;
@@ -216,20 +108,102 @@ export interface RenderFrameState {
   enemyProjectiles: EnemyProjectileEntity[];
   effects: EffectEntity[];
   pickups: PickupEntity[];
-  particles: ParticleEntity[];
-  damageNumbers: DamageNumberEntity[];
+  /** @deprecated particles are pooled in FxDirector.particles */
+  particles?: ParticleEntity[];
+  /** @deprecated damage numbers are pooled in FxDirector.damage */
+  damageNumbers?: DamageNumberEntity[];
   joystick: VirtualJoystickState;
   sanctuaryAura: SanctuaryAuraState;
   screenFlash: { color: string; alpha: number };
+  /** campaign / hazard / event / boss state published by the engine */
+  world?: EngineWorldState;
+  /** optional live entity counts (if the engine uses pooled arrays with a live length) */
+  enemyCount?: number;
+  projectileCount?: number;
+  enemyProjectileCount?: number;
+  pickupCount?: number;
+  effectCount?: number;
 }
 
-function hash2D(ix: number, iy: number): number {
-  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
-  n = (n ^ (n >>> 13)) * 1274126177;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+export interface ViewBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 }
 
-function drawFourPointStar(
+const TAU = Math.PI * 2;
+
+// ---------------------------------------------------------------- transform helpers
+// Base matrix of the current world pass (DPR * camera). Captured once per
+// frame by beginWorldTransform(); rotated blits compose against it manually.
+let bA = 1;
+let bB = 0;
+let bC = 0;
+let bD = 1;
+let bE = 0;
+let bF = 0;
+
+/** Capture the current transform as the world base (call after camera translate). */
+export function beginWorldTransform(ctx: CanvasRenderingContext2D): void {
+  const m = ctx.getTransform();
+  bA = m.a;
+  bB = m.b;
+  bC = m.c;
+  bD = m.d;
+  bE = m.e;
+  bF = m.f;
+}
+
+/** Restore the captured world base transform. */
+export function resetWorldTransform(ctx: CanvasRenderingContext2D): void {
+  ctx.setTransform(bA, bB, bC, bD, bE, bF);
+}
+
+/**
+ * Set transform = base * translate(x,y) * rotate(angle) * scale(sx,sy) without
+ * save/restore. Caller must call resetWorldTransform() when done.
+ */
+export function setLocalTransform(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  sx = 1,
+  sy = 1
+): void {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const la = c * sx;
+  const lb = s * sx;
+  const lc = -s * sy;
+  const ld = c * sy;
+  ctx.setTransform(
+    bA * la + bC * lb,
+    bB * la + bD * lb,
+    bA * lc + bC * ld,
+    bB * lc + bD * ld,
+    bA * x + bC * y + bE,
+    bB * x + bD * y + bF
+  );
+}
+
+/** Blit `img` centred at (x,y) rotated by angle. */
+export function drawRotated(
+  ctx: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  x: number,
+  y: number,
+  angle: number,
+  w: number,
+  h: number
+): void {
+  setLocalTransform(ctx, x, y, angle);
+  ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+  resetWorldTransform(ctx);
+}
+
+export function drawFourPointStar(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -249,612 +223,371 @@ function drawFourPointStar(
   ctx.closePath();
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { width, height, cameraX, cameraY, theme, time } = state;
-
-  // Base velvet fill
-  ctx.fillStyle = theme.bgPrimary;
-  ctx.fillRect(0, 0, width, height);
-
-  // Subtle centered atmospheric radial glow
-  const cx = width * 0.5;
-  const cy = height * 0.5;
-  const maxR = Math.max(width, height) * 0.75;
-  const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, maxR);
-  bgGrad.addColorStop(0, theme.bgSecondary);
-  bgGrad.addColorStop(1, theme.bgPrimary);
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, width, height);
-
-  const halfW = width * 0.5;
-  const halfH = height * 0.5;
-  const tileSize = 160;
-
-  const worldLeft = cameraX - halfW - tileSize;
-  const worldRight = cameraX + halfW + tileSize;
-  const worldTop = cameraY - halfH - tileSize;
-  const worldBottom = cameraY + halfH + tileSize;
-
-  const startCol = Math.floor(worldLeft / tileSize);
-  const endCol = Math.floor(worldRight / tileSize);
-  const startRow = Math.floor(worldTop / tileSize);
-  const endRow = Math.floor(worldBottom / tileSize);
-
-  ctx.save();
-  ctx.translate(halfW - cameraX, halfH - cameraY);
-
-  const style = theme.tileStyle;
-
-  // Draw tiled world patterns based on stage theme
-  for (let row = startRow; row <= endRow; row++) {
-    for (let col = startCol; col <= endCol; col++) {
-      const tx = col * tileSize;
-      const ty = row * tileSize;
-      const h = hash2D(col, row);
-
-      if (style === 'cathedral') {
-        // Gothic stone flagstones + alternating rose-window filigree
-        ctx.strokeStyle = theme.gridColor;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(tx + 2, ty + 2, tileSize - 4, tileSize - 4);
-
-        // Inner corner filigree
-        ctx.beginPath();
-        ctx.moveTo(tx + 12, ty + 2);
-        ctx.lineTo(tx + 2, ty + 12);
-        ctx.moveTo(tx + tileSize - 12, ty + 2);
-        ctx.lineTo(tx + tileSize - 2, ty + 12);
-        ctx.stroke();
-
-        if ((col + row) % 2 === 0) {
-          const rcx = tx + tileSize * 0.5;
-          const rcy = ty + tileSize * 0.5;
-          ctx.strokeStyle = theme.accentGlow;
-          ctx.globalAlpha = 0.14;
-          ctx.beginPath();
-          ctx.arc(rcx, rcy, 44, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(rcx, rcy, 22, 0, Math.PI * 2);
-          ctx.stroke();
-          // Diamond inlay
-          ctx.beginPath();
-          ctx.moveTo(rcx, rcy - 44);
-          ctx.lineTo(rcx + 44, rcy);
-          ctx.lineTo(rcx, rcy + 44);
-          ctx.lineTo(rcx - 44, rcy);
-          ctx.closePath();
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-      } else if (style === 'circuit') {
-        // Neon server traces & hexagonal data pads
-        ctx.strokeStyle = theme.gridColor;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(tx + tileSize, ty);
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(tx, ty + tileSize);
-        ctx.stroke();
-
-        ctx.strokeStyle = theme.accentGlow;
-        ctx.globalAlpha = 0.22;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        if (h > 0.5) {
-          ctx.moveTo(tx + 20, ty + tileSize * 0.5);
-          ctx.lineTo(tx + 60, ty + tileSize * 0.5);
-          ctx.lineTo(tx + 84, ty + tileSize * 0.25);
-          ctx.lineTo(tx + tileSize - 20, ty + tileSize * 0.25);
-        } else {
-          ctx.moveTo(tx + tileSize * 0.5, ty + 20);
-          ctx.lineTo(tx + tileSize * 0.5, ty + 70);
-          ctx.lineTo(tx + tileSize * 0.75, ty + 95);
-          ctx.lineTo(tx + tileSize * 0.75, ty + tileSize - 16);
-        }
-        ctx.stroke();
-
-        // Pulsing node pad
-        if (h > 0.65) {
-          const pulse = 0.2 + 0.2 * Math.sin(time * 2.5 + h * 10);
-          ctx.fillStyle = theme.accentGlow;
-          ctx.globalAlpha = pulse;
-          ctx.beginPath();
-          ctx.arc(tx + tileSize * 0.5, ty + tileSize * 0.5, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-      } else if (style === 'abyss') {
-        // Bioluminescent currents & deep-sea ripple rings
-        ctx.strokeStyle = theme.gridColor;
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = 0.5;
-        ctx.beginPath();
-        const waveY = ty + tileSize * 0.5 + Math.sin(time * 1.1 + col * 0.9) * 10;
-        ctx.moveTo(tx, waveY);
-        ctx.quadraticCurveTo(tx + tileSize * 0.5, waveY - 18, tx + tileSize, waveY);
-        ctx.stroke();
-
-        if (h > 0.72) {
-          const rx = tx + tileSize * (0.3 + h * 0.4);
-          const ry = ty + tileSize * (0.3 + ((h * 7) % 0.4));
-          const pulse = 0.14 + 0.1 * Math.sin(time * 1.8 + h * 12);
-          ctx.strokeStyle = theme.accentGlow;
-          ctx.globalAlpha = pulse;
-          ctx.beginPath();
-          ctx.arc(rx, ry, 28 + Math.sin(time + h * 5) * 4, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      } else if (style === 'lunar') {
-        // Silver observatory coordinate rings & craters
-        ctx.strokeStyle = theme.gridColor;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(tx + tileSize * 0.5 - 8, ty + tileSize * 0.5);
-        ctx.lineTo(tx + tileSize * 0.5 + 8, ty + tileSize * 0.5);
-        ctx.moveTo(tx + tileSize * 0.5, ty + tileSize * 0.5 - 8);
-        ctx.lineTo(tx + tileSize * 0.5, ty + tileSize * 0.5 + 8);
-        ctx.stroke();
-
-        if (h > 0.6) {
-          const cr = 18 + (h - 0.6) * 65;
-          ctx.strokeStyle = theme.gridColor;
-          ctx.globalAlpha = 0.55;
-          ctx.beginPath();
-          ctx.arc(tx + tileSize * 0.5, ty + tileSize * 0.5, cr, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = theme.accentGlow;
-          ctx.globalAlpha = 0.14;
-          ctx.beginPath();
-          ctx.arc(tx + tileSize * 0.5, ty + tileSize * 0.5, cr + 10, 0.2, 2.2);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      } else if (style === 'throne') {
-        // Celestial marble diamond mosaic + constellation nodes
-        const mx = tx + tileSize * 0.5;
-        const my = ty + tileSize * 0.5;
-        ctx.strokeStyle = theme.gridColor;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(mx, ty);
-        ctx.lineTo(tx + tileSize, my);
-        ctx.lineTo(mx, ty + tileSize);
-        ctx.lineTo(tx, my);
-        ctx.closePath();
-        ctx.stroke();
-
-        if (h > 0.55) {
-          ctx.fillStyle = theme.accentGlow;
-          ctx.globalAlpha = 0.22 + 0.15 * Math.sin(time * 2 + h * 15);
-          drawFourPointStar(ctx, mx, my, 6, 2, time * 0.2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-      } else {
-        // 'rift': Swirling astral nebula grid & arcane shards
-        ctx.strokeStyle = theme.gridColor;
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = 0.55;
-        ctx.beginPath();
-        const bend = Math.sin(time * 0.9 + col * 0.6 + row * 0.4) * 14;
-        ctx.moveTo(tx, ty);
-        ctx.quadraticCurveTo(tx + tileSize * 0.5, ty + bend, tx + tileSize, ty);
-        ctx.moveTo(tx, ty);
-        ctx.quadraticCurveTo(tx - bend, ty + tileSize * 0.5, tx, ty + tileSize);
-        ctx.stroke();
-
-        if (h > 0.7) {
-          const sx = tx + tileSize * 0.5;
-          const sy = ty + tileSize * 0.5;
-          ctx.strokeStyle = theme.accentGlow;
-          ctx.globalAlpha = 0.2;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 32, time * 0.4 + h * 6, time * 0.4 + h * 6 + Math.PI * 1.2);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      }
-    }
-  }
-
-  ctx.restore();
-
-  // Parallax ambient floating motes / stars / bubbles in screen space
-  const parallaxFactor = 0.35;
-  const moteCell = 180;
-  const pxOffset = cameraX * parallaxFactor;
-  const pyOffset = cameraY * parallaxFactor;
-  const pColStart = Math.floor((pxOffset - halfW) / moteCell) - 1;
-  const pColEnd = Math.floor((pxOffset + halfW) / moteCell) + 1;
-  const pRowStart = Math.floor((pyOffset - halfH) / moteCell) - 1;
-  const pRowEnd = Math.floor((pyOffset + halfH) / moteCell) + 1;
-
-  ctx.save();
-  for (let r = pRowStart; r <= pRowEnd; r++) {
-    for (let c = pColStart; c <= pColEnd; c++) {
-      const h1 = hash2D(c * 13 + 7, r * 17 + 11);
-      const h2 = hash2D(c * 29 + 3, r * 31 + 19);
-      const driftX = style === 'abyss' ? Math.sin(time * 1.2 + h1 * 10) * 12 : Math.cos(time * 0.6 + h1 * 10) * 8;
-      const driftY = style === 'abyss' ? -((time * 18 + h2 * moteCell) % moteCell) + moteCell * 0.5 : Math.sin(time * 0.7 + h2 * 10) * 8;
-      const sx = c * moteCell + h1 * moteCell - pxOffset + halfW + driftX;
-      const sy = r * moteCell + h2 * moteCell - pyOffset + halfH + driftY;
-
-      if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
-
-      const twinkle = 0.22 + 0.32 * (0.5 + 0.5 * Math.sin(time * (1.8 + h1 * 2) + h2 * 14));
-      ctx.globalAlpha = twinkle;
-      if (style === 'abyss') {
-        ctx.strokeStyle = theme.accentGlow;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 2 + h1 * 3.5, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = h1 > 0.5 ? theme.accentGlow : '#f7dfa4';
-        if (h2 > 0.7) {
-          drawFourPointStar(ctx, sx, sy, 3.8 + h1 * 2, 1.1, time * 0.5 + h1 * 4);
-          ctx.fill();
-        } else {
-          ctx.beginPath();
-          ctx.arc(sx, sy, 1.4 + h1 * 1.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-  }
-  ctx.restore();
-}
-
+// ---------------------------------------------------------------- sanctuary (legacy)
 export function drawSanctuaryAura(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { sanctuaryAura, player, time } = state;
   if (!sanctuaryAura.active || sanctuaryAura.radius <= 0) return;
-
-  const { x, y } = player;
-  const r = sanctuaryAura.radius;
-  const pulse = 0.96 + 0.04 * Math.sin(time * 3.6);
-
+  const r = sanctuaryAura.radius * (0.96 + 0.04 * Math.sin(time * 3.6));
   ctx.save();
-  ctx.translate(x, y);
-
-  // Soft warm sanctuary fill
-  const grad = ctx.createRadialGradient(0, 0, r * 0.12, 0, 0, r * pulse);
-  grad.addColorStop(0, 'rgba(251, 191, 36, 0.03)');
-  grad.addColorStop(0.7, 'rgba(245, 158, 11, 0.12)');
-  grad.addColorStop(0.94, 'rgba(254, 243, 199, 0.26)');
-  grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Outer rotating filigree ring
-  ctx.rotate(time * 0.45);
-  ctx.strokeStyle = sanctuaryAura.color;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.22;
+  const glow = getGlowSprite(sanctuaryAura.color, 0.05, 128);
+  ctx.drawImage(glow, player.x - r, player.y - r, r * 2, r * 2);
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 0.65;
+  ctx.strokeStyle = sanctuaryAura.color;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.96, 0, Math.PI * 2);
+  ctx.arc(player.x, player.y, r * 0.96, 0, TAU);
   ctx.stroke();
-
-  ctx.setLineDash([12, 10]);
-  ctx.strokeStyle = sanctuaryAura.accent;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 8 sacred star points along rim
-  ctx.fillStyle = sanctuaryAura.accent;
-  ctx.globalAlpha = 0.85;
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    const px = Math.cos(a) * r * 0.96;
-    const py = Math.sin(a) * r * 0.96;
-    drawFourPointStar(ctx, px, py, 6, 2, a);
-    ctx.fill();
-  }
-
   ctx.restore();
 }
 
+// ---------------------------------------------------------------- ground effects
 export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { effects, time } = state;
-  for (let i = 0; i < effects.length; i++) {
+  const n = state.effectCount ?? effects.length;
+  for (let i = 0; i < n; i++) {
     const ef = effects[i];
     const progress = 1 - ef.life / ef.maxLife;
 
     if (ef.kind === 'meteor_zone') {
       const fade = Math.min(1, ef.life / 0.5, progress * 5 + 0.2);
       const r = ef.radius;
-      ctx.save();
-      ctx.translate(ef.x, ef.y);
-
-      const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
-      grad.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
-      grad.addColorStop(0.55, 'rgba(245, 158, 11, 0.22)');
-      grad.addColorStop(1, 'rgba(217, 119, 6, 0)');
-      ctx.globalAlpha = fade;
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-
+      ctx.globalAlpha = fade * 0.75;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(getGlowSprite('#f59e0b', 0.2, 128), ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
       ctx.strokeStyle = ef.accentColor;
       ctx.lineWidth = 2;
       ctx.globalAlpha = fade * (0.5 + 0.25 * Math.sin(time * 8 + ef.id));
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+      ctx.arc(ef.x, ef.y, r * 0.92, 0, TAU);
       ctx.stroke();
-
-      // Fluttering golden butterfly silhouette embers
+      // fluttering ember butterflies
       ctx.fillStyle = '#fef08a';
+      ctx.globalAlpha = fade;
       for (let b = 0; b < 3; b++) {
         const a = time * 2.4 + b * 2.1 + ef.id;
         const dist = r * (0.3 + 0.35 * Math.sin(time * 3 + b));
-        const bx = Math.cos(a) * dist;
-        const by = Math.sin(a) * dist;
+        const bx = ef.x + Math.cos(a) * dist;
+        const by = ef.y + Math.sin(a) * dist;
         const wing = 4 + Math.abs(Math.sin(time * 12 + b)) * 3;
         ctx.beginPath();
-        ctx.ellipse(bx - 2, by, wing, 2.5, -0.4, 0, Math.PI * 2);
-        ctx.ellipse(bx + 2, by, wing, 2.5, 0.4, 0, Math.PI * 2);
+        ctx.ellipse(bx - 2, by, wing, 2.5, -0.4, 0, TAU);
+        ctx.ellipse(bx + 2, by, wing, 2.5, 0.4, 0, TAU);
         ctx.fill();
       }
-
-      ctx.restore();
+      ctx.globalAlpha = 1;
     } else if (ef.kind === 'sanctuary_pulse' || ef.kind === 'revive_nova' || ef.kind === 'chest_burst') {
       const r = ef.radius * (0.2 + 0.8 * progress);
       const alpha = Math.max(0, 1 - progress);
-      ctx.save();
-      ctx.translate(ef.x, ef.y);
       ctx.globalAlpha = alpha * 0.85;
       ctx.strokeStyle = ef.color;
       ctx.lineWidth = ef.kind === 'revive_nova' ? 8 * alpha + 2 : 4 * alpha + 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.arc(ef.x, ef.y, r, 0, TAU);
       ctx.stroke();
-
       ctx.strokeStyle = ef.accentColor;
       ctx.globalAlpha = alpha * 0.55;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+      ctx.arc(ef.x, ef.y, r * 0.84, 0, TAU);
       ctx.stroke();
-      ctx.restore();
+      ctx.globalAlpha = 1;
     }
   }
 }
 
+// ---------------------------------------------------------------- pickups (baked)
+type GemKind = 'xp_small' | 'xp_mid' | 'xp_large';
+const GEM_STYLE: Record<GemKind, { main: string; core: string; sz: number }> = {
+  xp_small: { main: '#6fb3d9', core: '#e0f2fe', sz: 6.5 },
+  xp_mid: { main: '#66c29a', core: '#d1fae5', sz: 8.5 },
+  xp_large: { main: '#e8b54d', core: '#fef9c3', sz: 11 },
+};
+const PICKUP_SPRITE_SCALE = 2; // bake at 2x for DPR 2 crispness
+
+function bakeCentered(size: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const S = PICKUP_SPRITE_SCALE;
+  const c = makeCanvas(size * S, size * S);
+  const g = ctx2d(c);
+  g.scale(S, S);
+  g.translate(size / 2, size / 2);
+  draw(g);
+  return c;
+}
+
+function getPickupSprite(kind: PickupEntity['kind']): HTMLCanvasElement {
+  return getKeyedSprite('pickup', PICKUP_KIND_KEY[kind], () => {
+    if (kind === 'xp_small' || kind === 'xp_mid' || kind === 'xp_large') {
+      const st = GEM_STYLE[kind];
+      const sz = st.sz;
+      return bakeCentered(Math.ceil(sz * 3.2), (g) => {
+        g.fillStyle = st.main;
+        g.globalAlpha = 0.28;
+        g.beginPath();
+        g.arc(0, 0, sz * 1.45, 0, TAU);
+        g.fill();
+        g.globalAlpha = 1;
+        g.strokeStyle = '#1a0f24';
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.moveTo(0, -sz);
+        g.lineTo(sz * 0.72, 0);
+        g.lineTo(0, sz);
+        g.lineTo(-sz * 0.72, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = st.core;
+        g.beginPath();
+        g.moveTo(0, -sz * 0.55);
+        g.lineTo(sz * 0.35, 0);
+        g.lineTo(0, sz * 0.55);
+        g.lineTo(-sz * 0.35, 0);
+        g.closePath();
+        g.fill();
+      });
+    }
+    if (kind === 'gold') {
+      return bakeCentered(26, (g) => {
+        g.fillStyle = 'rgba(247, 223, 164, 0.28)';
+        g.beginPath();
+        g.arc(0, 0, 11, 0, TAU);
+        g.fill();
+        g.fillStyle = '#dfc07b';
+        g.strokeStyle = '#fef3c7';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.arc(0, 0, 7.5, 0, TAU);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#92400e';
+        drawFourPointStar(g, 0, 0, 4.2, 1.5, 0);
+        g.fill();
+      });
+    }
+    if (kind === 'heal') {
+      return bakeCentered(34, (g) => {
+        g.fillStyle = 'rgba(251, 113, 133, 0.3)';
+        g.beginPath();
+        g.arc(0, 0, 15, 0, TAU);
+        g.fill();
+        g.fillStyle = '#fb7185';
+        g.strokeStyle = '#fef08a';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 10.5 : 5;
+          const a = -Math.PI / 2 + (k * Math.PI) / 5;
+          if (k === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#ffffff';
+        g.fillRect(-1.2, -4.2, 2.4, 8.4);
+        g.fillRect(-4.2, -1.2, 8.4, 2.4);
+      });
+    }
+    if (kind === 'magnet') {
+      return bakeCentered(28, (g) => {
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 12);
+        grad.addColorStop(0, '#f0f9ff');
+        grad.addColorStop(0.5, '#a78bfa');
+        grad.addColorStop(1, '#2563eb');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(0, 0, 10.5, 0, TAU);
+        g.fill();
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.arc(0, -1, 4.8, 0, Math.PI, false);
+        g.stroke();
+        g.fillStyle = '#fb7185';
+        g.fillRect(-6, -5, 2.5, 4);
+        g.fillStyle = '#38bdf8';
+        g.fillRect(3.5, -5, 2.5, 4);
+      });
+    }
+    // chest body (glow + beam drawn live)
+    return bakeCentered(40, (g) => {
+      g.fillStyle = '#581c87';
+      g.strokeStyle = '#f7dfa4';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.roundRect(-15, -11, 30, 22, 4);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#dfc07b';
+      g.fillRect(-15, -2, 30, 3.5);
+      g.fillStyle = '#fef9c3';
+      g.fillRect(-3.5, -5, 7, 9);
+    });
+  });
+}
+
+const PICKUP_KIND_KEY: Record<PickupEntity['kind'], number> = {
+  xp_small: 1,
+  xp_mid: 2,
+  xp_large: 3,
+  gold: 4,
+  heal: 5,
+  magnet: 6,
+  chest: 7,
+};
+
+export const CHEST_TIER_COLOR: Record<string, { body: string; trim: string; glow: string }> = {
+  common: { body: '#4c1d95', trim: '#f7dfa4', glow: '#ffd27a' },
+  rare: { body: '#1e3a8a', trim: '#bfdbfe', glow: '#7dd3fc' },
+  epic: { body: '#581c87', trim: '#f0abfc', glow: '#e879f9' },
+  legendary: { body: '#7c2d12', trim: '#fde68a', glow: '#fbbf24' },
+};
+
+function getChestSprite(tier: string): HTMLCanvasElement {
+  const style = CHEST_TIER_COLOR[tier] ?? CHEST_TIER_COLOR.common;
+  return getKeyedSprite(style, 1, () =>
+    bakeCentered(48, (g) => {
+      const big = tier === 'legendary' || tier === 'epic';
+      const w = big ? 34 : 30;
+      const h = big ? 25 : 22;
+      g.fillStyle = style.body;
+      g.strokeStyle = style.trim;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.roundRect(-w / 2, -h / 2, w, h, 4);
+      g.fill();
+      g.stroke();
+      // domed lid highlight
+      g.fillStyle = 'rgba(255,255,255,0.12)';
+      g.fillRect(-w / 2 + 2, -h / 2 + 2, w - 4, h * 0.3);
+      g.fillStyle = style.trim;
+      g.fillRect(-w / 2, -2, w, 3.5);
+      g.fillRect(-w / 2 + 5, -h / 2, 3, h);
+      g.fillRect(w / 2 - 8, -h / 2, 3, h);
+      g.fillStyle = '#fff7d6';
+      g.fillRect(-3.5, -5, 7, 9);
+      g.fillStyle = style.body;
+      g.fillRect(-1, -2, 2, 4);
+    })
+  );
+}
+
 export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
   const { pickups, time } = state;
-
-  for (let i = 0; i < pickups.length; i++) {
+  const n = state.pickupCount ?? pickups.length;
+  const S = PICKUP_SPRITE_SCALE;
+  for (let i = 0; i < n; i++) {
     const p = pickups[i];
-    if (
-      p.x < viewBounds.minX ||
-      p.x > viewBounds.maxX ||
-      p.y < viewBounds.minY ||
-      p.y > viewBounds.maxY
-    ) {
-      continue;
-    }
-
+    if (p.x < viewBounds.minX || p.x > viewBounds.maxX || p.y < viewBounds.minY || p.y > viewBounds.maxY) continue;
     const bob = Math.sin(time * 4 + p.bobPhase) * 3;
     const px = p.x;
     const py = p.y + bob;
-
-    ctx.save();
-    ctx.translate(px, py);
-
-    if (p.kind === 'xp_small' || p.kind === 'xp_mid' || p.kind === 'xp_large') {
-      const mainColor =
-        p.kind === 'xp_small' ? '#6fb3d9' : p.kind === 'xp_mid' ? '#66c29a' : '#e8b54d';
-      const coreColor =
-        p.kind === 'xp_small' ? '#e0f2fe' : p.kind === 'xp_mid' ? '#d1fae5' : '#fef9c3';
-      const sz = p.kind === 'xp_small' ? 6.5 : p.kind === 'xp_mid' ? 8.5 : 11;
-
-      // Soft glow
-      ctx.fillStyle = mainColor;
-      ctx.globalAlpha = 0.28;
-      ctx.beginPath();
-      ctx.arc(0, 0, sz * 1.45, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Faceted diamond crystal
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = mainColor;
-      ctx.beginPath();
-      ctx.moveTo(0, -sz);
-      ctx.lineTo(sz * 0.72, 0);
-      ctx.lineTo(0, sz);
-      ctx.lineTo(-sz * 0.72, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = coreColor;
-      ctx.beginPath();
-      ctx.moveTo(0, -sz * 0.55);
-      ctx.lineTo(sz * 0.35, 0);
-      ctx.lineTo(0, sz * 0.55);
-      ctx.lineTo(-sz * 0.35, 0);
-      ctx.closePath();
-      ctx.fill();
-    } else if (p.kind === 'gold') {
-      const pulse = 0.85 + 0.15 * Math.sin(time * 6 + p.bobPhase);
-      ctx.fillStyle = 'rgba(247, 223, 164, 0.28)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#dfc07b';
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#92400e';
-      drawFourPointStar(ctx, 0, 0, 4.2, 1.5, 0);
-      ctx.fill();
-    } else if (p.kind === 'heal') {
-      // Glowing rose-gold Starfruit
-      ctx.fillStyle = 'rgba(251, 113, 133, 0.3)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#fb7185';
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const r = k % 2 === 0 ? 10.5 : 5;
-        const a = -Math.PI / 2 + (k * Math.PI) / 5;
-        const sx = Math.cos(a) * r;
-        const sy = Math.sin(a) * r;
-        if (k === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Tiny cross highlight
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-1.2, -4.2, 2.4, 8.4);
-      ctx.fillRect(-4.2, -1.2, 8.4, 2.4);
+    if (p.kind === 'chest') {
+      drawRewardChest(ctx, px, py, p.chestTier ?? 'common', time, p.id);
+      continue;
+    }
+    const spr = getPickupSprite(p.kind);
+    let w = spr.width / S;
+    let h = spr.height / S;
+    if (p.kind === 'gold') {
+      const pulse = 0.92 + 0.08 * Math.sin(time * 6 + p.bobPhase);
+      w *= pulse;
+      h *= pulse;
     } else if (p.kind === 'magnet') {
-      // Pulsing Magnet Nova orb
       const ringR = 13 + ((time * 18) % 10);
       ctx.strokeStyle = '#38bdf8';
       ctx.globalAlpha = Math.max(0, 1 - (ringR - 13) / 10) * 0.7;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.arc(px, py, ringR, 0, TAU);
       ctx.stroke();
-
       ctx.globalAlpha = 1;
-      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 12);
-      g.addColorStop(0, '#f0f9ff');
-      g.addColorStop(0.5, '#a78bfa');
-      g.addColorStop(1, '#2563eb');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Stylized U-magnet arc
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, -1, 4.8, 0, Math.PI, false);
-      ctx.stroke();
-      ctx.fillStyle = '#fb7185';
-      ctx.fillRect(-6, -5, 2.5, 4);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(3.5, -5, 2.5, 4);
-    } else if (p.kind === 'chest') {
-      // Ornate Golden Treasure Chest
-      const glowPulse = 0.8 + 0.2 * Math.sin(time * 5);
-      const cg = ctx.createRadialGradient(0, 0, 4, 0, 0, 34 * glowPulse);
-      cg.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
-      cg.addColorStop(0.5, 'rgba(223, 192, 123, 0.3)');
-      cg.addColorStop(1, 'rgba(223, 192, 123, 0)');
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.arc(0, 0, 34 * glowPulse, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Chest body
-      ctx.fillStyle = '#581c87';
-      ctx.strokeStyle = '#f7dfa4';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.roundRect(-15, -11, 30, 22, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      // Lid seam & filigree clasp
-      ctx.fillStyle = '#dfc07b';
-      ctx.fillRect(-15, -2, 30, 3.5);
-      ctx.fillStyle = '#fef9c3';
-      ctx.fillRect(-3.5, -5, 7, 9);
-
-      // Orbiting sparkles
-      ctx.fillStyle = '#fef08a';
-      drawFourPointStar(ctx, 16, -13, 5, 1.5, time * 2);
-      ctx.fill();
-      drawFourPointStar(ctx, -16, -9, 3.5, 1.2, -time * 2.5);
-      ctx.fill();
     }
-
-    ctx.restore();
+    ctx.drawImage(spr, px - w * 0.5, py - h * 0.5, w, h);
   }
 }
 
-export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: number): void {
-  const { x, y, radius, archetype, hitFlash, slowTimer, animPhase, facingX } = enemy;
-  const wobble = Math.sin(time * 6 + animPhase);
-  const shape = archetype.shape;
-  const mainCol = hitFlash > 0 ? '#ffffff' : archetype.color;
-  const coreCol = hitFlash > 0 ? '#fff7ed' : archetype.coreColor;
-
-  ctx.save();
-  ctx.translate(x, y);
-
-  // Ground shadow
-  ctx.fillStyle = 'rgba(7, 4, 15, 0.42)';
-  ctx.beginPath();
-  ctx.ellipse(0, radius * 0.78, radius * 0.85, radius * 0.36, 0, 0, Math.PI * 2);
+/** Reward chest: tiered body + pulsing glow + sky light beam + sparkles. */
+export function drawRewardChest(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  tier: string,
+  time: number,
+  seed: number
+): void {
+  const style = CHEST_TIER_COLOR[tier] ?? CHEST_TIER_COLOR.common;
+  const big = tier === 'legendary' || tier === 'epic';
+  const pulse = 0.8 + 0.2 * Math.sin(time * 5 + seed);
+  ctx.globalCompositeOperation = 'lighter';
+  // light beam from the sky (baked)
+  const beam = getBeamSprite(style.glow);
+  const bw = big ? 46 : 34;
+  const bh = big ? 360 : 260;
+  ctx.globalAlpha = (big ? 0.55 : 0.4) * pulse;
+  ctx.drawImage(beam, x - bw * 0.5, y - bh + 6, bw, bh);
+  const gr = (big ? 48 : 36) * pulse;
+  ctx.globalAlpha = 0.75;
+  ctx.drawImage(getGlowSprite(style.glow, 0.15, 64), x - gr, y - gr, gr * 2, gr * 2);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  const spr = getChestSprite(tier);
+  const S = PICKUP_SPRITE_SCALE;
+  const w = spr.width / S;
+  const h = spr.height / S;
+  ctx.drawImage(spr, x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = style.trim;
+  drawFourPointStar(ctx, x + 16 + Math.sin(time * 2) * 3, y - 13, 5, 1.5, time * 2);
   ctx.fill();
+  drawFourPointStar(ctx, x - 16, y - 9 + Math.cos(time * 2.3) * 3, 3.5, 1.2, -time * 2.5);
+  ctx.fill();
+}
 
-  // Telegraph indicator for ranged enemies/bosses
-  if (enemy.telegraphTimer > 0 && enemy.telegraphMax > 0) {
-    const tProg = 1 - enemy.telegraphTimer / enemy.telegraphMax;
-    ctx.save();
-    ctx.strokeStyle = '#fb7185';
-    ctx.globalAlpha = 0.35 + 0.55 * tProg;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * (1.8 - 0.6 * tProg), 0, Math.PI * 2);
-    ctx.stroke();
+/** Soft vertical light-column sprite (bottom bright, top fades). */
+export function getBeamSprite(color: string): HTMLCanvasElement {
+  return getKeyedSprite(color, 9001, () => {
+    const c = makeCanvas(32, 256);
+    const g = ctx2d(c);
+    const hg = g.createLinearGradient(0, 0, 32, 0);
+    hg.addColorStop(0, 'rgba(0,0,0,0)');
+    hg.addColorStop(0.5, color);
+    hg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = hg;
+    g.fillRect(0, 0, 32, 256);
+    g.globalCompositeOperation = 'destination-in';
+    const vg = g.createLinearGradient(0, 0, 0, 256);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.7, 'rgba(0,0,0,0.7)');
+    vg.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, 32, 256);
+    return c;
+  });
+}
 
-    // Aiming sightline toward player snapshot
-    const dx = enemy.telegraphTargetX - x;
-    const dy = enemy.telegraphTargetY - y;
-    const dist = Math.hypot(dx, dy) || 1;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo((dx / dist) * Math.min(dist, 240), (dy / dist) * Math.min(dist, 240));
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  // Sanctuary slow tint ring
-  if (slowTimer > 0) {
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius + 4, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Flip according to facing direction
-  ctx.save();
-  ctx.scale(facingX < 0 ? -1 : 1, 1);
-
+// ---------------------------------------------------------------- enemies
+/**
+ * Draw an enemy body centred at (0,0), facing right. `ph` is a loop phase in
+ * radians; every motion is an integer multiple of `ph` so N baked frames loop
+ * seamlessly.
+ */
+export function drawEnemyBody(
+  ctx: CanvasRenderingContext2D,
+  shape: EnemyArchetypeDef['shape'],
+  radius: number,
+  mainCol: string,
+  coreCol: string,
+  ph: number
+): void {
+  const wobble = Math.sin(ph);
   if (shape === 'diamond') {
-    // Rotating floating crystalline glitch wisp
-    const bob = wobble * 2.5;
-    ctx.translate(0, bob);
-    ctx.rotate(Math.sin(time * 2.5 + animPhase) * 0.25);
+    ctx.save();
+    ctx.translate(0, wobble * 2.5);
+    ctx.rotate(Math.sin(ph) * 0.25);
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = '#1a0f24';
     ctx.lineWidth = 1.6;
@@ -866,22 +599,19 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = coreCol;
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.36, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius * 0.36, 0, TAU);
     ctx.fill();
+    ctx.restore();
   } else if (shape === 'bat') {
-    // Flapping shadow bat
-    const flap = Math.sin(time * 13 + animPhase) * 0.45;
+    const flap = Math.sin(ph * 2) * 0.45;
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = coreCol;
     ctx.lineWidth = 1.3;
-
-    // Left & right wings
-    for (const dir of [-1, 1]) {
+    for (let d = -1; d <= 1; d += 2) {
       ctx.save();
-      ctx.scale(dir, 1);
+      ctx.scale(d, 1);
       ctx.rotate(flap);
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -893,22 +623,18 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
       ctx.stroke();
       ctx.restore();
     }
-
-    // Body + glowing eyes
     ctx.fillStyle = mainCol;
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius * 0.5, 0, TAU);
     ctx.fill();
     ctx.fillStyle = coreCol;
     ctx.beginPath();
-    ctx.arc(-radius * 0.18, -1, 2.1, 0, Math.PI * 2);
-    ctx.arc(radius * 0.18, -1, 2.1, 0, Math.PI * 2);
+    ctx.arc(-radius * 0.18, -1, 2.1, 0, TAU);
+    ctx.arc(radius * 0.18, -1, 2.1, 0, TAU);
     ctx.fill();
   } else if (shape === 'slime') {
-    // Squishing gelatinous syntax slime
-    const sx = 1 + wobble * 0.12;
-    const sy = 1 - wobble * 0.12;
-    ctx.scale(sx, sy);
+    ctx.save();
+    ctx.scale(1 + wobble * 0.12, 1 - wobble * 0.12);
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = coreCol;
     ctx.lineWidth = 1.6;
@@ -920,26 +646,23 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // Inner bright eyes
     ctx.fillStyle = coreCol;
     ctx.beginPath();
-    ctx.arc(-radius * 0.28, -radius * 0.1, 2.6, 0, Math.PI * 2);
-    ctx.arc(radius * 0.28, -radius * 0.1, 2.6, 0, Math.PI * 2);
+    ctx.arc(-radius * 0.28, -radius * 0.1, 2.6, 0, TAU);
+    ctx.arc(radius * 0.28, -radius * 0.1, 2.6, 0, TAU);
     ctx.fill();
+    ctx.restore();
   } else if (shape === 'knight') {
-    // Armored clockwork knight with cog halo & glowing visor
     ctx.save();
-    ctx.rotate(time * 2 + animPhase);
+    ctx.rotate(ph / 6);
     ctx.strokeStyle = coreCol;
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 1.12, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius * 1.12, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
-
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = '#1a0f24';
     ctx.lineWidth = 1.6;
@@ -953,55 +676,38 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // Visor slit
     ctx.fillStyle = coreCol;
     ctx.fillRect(-radius * 0.48, -radius * 0.25, radius * 0.96, radius * 0.26);
   } else if (shape === 'drone') {
-    // Hexagonal neon drone with spinning ring
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = coreCol;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     for (let k = 0; k < 6; k++) {
-      const a = (k * Math.PI) / 3 + time * 1.4;
-      const px = Math.cos(a) * radius;
-      const py = Math.sin(a) * radius;
-      if (k === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      const a = (k * Math.PI) / 3 + ph / 6;
+      if (k === 0) ctx.moveTo(Math.cos(a) * radius, Math.sin(a) * radius);
+      else ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
     }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = coreCol;
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.42, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius * 0.42, 0, TAU);
     ctx.fill();
   } else if (shape === 'jelly') {
-    // Bioluminescent jellyfish bell + undulating tentacles
-    const bob = wobble * 3;
-    ctx.translate(0, bob);
-
-    // Tentacles
+    ctx.save();
+    ctx.translate(0, wobble * 3);
     ctx.strokeStyle = coreCol;
     ctx.lineWidth = 1.8;
     for (let t = -1; t <= 1; t++) {
       const tx = t * radius * 0.4;
       ctx.beginPath();
       ctx.moveTo(tx, radius * 0.15);
-      ctx.quadraticCurveTo(
-        tx + Math.sin(time * 7 + t + animPhase) * 6,
-        radius * 0.75,
-        tx + Math.cos(time * 6 + t) * 4,
-        radius * 1.25
-      );
+      ctx.quadraticCurveTo(tx + Math.sin(ph + t) * 6, radius * 0.75, tx + Math.cos(ph + t) * 4, radius * 1.25);
       ctx.stroke();
     }
-
-    // Dome
     ctx.fillStyle = mainCol;
-    ctx.strokeStyle = coreCol;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.92, Math.PI, 0);
@@ -1010,31 +716,28 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = coreCol;
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    ctx.arc(0, -radius * 0.25, radius * 0.35, 0, Math.PI * 2);
+    ctx.arc(0, -radius * 0.25, radius * 0.35, 0, TAU);
     ctx.fill();
     ctx.globalAlpha = 1;
+    ctx.restore();
   } else if (shape === 'seraph') {
-    // Multi-winged void seraph
     const wingSpan = radius * (1.35 + wobble * 0.15);
     ctx.fillStyle = coreCol;
     ctx.globalAlpha = 0.85;
-    for (const dir of [-1, 1]) {
+    for (let d = -1; d <= 1; d += 2) {
       ctx.beginPath();
       ctx.moveTo(0, -radius * 0.2);
-      ctx.lineTo(dir * wingSpan, -radius * 0.85);
-      ctx.lineTo(dir * radius * 0.95, radius * 0.15);
-      ctx.lineTo(dir * wingSpan * 0.8, radius * 0.65);
+      ctx.lineTo(d * wingSpan, -radius * 0.85);
+      ctx.lineTo(d * radius * 0.95, radius * 0.15);
+      ctx.lineTo(d * wingSpan * 0.8, radius * 0.65);
       ctx.lineTo(0, radius * 0.3);
       ctx.closePath();
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-
-    // Core diamond & halo
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = '#fef3c7';
     ctx.lineWidth = 1.6;
@@ -1047,24 +750,18 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.fill();
     ctx.stroke();
   } else if (shape === 'golem') {
-    // Heavy lunar stone sentinel with orbiting shoulder plates
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = coreCol;
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let k = 0; k < 8; k++) {
       const a = (k * Math.PI) / 4 + Math.PI / 8;
-      const px = Math.cos(a) * radius;
-      const py = Math.sin(a) * radius;
-      if (k === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      if (k === 0) ctx.moveTo(Math.cos(a) * radius, Math.sin(a) * radius);
+      else ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
     }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // Glowing core fissure
-    ctx.strokeStyle = coreCol;
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.moveTo(-radius * 0.45, -radius * 0.15);
@@ -1072,26 +769,23 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.lineTo(radius * 0.45, -radius * 0.15);
     ctx.stroke();
   } else {
-    // 'boss': Grand celestial sovereign entity
-    const pulse = 1 + 0.05 * Math.sin(time * 5);
+    // 'boss' sovereign
+    const pulse = 1 + 0.05 * Math.sin(ph);
+    ctx.save();
     ctx.scale(pulse, pulse);
-
-    // Sweeping celestial wings / fins
     ctx.fillStyle = coreCol;
     ctx.globalAlpha = 0.72;
-    for (const dir of [-1, 1]) {
+    for (let d = -1; d <= 1; d += 2) {
       ctx.beginPath();
       ctx.moveTo(0, -radius * 0.25);
-      ctx.lineTo(dir * radius * 1.48, -radius * 0.95);
-      ctx.lineTo(dir * radius * 1.15, 0);
-      ctx.lineTo(dir * radius * 1.38, radius * 0.75);
+      ctx.lineTo(d * radius * 1.48, -radius * 0.95);
+      ctx.lineTo(d * radius * 1.15, 0);
+      ctx.lineTo(d * radius * 1.38, radius * 0.75);
       ctx.lineTo(0, radius * 0.45);
       ctx.closePath();
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-
-    // Armored sovereign body
     ctx.fillStyle = mainCol;
     ctx.strokeStyle = '#fef3c7';
     ctx.lineWidth = 2.6;
@@ -1099,21 +793,15 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     for (let k = 0; k < 8; k++) {
       const r = k % 2 === 0 ? radius * 1.05 : radius * 0.72;
       const a = -Math.PI / 2 + (k * Math.PI) / 4;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (k === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // Radiant inner eye/core
     ctx.fillStyle = '#fef9c3';
-    drawFourPointStar(ctx, 0, 0, radius * 0.52, radius * 0.2, time * 1.5);
+    drawFourPointStar(ctx, 0, 0, radius * 0.52, radius * 0.2, ph / 4);
     ctx.fill();
-
-    // Floating crown crest
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
     ctx.moveTo(-radius * 0.42, -radius * 0.95);
@@ -1123,661 +811,620 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     ctx.lineTo(radius * 0.42, -radius * 0.95);
     ctx.closePath();
     ctx.fill();
-  }
-
-  ctx.restore(); // undo facing flip
-
-  // Miniature HP bar for bosses, mini-bosses, or damaged tougher mobs
-  if (archetype.isBoss || archetype.isMiniBoss || (enemy.hp < enemy.maxHp && enemy.maxHp >= 90)) {
-    const bw = archetype.isBoss ? radius * 2.1 : radius * 1.65;
-    const bh = archetype.isBoss ? 6 : 4;
-    const bx = -bw * 0.5;
-    const by = radius + 8;
-    const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-
-    ctx.fillStyle = 'rgba(15, 10, 28, 0.85)';
-    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-    ctx.fillStyle = archetype.isBoss ? '#f43f5e' : archetype.isMiniBoss ? '#fbbf24' : '#fb7185';
-    ctx.fillRect(bx, by, bw * ratio, bh);
-  }
-
-  ctx.restore();
-}
-
-function drawPlayer(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { player, time } = state;
-  const { x, y, vx, vy, facingX, hitFlashTimer, invulnTimer, walkPhase, character, sprite, spriteLoaded } = player;
-  const moving = Math.hypot(vx, vy) > 8;
-
-  ctx.save();
-  ctx.translate(x, y);
-
-  // Soft glowing celestial ground shadow
-  const shadowGrad = ctx.createRadialGradient(0, 22, 4, 0, 22, 34);
-  shadowGrad.addColorStop(0, character.palette.glow);
-  shadowGrad.addColorStop(0.55, 'rgba(15, 10, 28, 0.55)');
-  shadowGrad.addColorStop(1, 'rgba(15, 10, 28, 0)');
-  ctx.globalAlpha = 0.72;
-  ctx.fillStyle = shadowGrad;
-  ctx.beginPath();
-  ctx.ellipse(0, 22, 32, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // Invulnerability celestial shield shimmer
-  if (invulnTimer > 0) {
-    ctx.save();
-    ctx.strokeStyle = '#f7dfa4';
-    ctx.globalAlpha = 0.45 + 0.35 * Math.sin(time * 24);
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 34, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
   }
-
-  // Smooth walk bobbing, squash/stretch & slight directional tilt
-  const bobY = moving ? -Math.abs(Math.sin(walkPhase)) * 6 : Math.sin(time * 3) * 2;
-  const squashX = moving ? 1 + Math.cos(walkPhase * 2) * 0.04 : 1;
-  const squashY = moving ? 1 - Math.cos(walkPhase * 2) * 0.04 : 1;
-  const tilt = moving ? Math.sin(walkPhase) * 0.075 : 0;
-
-  ctx.save();
-  ctx.translate(0, bobY);
-  ctx.rotate(tilt);
-  ctx.scale(facingX * squashX, squashY);
-
-  if (invulnTimer > 0 && Math.floor(time * 20) % 2 === 0 && hitFlashTimer <= 0) {
-    ctx.globalAlpha = 0.65;
-  }
-
-  if (spriteLoaded && sprite && sprite.naturalWidth > 0 && sprite.naturalHeight > 0) {
-    const targetH = 72;
-    const aspect = sprite.naturalWidth / sprite.naturalHeight;
-    const drawW = targetH * aspect;
-    const drawH = targetH;
-    ctx.drawImage(sprite, -drawW * 0.5, -drawH * 0.54, drawW, drawH);
-
-    // Subtle crisp white hit-flash bloom
-    if (hitFlashTimer > 0) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255, 235, 240, 0.72)';
-      ctx.beginPath();
-      ctx.arc(0, -2, 26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-    }
-  } else {
-    // Stylized celestial chibi fallback avatar
-    ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : character.palette.primary;
-    ctx.strokeStyle = '#f7dfa4';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, -4, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Cloak triangle
-    ctx.fillStyle = character.palette.secondary;
-    ctx.beginPath();
-    ctx.moveTo(0, 4);
-    ctx.lineTo(15, 22);
-    ctx.lineTo(-15, 22);
-    ctx.closePath();
-    ctx.fill();
-
-    // Floating tiara star
-    ctx.fillStyle = '#f7dfa4';
-    drawFourPointStar(ctx, 0, -26, 7, 2.2, time * 1.4);
-    ctx.fill();
-  }
-
-  ctx.restore();
-  ctx.restore();
-
-  drawPlayerHpBar(ctx, state);
 }
 
-export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { player } = state;
-  const { x, y, hp, maxHp, hitFlashTimer } = player;
+/** Loop period (s) per shape for baked animation. */
+const SHAPE_PERIOD: Record<EnemyArchetypeDef['shape'], number> = {
+  diamond: 1.05,
+  bat: 0.95,
+  slime: 1.05,
+  knight: 3.1,
+  drone: 4.5,
+  jelly: 0.9,
+  seraph: 1.05,
+  golem: 2,
+  boss: 1.25,
+};
+const BAKE_FRAMES = 8;
+const BAKE_SCALE = 1.5; // supersample so DPR-2 screens stay crisp-ish
 
+interface BakedFrame {
+  canvas: HTMLCanvasElement;
+  /** half extent in WORLD px (canvas is (2*half*BAKE_SCALE) square + outline pad) */
+  half: number;
+  padW: number;
+}
+
+const bakedFrames = new WeakMap<EnemyArchetypeDef, Map<number, BakedFrame>>();
+let bakedTotal = 0;
+
+function bakeEnemyFrame(arch: EnemyArchetypeDef, rq: number, frame: number, flip: boolean): BakedFrame {
+  let per = bakedFrames.get(arch);
+  if (!per) {
+    per = new Map();
+    bakedFrames.set(arch, per);
+  }
+  const key = (rq << 5) | (frame << 1) | (flip ? 1 : 0);
+  const hit = per.get(key);
+  if (hit) return hit;
+  const half = Math.ceil(rq * 1.65) + 4;
+  const S = BAKE_SCALE;
+  const c = makeCanvas(half * 2 * S, half * 2 * S);
+  const g = ctx2d(c);
+  g.scale(S, S);
+  g.translate(half, half);
+  if (flip) g.scale(-1, 1);
+  drawEnemyBody(g, arch.shape, rq, arch.color, arch.coreColor, (frame / BAKE_FRAMES) * TAU);
+  const { canvas, pad } = getOutlined(c, 1.6 * S, '#1a0f24');
+  const entry: BakedFrame = { canvas, half, padW: pad / S };
+  per.set(key, entry);
+  bakedTotal++;
+  return entry;
+}
+
+export function bakedEnemyCacheSize(): number {
+  return bakedTotal;
+}
+
+function frameIndex(shape: EnemyArchetypeDef['shape'], time: number, animPhase: number): number {
+  const u = time / SHAPE_PERIOD[shape] + animPhase * 0.159154943;
+  const f = Math.floor((u - Math.floor(u)) * BAKE_FRAMES);
+  return f >= BAKE_FRAMES ? 0 : f;
+}
+
+/**
+ * Fast horde enemy draw: shadow blit + baked body blit (+ flash silhouette).
+ * `sx`/`sy` = squash from FxDirector springs (1 = rest).
+ */
+export function drawEnemyFast(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  time: number,
+  sx = 1,
+  sy = 1
+): void {
+  // defensive clamp (springs are clamped too; never let a bad value smear the screen)
+  sx = sx > 1.6 ? 1.6 : sx < 0.55 ? 0.55 : sx || 1;
+  sy = sy > 1.6 ? 1.6 : sy < 0.55 ? 0.55 : sy || 1;
+  const arch = e.archetype;
+  const scale = e.scale ?? 1;
+  const r = e.radius;
+  const rq = Math.max(4, Math.round(r / scale / 2) * 2);
+  const frame = frameIndex(arch.shape, time, e.animPhase);
+  const baked = bakeEnemyFrame(arch, rq, frame, e.facingX < 0);
+  const k = (r / rq) * 1;
+  // contact shadow (pre-baked ellipse)
+  const sw = r * 1.9;
+  const sh = r * 0.75;
+  ctx.drawImage(getShadowSprite(), e.x - sw * 0.5, e.y + r * 0.78 - sh * 0.5, sw, sh);
+  // elite / buffed underglow
+  if (e.elite || e.buffed) {
+    const gr = r * 2.1;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.5 + 0.2 * Math.sin(time * 6 + e.id);
+    ctx.drawImage(getGlowSprite(e.buffed ? '#c026d3' : '#fbbf24', 0.2, 64), e.x - gr, e.y - gr, gr * 2, gr * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+  const ext = (baked.half + baked.padW) * k;
+  const w = ext * 2 * sx;
+  const h = ext * 2 * sy;
+  // squash pivots at the feet
+  const feetY = e.y + r * 0.8;
+  const top = feetY - (ext + r * 0.8) * sy;
+  const left = e.x - w * 0.5;
+  ctx.drawImage(baked.canvas, left, top, w, h);
+  if (e.hitFlash > 0) {
+    ctx.globalAlpha = Math.min(1, e.hitFlash / 0.06);
+    ctx.drawImage(getSilhouette(baked.canvas, '#ffffff'), left, top, w, h);
+    ctx.globalAlpha = 1;
+  }
+  if (e.slowTimer > 0) {
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, r + 4, 0, TAU);
+    ctx.stroke();
+  }
+  if (e.telegraphTimer > 0 && e.telegraphMax > 0) drawEnemyTelegraph(ctx, e);
+  if (e.hp < e.maxHp && e.maxHp >= 90) {
+    const bw = r * 1.65;
+    const by = e.y + r + 8;
+    const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    ctx.fillStyle = 'rgba(15, 10, 28, 0.85)';
+    ctx.fillRect(e.x - bw * 0.5 - 1, by - 1, bw + 2, 6);
+    ctx.fillStyle = e.elite ? '#fbbf24' : '#fb7185';
+    ctx.fillRect(e.x - bw * 0.5, by, bw * ratio, 4);
+  }
+}
+
+function drawEnemyTelegraph(ctx: CanvasRenderingContext2D, e: EnemyEntity): void {
+  const tProg = 1 - e.telegraphTimer / e.telegraphMax;
+  ctx.strokeStyle = '#fb7185';
+  ctx.globalAlpha = 0.35 + 0.55 * tProg;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, e.radius * (1.8 - 0.6 * tProg), 0, TAU);
+  ctx.stroke();
+  const dx = e.telegraphTargetX - e.x;
+  const dy = e.telegraphTargetY - e.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const L = Math.min(dist, 240);
+  ctx.setLineDash(DASH_6);
+  ctx.beginPath();
+  ctx.moveTo(e.x, e.y);
+  ctx.lineTo(e.x + (dx / dist) * L, e.y + (dy / dist) * L);
+  ctx.stroke();
+  ctx.setLineDash(NO_DASH);
+  ctx.globalAlpha = 1;
+}
+const DASH_6 = [6, 6];
+const NO_DASH: number[] = [];
+
+/**
+ * Legacy-compatible entry: vector draw at full quality (used for bosses /
+ * special roles via fx/bossFx, and as the LegacyDrawHooks.drawEnemy).
+ */
+export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, time: number): void {
+  if (!enemy.archetype.isBoss && !enemy.archetype.isMiniBoss && !enemy.bossKind && !enemy.role) {
+    drawEnemyFast(ctx, enemy, time);
+    return;
+  }
+  const { x, y, radius, archetype, hitFlash, facingX } = enemy;
+  const mainCol = hitFlash > 0 ? '#ffffff' : archetype.color;
+  const coreCol = hitFlash > 0 ? '#fff7ed' : archetype.coreColor;
+  const sw = radius * 1.9;
+  const sh = radius * 0.75;
+  ctx.drawImage(getShadowSprite(), x - sw * 0.5, y + radius * 0.78 - sh * 0.5, sw, sh);
+  if (enemy.telegraphTimer > 0 && enemy.telegraphMax > 0) drawEnemyTelegraph(ctx, enemy);
   ctx.save();
   ctx.translate(x, y);
+  if (facingX < 0) ctx.scale(-1, 1);
+  drawEnemyBody(ctx, archetype.shape, radius / (enemy.scale ?? 1), mainCol, coreCol, time * TAU / SHAPE_PERIOD[archetype.shape] + enemy.animPhase);
+  ctx.restore();
+  if (archetype.isBoss || archetype.isMiniBoss || enemy.bossKind) {
+    const isBig = archetype.isBoss || enemy.bossKind === 'final';
+    const bw = isBig ? radius * 2.1 : radius * 1.65;
+    const bh = isBig ? 6 : 4;
+    const by = y + radius + 8;
+    const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+    ctx.fillStyle = 'rgba(15, 10, 28, 0.85)';
+    ctx.fillRect(x - bw * 0.5 - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillStyle = isBig ? '#f43f5e' : '#fbbf24';
+    ctx.fillRect(x - bw * 0.5, by, bw * ratio, bh);
+  }
+}
 
-  // Crisp miniature HP bar directly beneath character
+// ---------------------------------------------------------------- player hp bar
+export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+  const { x, y, hp, maxHp, hitFlashTimer } = state.player;
   const barW = 46;
   const barH = 5;
-  const bx = -barW * 0.5;
-  const by = 32;
+  const bx = x - barW * 0.5;
+  const by = y + 40;
   const hpRatio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
-
   ctx.fillStyle = 'rgba(15, 10, 28, 0.88)';
+  ctx.fillRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
   ctx.strokeStyle = 'rgba(223, 192, 123, 0.65)';
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(bx - 1, by - 1, barW + 2, barH + 2, 3);
-  ctx.fill();
-  ctx.stroke();
+  ctx.strokeRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
+  ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : hpRatio > 0.5 ? '#6ee7b7' : hpRatio > 0.25 ? '#fbbf24' : '#f43f5e';
+  ctx.fillRect(bx, by, barW * hpRatio, barH);
+}
 
-  const hpCol = hpRatio > 0.5 ? '#6ee7b7' : hpRatio > 0.25 ? '#fbbf24' : '#f43f5e';
-  ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : hpCol;
-  ctx.beginPath();
-  ctx.roundRect(bx, by, barW * hpRatio, barH, 2);
-  ctx.fill();
-
-  ctx.restore();
+// ---------------------------------------------------------------- orbitals
+function getOrbitalSprite(color: string, accent: string): HTMLCanvasElement {
+  return getKeyedSprite(color, hashStr(accent) & 0xffff, () =>
+    bakeCentered(48, (g) => {
+      const grad = g.createRadialGradient(0, 0, 2, 0, 0, 19);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, color);
+      grad.addColorStop(0.7, accent);
+      grad.addColorStop(1, 'rgba(79, 172, 254, 0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, 19, 0, TAU);
+      g.fill();
+    })
+  );
 }
 
 export function drawOrbitals(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { orbitals, time } = state;
   for (let i = 0; i < orbitals.length; i++) {
     const o = orbitals[i];
-    ctx.save();
-    ctx.translate(o.x, o.y);
-
-    // Outer luminous star halo
-    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, o.radius * 1.9);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.35, o.color);
-    grad.addColorStop(0.7, o.accentColor);
-    grad.addColorStop(1, 'rgba(79, 172, 254, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 1.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Spinning 4-point celestial star
+    const spr = getOrbitalSprite(o.color, o.accentColor);
+    const s = o.radius / 10;
+    const w = 48 * s;
+    ctx.drawImage(spr, o.x - w / 2, o.y - w / 2, w, w);
     ctx.fillStyle = '#ffffff';
-    drawFourPointStar(ctx, 0, 0, o.radius * 1.15, o.radius * 0.35, time * 5 + o.index);
+    drawFourPointStar(ctx, o.x, o.y, o.radius * 1.15, o.radius * 0.35, time * 5 + o.index);
     ctx.fill();
-
     ctx.strokeStyle = o.accentColor;
     ctx.lineWidth = 1.5;
-    drawFourPointStar(ctx, 0, 0, o.radius * 0.85, o.radius * 0.25, -time * 3.5 + o.index);
+    drawFourPointStar(ctx, o.x, o.y, o.radius * 0.85, o.radius * 0.25, -time * 3.5 + o.index);
     ctx.stroke();
-
-    ctx.restore();
   }
+}
+
+// ---------------------------------------------------------------- projectiles (baked)
+function hashStr(s: string): number {
+  const hit = hashCache.get(s);
+  if (hit !== undefined) return hit;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h >>>= 0;
+  if (hashCache.size > 512) hashCache.clear();
+  hashCache.set(s, h);
+  return h;
+}
+const hashCache = new Map<string, number>();
+
+const PROJ_KEY = { star_bolt: 1, dragon_wave: 2, tidal_beam: 3, celestial_lance: 4, prism_boomerang: 5 } as const;
+
+// out-params of getProjectileSprite (avoid a result object per projectile)
+let projW = 0;
+let projH = 0;
+
+/** Baked sprite for a projectile kind/colour/size (drawn facing +x, centred); size in projW/projH. */
+function getProjectileSprite(p: ProjectileEntity): HTMLCanvasElement {
+  const rq = Math.max(2, Math.round(p.radius));
+  const lq = Math.max(8, Math.round(p.length / 8) * 8);
+  const kindKey = PROJ_KEY[p.kind];
+  const key = kindKey * 1_000_000 + rq * 1000 + (p.kind === 'tidal_beam' || p.kind === 'celestial_lance' ? lq : 0);
+  const accentKey = (hashStr(p.accentColor) & 0x7) * 100_000_000;
+  const S = 2;
+  let w = 0;
+  let h = 0;
+  if (p.kind === 'star_bolt') {
+    w = h = rq * 4;
+  } else if (p.kind === 'dragon_wave') {
+    w = rq * 3.6;
+    h = rq * 3.6;
+  } else if (p.kind === 'tidal_beam') {
+    w = lq * 1.2;
+    h = rq * 1.8;
+  } else if (p.kind === 'celestial_lance') {
+    w = lq * 1.3;
+    h = rq * 1.8;
+  } else {
+    w = h = rq * 2.9;
+  }
+  const c = getKeyedSprite(p.color, key + accentKey, () => {
+    const cv = makeCanvas(w * S, h * S);
+    const g = ctx2d(cv);
+    g.scale(S, S);
+    g.translate(w / 2, h / 2);
+    const r = rq;
+    if (p.kind === 'star_bolt') {
+      const grad = g.createRadialGradient(0, 0, 1, 0, 0, r * 1.8);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.45, p.color);
+      grad.addColorStop(1, 'rgba(251, 114, 153, 0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, r * 1.8, 0, TAU);
+      g.fill();
+      g.fillStyle = '#ffffff';
+      drawFourPointStar(g, 0, 0, r * 1.15, r * 0.35, 0);
+      g.fill();
+    } else if (p.kind === 'dragon_wave') {
+      const wR = r * 1.45;
+      g.lineCap = 'round';
+      g.strokeStyle = p.accentColor;
+      g.lineWidth = 8;
+      g.globalAlpha = 0.45;
+      g.beginPath();
+      g.arc(-wR * 0.4, 0, wR, -0.85, 0.85);
+      g.stroke();
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 4;
+      g.globalAlpha = 0.95;
+      g.beginPath();
+      g.arc(-wR * 0.4, 0, wR, -0.78, 0.78);
+      g.stroke();
+    } else if (p.kind === 'tidal_beam') {
+      const len = lq;
+      const lg = g.createLinearGradient(-len * 0.6, 0, len * 0.5, 0);
+      lg.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      lg.addColorStop(0.35, p.color);
+      lg.addColorStop(0.85, p.accentColor);
+      lg.addColorStop(1, '#ffffff');
+      g.fillStyle = lg;
+      g.beginPath();
+      g.moveTo(len * 0.55, 0);
+      g.lineTo(-len * 0.55, -r * 0.75);
+      g.lineTo(-len * 0.4, 0);
+      g.lineTo(-len * 0.55, r * 0.75);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = '#e0f2fe';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(-len * 0.45, 0);
+      g.lineTo(len * 0.52, 0);
+      g.stroke();
+    } else if (p.kind === 'celestial_lance') {
+      const len = lq;
+      g.fillStyle = 'rgba(251, 191, 36, 0.35)';
+      g.beginPath();
+      g.ellipse(0, 0, len * 0.62, r * 0.75, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = p.color;
+      g.strokeStyle = '#fef9c3';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(len * 0.6, 0);
+      g.lineTo(len * 0.1, -r * 0.62);
+      g.lineTo(-len * 0.55, 0);
+      g.lineTo(len * 0.1, r * 0.62);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    } else {
+      g.strokeStyle = p.accentColor;
+      g.globalAlpha = 0.55;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(0, 0, r * 0.92, 0, TAU);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = p.color;
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 1.5;
+      drawFourPointStar(g, 0, 0, r * 1.25, r * 0.38, 0);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#fef3c7';
+      g.beginPath();
+      g.arc(0, 0, r * 0.28, 0, TAU);
+      g.fill();
+    }
+    return cv;
+  });
+  projW = w;
+  projH = h;
+  return c;
+}
+
+function getEnemyBulletSprite(color: string, core: string): HTMLCanvasElement {
+  return getKeyedSprite(color, hashStr(core) & 0xfffff, () =>
+    bakeCentered(32, (g) => {
+      const grad = g.createRadialGradient(0, 0, 1, 0, 0, 14);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.4, core);
+      grad.addColorStop(0.8, color);
+      grad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, 14, 0, TAU);
+      g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.arc(0, 0, 3.6, 0, TAU);
+      g.fill();
+    })
+  );
 }
 
 export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
   const { projectiles, enemyProjectiles, time } = state;
+  const n = state.projectileCount ?? projectiles.length;
+  const trails = renderQuality.trails;
+  const minX = viewBounds.minX - 80;
+  const maxX = viewBounds.maxX + 80;
+  const minY = viewBounds.minY - 80;
+  const maxY = viewBounds.maxY + 80;
 
-  for (let i = 0; i < projectiles.length; i++) {
-    const p = projectiles[i];
-    if (
-      p.x < viewBounds.minX - 80 ||
-      p.x > viewBounds.maxX + 80 ||
-      p.y < viewBounds.minY - 80 ||
-      p.y > viewBounds.maxY + 80
-    ) {
-      continue;
+  // pass 1: trails as one polyline each (single stroke per projectile)
+  if (trails) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = 0.3;
+    for (let i = 0; i < n; i++) {
+      const p = projectiles[i];
+      const tr = p.trail;
+      if (tr.length < 2 || p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(1.5, p.radius * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(tr[0].x, tr[0].y);
+      for (let t = 1; t < tr.length; t++) ctx.lineTo(tr[t].x, tr[t].y);
+      ctx.stroke();
     }
-
-    // Draw luminous trail if present
-    if (p.trail.length > 1) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (let t = 1; t < p.trail.length; t++) {
-        const a = p.trail[t - 1];
-        const b = p.trail[t];
-        const frac = t / p.trail.length;
-        ctx.strokeStyle = p.color;
-        ctx.globalAlpha = frac * 0.45;
-        ctx.lineWidth = Math.max(1.5, p.radius * frac * 0.85);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-
-    if (p.kind === 'star_bolt') {
-      ctx.rotate(p.angle);
-      const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, p.radius * 1.8);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.45, p.color);
-      grad.addColorStop(1, 'rgba(251, 114, 153, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, p.radius * 1.8, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      drawFourPointStar(ctx, 0, 0, p.radius * 1.15, p.radius * 0.35, time * 10);
-      ctx.fill();
-    } else if (p.kind === 'dragon_wave') {
-      // Piercing silver-white & ice-blue draconic breath wave crest
-      ctx.rotate(p.angle);
-      const wR = p.radius * 1.45;
-      ctx.strokeStyle = p.accentColor;
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.45;
-      ctx.beginPath();
-      ctx.arc(-wR * 0.4, 0, wR, -0.85, 0.85);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4;
-      ctx.globalAlpha = 0.95;
-      ctx.beginPath();
-      ctx.arc(-wR * 0.4, 0, wR, -0.78, 0.78);
-      ctx.stroke();
-    } else if (p.kind === 'tidal_beam') {
-      // Piercing abyssal hydro beam slicing through lines of enemies
-      ctx.rotate(p.angle);
-      const len = p.length;
-      const g = ctx.createLinearGradient(-len * 0.6, 0, len * 0.5, 0);
-      g.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      g.addColorStop(0.35, p.color);
-      g.addColorStop(0.85, p.accentColor);
-      g.addColorStop(1, '#ffffff');
-
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(len * 0.55, 0);
-      ctx.lineTo(-len * 0.55, -p.radius * 0.75);
-      ctx.lineTo(-len * 0.4, 0);
-      ctx.lineTo(-len * 0.55, p.radius * 0.75);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-len * 0.45, 0);
-      ctx.lineTo(len * 0.52, 0);
-      ctx.stroke();
-    } else if (p.kind === 'celestial_lance') {
-      // Sleek high-speed golden celestial spear
-      ctx.rotate(p.angle);
-      const len = p.length;
-      // Halo streak
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, len * 0.62, p.radius * 0.75, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Golden spear body
-      ctx.fillStyle = p.color;
-      ctx.strokeStyle = '#fef9c3';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(len * 0.6, 0);
-      ctx.lineTo(len * 0.1, -p.radius * 0.62);
-      ctx.lineTo(-len * 0.55, 0);
-      ctx.lineTo(len * 0.1, p.radius * 0.62);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (p.kind === 'prism_boomerang') {
-      // Spinning crystalline 4-blade star-chakram
-      ctx.rotate(p.spinAngle ?? time * 14);
-      const r = p.radius;
-
-      // Prismatic aura
-      ctx.strokeStyle = p.accentColor;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = p.color;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      drawFourPointStar(ctx, 0, 0, r * 1.25, r * 0.38, 0);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#fef3c7';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
-  // Enemy projectiles (vivid crimson/magenta orbs with bright core)
-  for (let i = 0; i < enemyProjectiles.length; i++) {
-    const ep = enemyProjectiles[i];
-    if (
-      ep.x < viewBounds.minX ||
-      ep.x > viewBounds.maxX ||
-      ep.y < viewBounds.minY ||
-      ep.y > viewBounds.maxY
-    ) {
-      continue;
+  // pass 2: baked bodies
+  for (let i = 0; i < n; i++) {
+    const p = projectiles[i];
+    if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
+    const c = getProjectileSprite(p);
+    const w = projW;
+    const h = projH;
+    let angle = p.angle;
+    if (p.kind === 'star_bolt') angle = time * 10 + p.id;
+    else if (p.kind === 'prism_boomerang') angle = p.spinAngle ?? time * 14;
+    if (p.kind === 'star_bolt' && renderQuality.level === 'low') {
+      ctx.drawImage(c, p.x - w / 2, p.y - h / 2, w, h);
+    } else {
+      drawRotated(ctx, c, p.x, p.y, angle, w, h);
     }
+  }
 
-    ctx.save();
-    ctx.translate(ep.x, ep.y);
-    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, ep.radius * 1.8);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.4, ep.coreColor);
-    g.addColorStop(0.8, ep.color);
-    g.addColorStop(1, 'rgba(244, 63, 94, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, ep.radius * 1.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, ep.radius * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  // enemy bullets: one blit each
+  const m = state.enemyProjectileCount ?? enemyProjectiles.length;
+  for (let i = 0; i < m; i++) {
+    const ep = enemyProjectiles[i];
+    if (ep.x < viewBounds.minX || ep.x > viewBounds.maxX || ep.y < viewBounds.minY || ep.y > viewBounds.maxY) continue;
+    const spr = getEnemyBulletSprite(ep.color, ep.coreColor);
+    const s = ep.radius / 7.8;
+    const w = 32 * s;
+    ctx.drawImage(spr, ep.x - w / 2, ep.y - w / 2, w, w);
   }
 }
 
+// ---------------------------------------------------------------- foreground effects
 export function drawForegroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { effects } = state;
-
-  for (let i = 0; i < effects.length; i++) {
+  const n = state.effectCount ?? effects.length;
+  for (let i = 0; i < n; i++) {
     const ef = effects[i];
+    // slashes & lightning are drawn by fx/slash.ts
+    if (ef.kind !== 'meteor_fall') continue;
+    if (ef.startX === undefined || ef.startY === undefined || ef.targetX === undefined || ef.targetY === undefined) continue;
     const progress = 1 - ef.life / ef.maxLife;
-    const alpha = Math.max(0, 1 - progress);
-
-    if (ef.kind === 'arc_slash' || ef.kind === 'tidal_crescent') {
-      const sweepOffset = (progress - 0.5) * 0.55;
-      const startA = ef.angle - ef.arcSpan * 0.5 + sweepOffset;
-      const endA = ef.angle + ef.arcSpan * 0.5 + sweepOffset;
-      const r = ef.radius * (0.85 + 0.22 * progress);
-
-      ctx.save();
-      ctx.translate(ef.x, ef.y);
-
-      // Outer glowing crescent fill
-      ctx.globalAlpha = alpha * 0.45;
-      ctx.strokeStyle = ef.color;
-      ctx.lineWidth = ef.kind === 'tidal_crescent' ? 28 : 22;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.88, startA, endA);
-      ctx.stroke();
-
-      // Inner razor edge
-      ctx.globalAlpha = alpha * 0.95;
-      ctx.strokeStyle = ef.accentColor;
-      ctx.lineWidth = ef.kind === 'tidal_crescent' ? 10 : 7;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, startA, endA);
-      ctx.stroke();
-
-      // Bright white leading glint
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 3, startA + 0.1, endA - 0.1);
-      ctx.stroke();
-
-      ctx.restore();
-    } else if (ef.kind === 'lightning_bolt' && ef.points && ef.points.length > 1) {
-      ctx.save();
-
-      // Impact shock ring on ground
-      ctx.globalAlpha = alpha * 0.85;
-      ctx.strokeStyle = ef.accentColor;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(ef.x, ef.y, ef.radius * (0.35 + 0.65 * progress), 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Outer violet lightning glow
-      ctx.strokeStyle = ef.color;
-      ctx.lineWidth = 11 * alpha + 2;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha = alpha * 0.65;
-      ctx.beginPath();
-      ctx.moveTo(ef.points[0].x, ef.points[0].y);
-      for (let k = 1; k < ef.points.length; k++) {
-        ctx.lineTo(ef.points[k].x, ef.points[k].y);
-      }
-      ctx.stroke();
-
-      // Core white-gold lightning filament
-      ctx.strokeStyle = '#fef9c3';
-      ctx.lineWidth = 3.5 * alpha + 1;
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.moveTo(ef.points[0].x, ef.points[0].y);
-      for (let k = 1; k < ef.points.length; k++) {
-        ctx.lineTo(ef.points[k].x, ef.points[k].y);
-      }
-      ctx.stroke();
-
-      // Bright impact core
-      const ig = ctx.createRadialGradient(ef.x, ef.y, 2, ef.x, ef.y, ef.radius * 0.7);
-      ig.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-      ig.addColorStop(0.5, 'rgba(167, 139, 250, 0.45)');
-      ig.addColorStop(1, 'rgba(167, 139, 250, 0)');
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = ig;
-      ctx.beginPath();
-      ctx.arc(ef.x, ef.y, ef.radius * 0.7, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-    } else if (
-      ef.kind === 'meteor_fall' &&
-      ef.startX !== undefined &&
-      ef.startY !== undefined &&
-      ef.targetX !== undefined &&
-      ef.targetY !== undefined
-    ) {
-      const t = Math.min(1, progress);
-      const cx = ef.startX + (ef.targetX - ef.startX) * t;
-      const cy = ef.startY + (ef.targetY - ef.startY) * t;
-      const tailT = Math.max(0, t - 0.25);
-      const tx = ef.startX + (ef.targetX - ef.startX) * tailT;
-      const ty = ef.startY + (ef.targetY - ef.startY) * tailT;
-
-      ctx.save();
-      // Target ground telegraph circle
-      ctx.strokeStyle = ef.color;
-      ctx.globalAlpha = 0.35 + 0.45 * t;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(ef.targetX, ef.targetY, (ef.zoneRadius ?? 64) * (1 - 0.2 * t), 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Golden comet streak
-      const sg = ctx.createLinearGradient(tx, ty, cx, cy);
-      sg.addColorStop(0, 'rgba(245, 158, 11, 0)');
-      sg.addColorStop(1, '#fef08a');
-      ctx.strokeStyle = sg;
-      ctx.lineWidth = 9;
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(cx, cy);
-      ctx.stroke();
-
-      // Butterfly comet head
-      ctx.translate(cx, cy);
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.ellipse(-7, -3, 10, 5.5, -0.5, 0, Math.PI * 2);
-      ctx.ellipse(7, -3, 10, 5.5, 0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    const t = Math.min(1, progress);
+    const cx = ef.startX + (ef.targetX - ef.startX) * t;
+    const cy = ef.startY + (ef.targetY - ef.startY) * t;
+    const tailT = Math.max(0, t - 0.25);
+    const tx = ef.startX + (ef.targetX - ef.startX) * tailT;
+    const ty = ef.startY + (ef.targetY - ef.startY) * tailT;
+    // ground telegraph
+    ctx.strokeStyle = ef.color;
+    ctx.globalAlpha = 0.35 + 0.45 * t;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ef.targetX, ef.targetY, (ef.zoneRadius ?? 64) * (1 - 0.2 * t), 0, TAU);
+    ctx.stroke();
+    // comet streak (two strokes instead of a gradient)
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+    ctx.strokeStyle = '#fef08a';
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo((tx + cx) * 0.5, (ty + cy) * 0.5);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.ellipse(cx - 7, cy - 3, 10, 5.5, -0.5, 0, TAU);
+    ctx.ellipse(cx + 7, cy - 3, 10, 5.5, 0.5, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5.5, 0, TAU);
+    ctx.fill();
   }
 }
 
-function drawParticles(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { particles } = state;
-  for (let i = 0; i < particles.length; i++) {
-    const pt = particles[i];
-    const alpha = Math.max(0, pt.life / pt.maxLife);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    if (pt.shape === 'ring') {
-      ctx.strokeStyle = pt.color;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * (1.8 - alpha * 0.8), 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (pt.shape === 'star') {
-      ctx.fillStyle = pt.color;
-      drawFourPointStar(ctx, pt.x, pt.y, pt.size * 1.3, pt.size * 0.4, pt.life * 6);
-      ctx.fill();
-    } else if (pt.shape === 'spark') {
-      ctx.strokeStyle = pt.color;
-      ctx.lineWidth = Math.max(1.2, pt.size * 0.45);
-      ctx.beginPath();
-      ctx.moveTo(pt.x, pt.y);
-      ctx.lineTo(pt.x - pt.vx * 0.04, pt.y - pt.vy * 0.04);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * alpha + 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-}
+// ---------------------------------------------------------------- offscreen indicators
+function drawPointer(
+  ctx: CanvasRenderingContext2D,
+  state: RenderFrameState,
+  worldX: number,
+  worldY: number,
+  color: string,
+  bgColor: string,
+  iconType: 'chest' | 'boss' | 'event'
+): void {
+  const { width, height, cameraX, cameraY, time } = state;
+  const halfW = width * 0.5;
+  const halfH = height * 0.5;
+  const sx = worldX - cameraX + halfW;
+  const sy = worldY - cameraY + halfH;
+  if (sx > 24 && sx < width - 24 && sy > 24 && sy < height - 24) return;
+  const dx = sx - halfW;
+  const dy = sy - halfH;
+  const angle = Math.atan2(dy, dx);
+  const maxX = halfW - 42;
+  const maxY = halfH - 66;
+  const scaleX = Math.abs(dx) > 0.001 ? maxX / Math.abs(dx) : 9999;
+  const scaleY = Math.abs(dy) > 0.001 ? maxY / Math.abs(dy) : 9999;
+  const scale = Math.min(scaleX, scaleY);
+  const ix = halfW + dx * scale;
+  const iy = halfH + dy * scale;
+  const pulse = 1 + 0.1 * Math.sin(time * 7);
 
-function drawDamageNumbers(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { damageNumbers } = state;
   ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  for (let i = 0; i < damageNumbers.length; i++) {
-    const dn = damageNumbers[i];
-    const alpha = Math.min(1, (dn.life / dn.maxLife) * 1.6);
-    const fontSize = Math.round(14 * dn.scale);
-    ctx.font = `700 ${fontSize}px 'Plus Jakarta Sans', system-ui, sans-serif`;
-    ctx.globalAlpha = alpha;
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(15, 10, 28, 0.85)';
-    ctx.strokeText(dn.text, dn.x, dn.y);
-    ctx.fillStyle = dn.color;
-    ctx.fillText(dn.text, dn.x, dn.y);
+  ctx.translate(ix, iy);
+  ctx.scale(pulse, pulse);
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(22, 0);
+  ctx.lineTo(10, -8);
+  ctx.lineTo(10, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = bgColor;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  if (iconType === 'chest') {
+    ctx.fillStyle = '#f7dfa4';
+    ctx.fillRect(-6, -4, 12, 8);
+    ctx.fillStyle = '#581c87';
+    ctx.fillRect(-6, -1, 12, 2);
+  } else if (iconType === 'boss') {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-6, 4);
+    ctx.lineTo(-7, -4);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(0, -5);
+    ctx.lineTo(2, 0);
+    ctx.lineTo(7, -4);
+    ctx.lineTo(6, 4);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = color;
+    drawFourPointStar(ctx, 0, 0, 7, 2.4, time);
+    ctx.fill();
   }
   ctx.restore();
 }
 
 export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { width, height, cameraX, cameraY, pickups, enemies, time } = state;
-  const halfW = width * 0.5;
-  const halfH = height * 0.5;
-  const padX = 42;
-  const padY = 66;
-
-  const drawPointer = (
-    worldX: number,
-    worldY: number,
-    color: string,
-    bgColor: string,
-    iconType: 'chest' | 'boss'
-  ): void => {
-    const sx = worldX - cameraX + halfW;
-    const sy = worldY - cameraY + halfH;
-    if (sx > 24 && sx < width - 24 && sy > 24 && sy < height - 24) return;
-
-    const dx = sx - halfW;
-    const dy = sy - halfH;
-    const angle = Math.atan2(dy, dx);
-
-    const maxX = halfW - padX;
-    const maxY = halfH - padY;
-    const scaleX = Math.abs(dx) > 0.001 ? maxX / Math.abs(dx) : 9999;
-    const scaleY = Math.abs(dy) > 0.001 ? maxY / Math.abs(dy) : 9999;
-    const scale = Math.min(scaleX, scaleY);
-
-    const ix = halfW + dx * scale;
-    const iy = halfH + dy * scale;
-    const pulse = 1 + 0.1 * Math.sin(time * 7);
-
-    ctx.save();
-    ctx.translate(ix, iy);
-    ctx.scale(pulse, pulse);
-
-    // Arrowhead pointing outward
-    ctx.save();
-    ctx.rotate(angle);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(22, 0);
-    ctx.lineTo(10, -8);
-    ctx.lineTo(10, 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Badge circle
-    ctx.fillStyle = bgColor;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (iconType === 'chest') {
-      ctx.fillStyle = '#f7dfa4';
-      ctx.fillRect(-6, -4, 12, 8);
-      ctx.fillStyle = '#581c87';
-      ctx.fillRect(-6, -1, 12, 2);
-    } else {
-      // Crown symbol for boss
-      ctx.fillStyle = '#fda4af';
-      ctx.beginPath();
-      ctx.moveTo(-6, 4);
-      ctx.lineTo(-7, -4);
-      ctx.lineTo(-2, 0);
-      ctx.lineTo(0, -5);
-      ctx.lineTo(2, 0);
-      ctx.lineTo(7, -4);
-      ctx.lineTo(6, 4);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    ctx.restore();
-  };
-
-  for (let i = 0; i < pickups.length; i++) {
-    if (pickups[i].kind === 'chest') {
-      drawPointer(pickups[i].x, pickups[i].y, '#f7dfa4', 'rgba(88, 28, 135, 0.9)', 'chest');
+  const { pickups, enemies } = state;
+  const np = state.pickupCount ?? pickups.length;
+  for (let i = 0; i < np; i++) {
+    const p = pickups[i];
+    if (p.kind === 'chest') {
+      const style = CHEST_TIER_COLOR[p.chestTier ?? 'common'] ?? CHEST_TIER_COLOR.common;
+      drawPointer(ctx, state, p.x, p.y, style.trim, 'rgba(88, 28, 135, 0.9)', 'chest');
     }
   }
-
-  for (let i = 0; i < enemies.length; i++) {
+  const ne = state.enemyCount ?? enemies.length;
+  for (let i = 0; i < ne; i++) {
     const e = enemies[i];
-    if (e.archetype.isBoss || e.archetype.isMiniBoss) {
-      drawPointer(
-        e.x,
-        e.y,
-        e.archetype.isBoss ? '#f43f5e' : '#fbbf24',
-        'rgba(24, 16, 45, 0.92)',
-        'boss'
-      );
+    if (e.bossKind || e.archetype.isBoss || e.archetype.isMiniBoss) {
+      const final = e.bossKind === 'final' || e.archetype.isBoss;
+      drawPointer(ctx, state, e.x, e.y, final ? '#f43f5e' : '#fbbf24', 'rgba(24, 16, 45, 0.92)', 'boss');
+    } else if (e.role === 'treasure_runner') {
+      drawPointer(ctx, state, e.x, e.y, '#fde68a', 'rgba(60, 40, 10, 0.92)', 'event');
+    } else if (e.role === 'curse_totem' || e.role === 'rift_portal') {
+      drawPointer(ctx, state, e.x, e.y, '#d946ef', 'rgba(40, 10, 50, 0.92)', 'event');
+    }
+  }
+  const objs = state.world?.eventObjects;
+  if (objs) {
+    for (let i = 0; i < objs.length; i++) {
+      const o = objs[i];
+      drawPointer(ctx, state, o.x, o.y, o.color, 'rgba(24, 16, 45, 0.92)', 'event');
     }
   }
 }
 
+// ---------------------------------------------------------------- joystick
 export function drawVirtualJoystick(ctx: CanvasRenderingContext2D, joystick: VirtualJoystickState): void {
   if (!joystick.active) return;
-
   const dx = joystick.currX - joystick.originX;
   const dy = joystick.currY - joystick.originY;
   const dist = Math.hypot(dx, dy);
@@ -1785,137 +1432,61 @@ export function drawVirtualJoystick(ctx: CanvasRenderingContext2D, joystick: Vir
   const ratio = dist > 0.001 ? clampedDist / dist : 0;
   const knobX = joystick.originX + dx * ratio;
   const knobY = joystick.originY + dy * ratio;
-
   ctx.save();
-  // Outer translucent celestial gold/violet ring
   ctx.fillStyle = 'rgba(24, 16, 45, 0.34)';
   ctx.strokeStyle = 'rgba(223, 192, 123, 0.55)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius, 0, Math.PI * 2);
+  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius, 0, TAU);
   ctx.fill();
   ctx.stroke();
-
-  // Inner filigree dashed ring
   ctx.strokeStyle = 'rgba(167, 139, 250, 0.38)';
   ctx.setLineDash([5, 5]);
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius * 0.64, 0, Math.PI * 2);
+  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius * 0.64, 0, TAU);
   ctx.stroke();
   ctx.setLineDash([]);
-
-  // Knob thumb orb
-  const kg = ctx.createRadialGradient(knobX, knobY, 3, knobX, knobY, 22);
-  kg.addColorStop(0, 'rgba(247, 223, 164, 0.9)');
-  kg.addColorStop(0.6, 'rgba(167, 139, 250, 0.65)');
-  kg.addColorStop(1, 'rgba(167, 139, 250, 0.15)');
-  ctx.fillStyle = kg;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.8;
+  ctx.drawImage(getGlowSprite('#c4b5fd', 0.3, 64), knobX - 24, knobY - 24, 48, 48);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(247, 223, 164, 0.85)';
   ctx.strokeStyle = 'rgba(247, 223, 164, 0.85)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(knobX, knobY, 20, 0, Math.PI * 2);
+  ctx.arc(knobX, knobY, 9, 0, TAU);
   ctx.fill();
+  ctx.beginPath();
+  ctx.arc(knobX, knobY, 20, 0, TAU);
   ctx.stroke();
   ctx.restore();
 }
 
-export interface ViewBounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
+/**
+ * @deprecated kept for API compatibility — GameEngine should call
+ * fx/frame.ts renderGameFrameFx(ctx, state, fx).
+ */
 export function renderGameFrame(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { width, height, cameraX, cameraY, shakeX, shakeY, enemies, time, screenFlash } = state;
-
-  // 1. Background (infinite world tiles + parallax motes)
-  drawBackground(ctx, state);
-
-  // Camera world transform
-  const camX = cameraX + shakeX;
-  const camY = cameraY + shakeY;
-  const halfW = width * 0.5;
-  const halfH = height * 0.5;
-  const cullMargin = 96;
-  const viewBounds: ViewBounds = {
-    minX: camX - halfW - cullMargin,
-    maxX: camX + halfW + cullMargin,
-    minY: camY - halfH - cullMargin,
-    maxY: camY + halfH + cullMargin,
-  };
-
+  ctx.fillStyle = state.theme.bgPrimary;
+  ctx.fillRect(0, 0, state.width, state.height);
+  const halfW = state.width * 0.5;
+  const halfH = state.height * 0.5;
+  const camX = state.cameraX + state.shakeX;
+  const camY = state.cameraY + state.shakeY;
+  const vb: ViewBounds = { minX: camX - halfW - 96, maxX: camX + halfW + 96, minY: camY - halfH - 96, maxY: camY + halfH + 96 };
   ctx.save();
   ctx.translate(halfW - camX, halfH - camY);
-
-  // 2. Ground effects (Sanctuary Aura, Meteor Burning Zones, Shockwave Rings)
-  drawSanctuaryAura(ctx, state);
+  beginWorldTransform(ctx);
   drawGroundEffects(ctx, state);
-
-  // 3. Pickups (XP gems, gold, starfruit, magnet, treasure chests)
-  drawPickups(ctx, state, viewBounds);
-
-  // 4. Enemies (offscreen culled, bosses drawn last for crisp visibility)
-  let hasBosses = false;
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i];
-    if (e.archetype.isBoss || e.archetype.isMiniBoss) {
-      hasBosses = true;
-      continue;
-    }
-    if (
-      e.x < viewBounds.minX ||
-      e.x > viewBounds.maxX ||
-      e.y < viewBounds.minY ||
-      e.y > viewBounds.maxY
-    ) {
-      continue;
-    }
-    drawEnemy(ctx, e, time);
-  }
-  if (hasBosses) {
-    for (let i = 0; i < enemies.length; i++) {
-      const e = enemies[i];
-      if (!e.archetype.isBoss && !e.archetype.isMiniBoss) continue;
-      if (
-        e.x < viewBounds.minX - 60 ||
-        e.x > viewBounds.maxX + 60 ||
-        e.y < viewBounds.minY - 60 ||
-        e.y > viewBounds.maxY + 60
-      ) {
-        continue;
-      }
-      drawEnemy(ctx, e, time);
-    }
-  }
-
-  // 5. Player sprite & miniature HP bar
-  drawPlayer(ctx, state);
-
-  // 6. Orbitals, Projectiles & Foreground VFX
+  drawPickups(ctx, state, vb);
+  const ne = state.enemyCount ?? state.enemies.length;
+  for (let i = 0; i < ne; i++) drawEnemy(ctx, state.enemies[i], state.time);
   drawOrbitals(ctx, state);
-  drawProjectiles(ctx, state, viewBounds);
+  drawProjectiles(ctx, state, vb);
   drawForegroundEffects(ctx, state);
-
-  // 7. Particles & Damage Numbers
-  drawParticles(ctx, state);
-  drawDamageNumbers(ctx, state);
-
   ctx.restore();
-
-  // 8. Screen-space edge vignette & flash
-  if (screenFlash.alpha > 0.005) {
-    ctx.save();
-    ctx.globalAlpha = screenFlash.alpha;
-    ctx.fillStyle = screenFlash.color;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-  }
-
-  // 9. Offscreen Treasure Chest & Boss arrows
   drawOffscreenIndicators(ctx, state);
-
-  // 10. Virtual Joystick (when dragging with mouse/touch)
   drawVirtualJoystick(ctx, state.joystick);
 }

@@ -51,8 +51,8 @@ export interface ShakeOffset {
 export class TraumaShake {
   /** 0..1 — add with addTrauma(); output amplitude = trauma^2 */
   trauma = 0;
-  maxOffset = 14; // px at trauma 1
-  maxRot = 0.035; // rad at trauma 1
+  maxOffset = 22; // px at trauma 1 (exaggerated; scaled by quality.shakeScale)
+  maxRot = 0.045; // rad at trauma 1
   decayPerSec = 1.6;
   frequency = 28; // noise samples / sec
   private t = 0;
@@ -76,14 +76,23 @@ export class TraumaShake {
     this.trauma = Math.max(0, this.trauma - this.decayPerSec * dt);
     this.dirWeight = Math.max(0, this.dirWeight - dt * 6);
     const s = this.trauma * this.trauma;
-    if (s <= 0.0001) return { x: 0, y: 0, rot: 0 };
+    if (s <= 0.0001) {
+      this.out.x = 0;
+      this.out.y = 0;
+      this.out.rot = 0;
+      return this.out;
+    }
     const ft = this.t * this.frequency;
     let x = noise1(ft, 11) * this.maxOffset * s;
     let y = noise1(ft, 37) * this.maxOffset * s;
     x = x * (1 - this.dirWeight) + this.dirX * this.maxOffset * s * this.dirWeight;
     y = y * (1 - this.dirWeight) + this.dirY * this.maxOffset * s * this.dirWeight;
-    return { x, y, rot: noise1(ft, 71) * this.maxRot * s };
+    this.out.x = x;
+    this.out.y = y;
+    this.out.rot = noise1(ft, 71) * this.maxRot * s;
+    return this.out;
   }
+  private readonly out: ShakeOffset = { x: 0, y: 0, rot: 0 };
 }
 
 // ------------------------------------------------------------------ hitstop
@@ -97,14 +106,27 @@ export class TraumaShake {
  */
 export class Hitstop {
   private remaining = 0;
+  /** real seconds since the last accepted minor trigger */
+  private sinceMinor = 999;
+  /**
+   * Minor freezes (< 0.05 s, e.g. big hits) are rate-limited to one per
+   * `minorCooldown` — in a late-game horde nearly every hit is "big", and
+   * unthrottled micro-freezes stall the sim ~50% of the time (reads as lag).
+   */
+  minorCooldown = 0.6;
   /** Use sparingly: 0.035 crit, 0.06 miniboss kill, 0.09 boss phase / kill, 0.05 player hurt. */
   trigger(seconds: number): void {
+    if (seconds < 0.05) {
+      if (this.sinceMinor < this.minorCooldown) return;
+      this.sinceMinor = 0;
+    }
     this.remaining = Math.max(this.remaining, Math.min(0.12, seconds));
   }
   get active(): boolean {
     return this.remaining > 0;
   }
   filter(dt: number): number {
+    this.sinceMinor += dt;
     if (this.remaining <= 0) return dt;
     this.remaining -= dt;
     // ease back in: last frame runs at reduced speed instead of a hard cut
@@ -124,18 +146,43 @@ export class ScaleSpring {
   stiffness = 340;
   damping = 18;
   impulse(v: number): void {
-    this.vel += v;
+    this.vel = Math.max(-40, Math.min(40, this.vel + v));
   }
+  /**
+   * Sub-stepped semi-implicit Euler (h ≤ 1/120 s) so large frame dts (slow
+   * devices, hitches up to the engine's 0.1 s clamp) can never blow up; value
+   * and velocity are clamped as a last line of defence.
+   */
   update(dt: number): number {
-    const a = -this.stiffness * (this.value - 1) - this.damping * this.vel;
-    this.vel += a * dt;
-    this.value += this.vel * dt;
+    const d = Math.min(Math.max(0, dt), 0.25);
+    const n = Math.max(1, Math.ceil(d * 120));
+    const h = d / n;
+    for (let i = 0; i < n; i++) {
+      const a = -this.stiffness * (this.value - 1) - this.damping * this.vel;
+      this.vel += a * h;
+      this.value += this.vel * h;
+    }
+    if (!Number.isFinite(this.value) || !Number.isFinite(this.vel)) {
+      this.value = 1;
+      this.vel = 0;
+    }
+    if (this.value < 0.6) {
+      this.value = 0.6;
+      if (this.vel < 0) this.vel = 0;
+    } else if (this.value > 1.5) {
+      this.value = 1.5;
+      if (this.vel > 0) this.vel = 0;
+    }
+    this.vel = Math.max(-40, Math.min(40, this.vel));
     return this.value;
   }
-  /** Volume-preserving pair: [scaleX, scaleY] */
+  /** Volume-preserving pair: [scaleX, scaleY] (reused tuple — do not keep a reference) */
+  private readonly out: [number, number] = [1, 1];
   get xy(): [number, number] {
     const sy = this.value;
-    return [1 / Math.sqrt(Math.max(0.2, sy)), sy];
+    this.out[0] = 1 / Math.sqrt(Math.max(0.2, sy));
+    this.out[1] = sy;
+    return this.out;
   }
 }
 
@@ -160,9 +207,10 @@ export class SpringBank {
   }
   xy(id: number): [number, number] {
     const s = this.springs.get(id);
-    return s ? s.xy : [1, 1];
+    return s ? s.xy : REST;
   }
 }
+const REST: [number, number] = [1, 1];
 
 // ------------------------------------------------------------------ i-frames
 /**

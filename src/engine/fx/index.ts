@@ -1,6 +1,5 @@
 /**
  * Pantheon Survivors FX kit — barrel export.
- * Drop the whole folder at: src/engine/fx/
  */
 export * from './canvasCache';
 export * from './juice';
@@ -12,4 +11,11 @@ export * from './sprites';
 export * from './stageArt';
 export * from './background';
 export * from './lighting';
+export * from './quality';
+export * from './spectacle';
+export * from './telegraphs';
+export * from './hazards';
+export * from './bossFx';
+export * from './eventFx';
+export * from './ambient';
 export * from './frame';

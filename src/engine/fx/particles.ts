@@ -14,7 +14,8 @@
  * Memory: Structure-of-Arrays in Float32Array, swap-remove on death.
  */
 import type { ParticleEntity } from '../renderer';
-import { getGlowSprite } from './canvasCache';
+import { ctx2d, getGlowSprite, getKeyedSprite, makeCanvas } from './canvasCache';
+import { renderQuality } from './quality';
 
 export type FxShape = ParticleEntity['shape'] | 'ember' | 'shard' | 'smoke' | 'petal';
 const SHAPES: FxShape[] = ['circle', 'star', 'ring', 'spark', 'ember', 'shard', 'smoke', 'petal'];
@@ -79,7 +80,10 @@ export class ParticlePool {
   }
 
   emit(o: EmitOptions): void {
-    const n = Math.min(o.count, this.capacity - this.count);
+    const cap = Math.min(this.capacity, renderQuality.particleCap);
+    const want = renderQuality.particleScale >= 1 || o.count <= 1 ? o.count : Math.max(1, Math.round(o.count * renderQuality.particleScale));
+    const n = Math.min(want, cap - this.count);
+    if (n <= 0) return;
     const [s0, s1] = o.speed ?? [45, 185];
     const [l0, l1] = o.life ?? [0.25, 0.55];
     const [z0, z1] = o.size ?? [2.5, 6];
@@ -201,27 +205,16 @@ export class ParticlePool {
           }
           case 'star': {
             const r = s * (0.4 + 0.8 * Math.sin(t * Math.PI)); // grow then shrink
+            const R = r * 1.45;
             ctx.globalAlpha = 1;
-            ctx.fillStyle = col;
-            fourPoint(ctx, px, py, r * 1.4, r * 0.32, this.rot[i]);
-            ctx.fill();
+            ctx.drawImage(getParticleFrame(col, 1, this.rot[i]), px - R, py - R, R * 2, R * 2);
             break;
           }
           case 'shard': {
-            // tumbling crystal fragment (normal blend, lit edge)
+            // tumbling crystal fragment (baked tumble frames)
             ctx.globalAlpha = Math.min(1, t * 2);
-            ctx.fillStyle = col;
-            ctx.save();
-            ctx.translate(px, py);
-            ctx.rotate(this.rot[i]);
-            ctx.scale(1, Math.abs(Math.cos(this.rot[i] * 1.7)) * 0.8 + 0.2); // fake 3D tumble
-            ctx.beginPath();
-            ctx.moveTo(s * 1.2, 0);
-            ctx.lineTo(-s * 0.4, s * 0.55);
-            ctx.lineTo(-s * 0.7, -s * 0.3);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
+            const R = s * 1.3;
+            ctx.drawImage(getParticleFrame(col, 2, this.rot[i]), px - R, py - R, R * 2, R * 2);
             break;
           }
           case 'smoke': {
@@ -232,15 +225,8 @@ export class ParticlePool {
           }
           case 'petal': {
             ctx.globalAlpha = Math.min(1, t * 2.2);
-            ctx.fillStyle = col;
-            ctx.save();
-            ctx.translate(px, py);
-            ctx.rotate(this.rot[i]);
-            ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.sin(this.rot[i] * 2)));
-            ctx.beginPath();
-            ctx.ellipse(0, 0, s, s * 0.5, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            const R = s * 1.1;
+            ctx.drawImage(getParticleFrame(col, 3, this.rot[i]), px - R, py - R, R * 2, R * 2);
             break;
           }
           default: {
@@ -254,6 +240,54 @@ export class ParticlePool {
     }
     ctx.restore();
   }
+}
+
+const PARTICLE_FRAMES = 12;
+const PF_SIZE = 32;
+/**
+ * Baked rotation/tumble frames for star (kind 1), shard (2), petal (3).
+ * Sprite is centred; unit radius maps to PF_SIZE/2.
+ */
+function getParticleFrame(color: string, kind: number, rot: number): HTMLCanvasElement {
+  const u = rot / (Math.PI * 2);
+  const f = Math.floor((u - Math.floor(u)) * PARTICLE_FRAMES) % PARTICLE_FRAMES;
+  return getKeyedSprite(color, 500 + kind * 64 + f, () => {
+    const c = makeCanvas(PF_SIZE, PF_SIZE);
+    const g = ctx2d(c);
+    const a = (f / PARTICLE_FRAMES) * Math.PI * 2;
+    const h = PF_SIZE / 2;
+    g.translate(h, h);
+    g.fillStyle = color;
+    if (kind === 1) {
+      fourPoint(g, 0, 0, h * 0.97, h * 0.22, a);
+      g.fill();
+    } else if (kind === 2) {
+      const s = h / 1.3;
+      g.rotate(a);
+      g.scale(1, Math.abs(Math.cos(a * 1.7)) * 0.8 + 0.2);
+      g.beginPath();
+      g.moveTo(s * 1.2, 0);
+      g.lineTo(-s * 0.4, s * 0.55);
+      g.lineTo(-s * 0.7, -s * 0.3);
+      g.closePath();
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.beginPath();
+      g.moveTo(s * 1.2, 0);
+      g.lineTo(-s * 0.7, -s * 0.3);
+      g.lineTo(-s * 0.2, -s * 0.05);
+      g.closePath();
+      g.fill();
+    } else {
+      const s = h / 1.1;
+      g.rotate(a);
+      g.scale(1, 0.35 + 0.65 * Math.abs(Math.sin(a * 2)));
+      g.beginPath();
+      g.ellipse(0, 0, s, s * 0.5, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    return c;
+  });
 }
 
 function fourPoint(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, r: number, rot: number): void {
@@ -273,12 +307,26 @@ function fourPoint(ctx: CanvasRenderingContext2D, x: number, y: number, R: numbe
 // Presets — one call per gameplay event. Keep counts low: readability >
 // spectacle in a horde game. Numbers tuned for 72px-tall player sprite.
 // ======================================================================
+// Reused option objects for the highest-frequency presets (no per-hit allocation).
+const HIT_SPARK: EmitOptions = { x: 0, y: 0, count: 3, color: '#fff4d6', shape: 'spark', angle: 0, spread: 1.1, speed: [160, 340], life: [0.09, 0.18], size: [2, 3.5], drag: 9 };
+const HIT_DOT: EmitOptions = { x: 0, y: 0, count: 2, color: '#fff', shape: 'circle', angle: 0, spread: 1.6, speed: [40, 110], life: [0.15, 0.28], size: [2, 3.5] };
+const PICKUP_GLINT: EmitOptions = { x: 0, y: 0, count: 3, color: '#fff', shape: 'spark', angle: -Math.PI / 2, spread: 1.4, speed: [60, 140], life: [0.15, 0.25], size: [1.5, 2.5] };
+
 export const FxPresets = {
   /** Enemy took a hit. dirX/dirY = knockback direction (sparks spray along it). */
   hit(p: ParticlePool, x: number, y: number, color: string, dirX: number, dirY: number): void {
     const a = Math.atan2(dirY, dirX);
-    p.emit({ x, y, count: 3, color: '#fff4d6', shape: 'spark', angle: a, spread: 1.1, speed: [160, 340], life: [0.09, 0.18], size: [2, 3.5], drag: 9 });
-    p.emit({ x, y, count: 2, color, shape: 'circle', angle: a, spread: 1.6, speed: [40, 110], life: [0.15, 0.28], size: [2, 3.5] });
+    const s = HIT_SPARK;
+    s.x = x;
+    s.y = y;
+    s.angle = a;
+    p.emit(s);
+    const d = HIT_DOT;
+    d.x = x;
+    d.y = y;
+    d.angle = a;
+    d.color = color;
+    p.emit(d);
   },
 
   /** Enemy died. Shape-aware debris so kills feel different per archetype. */
@@ -315,7 +363,11 @@ export const FxPresets = {
 
   /** Gem / coin collected — tiny upward glints toward the player. */
   pickup(p: ParticlePool, x: number, y: number, color: string): void {
-    p.emit({ x, y, count: 3, color, shape: 'spark', angle: -Math.PI / 2, spread: 1.4, speed: [60, 140], life: [0.15, 0.25], size: [1.5, 2.5] });
+    const o = PICKUP_GLINT;
+    o.x = x;
+    o.y = y;
+    o.color = color;
+    p.emit(o);
   },
 
   /** Level-up / chest — column of rising embers + gold ring. */

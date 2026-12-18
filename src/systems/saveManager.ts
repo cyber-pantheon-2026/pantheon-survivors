@@ -1,4 +1,5 @@
 import { CHARACTER_REGISTRY } from '../data/characters';
+import { STAGES } from '../data/stages';
 import {
   getTalentCost,
   getTotalSpentTalentGold,
@@ -10,12 +11,184 @@ import type {
   RunResult,
   SaveData,
   StageClearRecord,
+  StageDef,
+  StageId,
+  StageProgress,
   TalentId,
 } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'pantheon_survivors_save_v1';
 
-const CURRENT_SAVE_VERSION = 1;
+/**
+ * v1: legacy "Stage 1-5 + Endless" (stageRecords / endlessRecord only).
+ * v2: per-stage campaign/endless progression (`stageProgress`). The storage key
+ *     stays the same; v1 data is migrated in `sanitizeSaveData`.
+ */
+const CURRENT_SAVE_VERSION = 2;
+
+// ---------------------------------------------------------------------------
+// Campaign progression (spec §1)
+// ---------------------------------------------------------------------------
+
+export type RunModeId = 'campaign' | 'endless';
+
+export interface ProgressUnlock {
+  kind: RunModeId;
+  stageId: StageId;
+}
+
+/** Stages in campaign order (Stage 1 → Stage 6). */
+export function getCampaignOrder(): StageDef[] {
+  return [...STAGES].sort((a, b) => a.index - b.index);
+}
+
+export function createEmptyProgress(): StageProgress {
+  return {
+    cleared: false,
+    bestClearTimeSec: 0,
+    endlessUnlocked: false,
+    endlessBestSec: 0,
+    endlessBestKills: 0,
+  };
+}
+
+export function getStageProgress(save: SaveData, stageId: string): StageProgress {
+  return save.stageProgress?.[stageId] ?? createEmptyProgress();
+}
+
+function getPreviousStage(stageId: string): StageDef | null {
+  const order = getCampaignOrder();
+  const idx = order.findIndex((s) => s.id === stageId);
+  return idx > 0 ? order[idx - 1] : null;
+}
+
+/** Stage 1 is always open; Stage N opens once Stage N-1 Campaign is cleared. */
+export function isCampaignUnlocked(save: SaveData, stageId: string): boolean {
+  const order = getCampaignOrder();
+  const idx = order.findIndex((s) => s.id === stageId);
+  if (idx < 0) return false;
+  if (idx === 0) return true;
+  if (getStageProgress(save, stageId).cleared) return true;
+  const prev = order[idx - 1];
+  return getStageProgress(save, prev.id).cleared;
+}
+
+/** Stage N Endless opens once Stage N Campaign is cleared. */
+export function isEndlessUnlocked(save: SaveData, stageId: string): boolean {
+  const p = getStageProgress(save, stageId);
+  return p.endlessUnlocked || p.cleared;
+}
+
+export function isModeUnlocked(
+  save: SaveData,
+  stageId: string,
+  mode: RunModeId,
+): boolean {
+  return mode === 'endless'
+    ? isEndlessUnlocked(save, stageId)
+    : isCampaignUnlocked(save, stageId);
+}
+
+/** The stage whose campaign clear is required to open `stageId` (null for Stage 1). */
+export function getUnlockRequirement(stageId: string): StageDef | null {
+  return getPreviousStage(stageId);
+}
+
+export function countClearedStages(save: SaveData): number {
+  return getCampaignOrder().filter((s) => getStageProgress(save, s.id).cleared).length;
+}
+
+/** Everything that is unlocked in `after` but was not in `before`. */
+export function diffUnlocks(before: SaveData, after: SaveData): ProgressUnlock[] {
+  const out: ProgressUnlock[] = [];
+  for (const stage of getCampaignOrder()) {
+    if (!isCampaignUnlocked(before, stage.id) && isCampaignUnlocked(after, stage.id)) {
+      out.push({ kind: 'campaign', stageId: stage.id });
+    }
+    if (!isEndlessUnlocked(before, stage.id) && isEndlessUnlocked(after, stage.id)) {
+      out.push({ kind: 'endless', stageId: stage.id });
+    }
+  }
+  return out;
+}
+
+function sanitizeProgressEntry(raw: unknown): StageProgress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const cleared = r.cleared === true;
+  return {
+    cleared,
+    bestClearTimeSec: toSafeInt(r.bestClearTimeSec, 0, 0),
+    endlessUnlocked: r.endlessUnlocked === true || cleared,
+    endlessBestSec: toSafeInt(r.endlessBestSec, 0, 0),
+    endlessBestKills: toSafeInt(r.endlessBestKills, 0, 0),
+  };
+}
+
+/**
+ * Builds per-stage progress from (a) an existing v2 `stageProgress` map and
+ * (b) legacy v1 fields: a legacy `stageRecords[id].cleared` maps to a cleared
+ * campaign (+ endless unlocked); the legacy global Endless (Astral Rift) best
+ * time is carried over as the Stage 6 endless best (without unlocking it).
+ */
+function buildStageProgress(
+  rawProgress: unknown,
+  stageRecords: Record<string, StageClearRecord>,
+  legacyEndlessBestSec: number,
+  legacyEndlessBestKills: number,
+): Record<string, StageProgress> {
+  const out: Record<string, StageProgress> = {};
+  const known = new Set(getCampaignOrder().map((s) => s.id as string));
+  if (rawProgress && typeof rawProgress === 'object' && !Array.isArray(rawProgress)) {
+    for (const [id, entry] of Object.entries(rawProgress as Record<string, unknown>)) {
+      if (!known.has(id)) continue;
+      const p = sanitizeProgressEntry(entry);
+      if (p) out[id] = p;
+    }
+  }
+  for (const [id, rec] of Object.entries(stageRecords)) {
+    if (!rec.cleared || !known.has(id)) continue;
+    const p = out[id] ?? createEmptyProgress();
+    out[id] = { ...p, cleared: true, endlessUnlocked: true };
+  }
+  const order = getCampaignOrder();
+  const rift = order[order.length - 1];
+  if (rift && (legacyEndlessBestSec > 0 || legacyEndlessBestKills > 0)) {
+    const p = out[rift.id] ?? createEmptyProgress();
+    out[rift.id] = {
+      ...p,
+      endlessBestSec: Math.max(p.endlessBestSec, legacyEndlessBestSec),
+      endlessBestKills: Math.max(p.endlessBestKills, legacyEndlessBestKills),
+    };
+  }
+  return out;
+}
+
+function minPositive(a: number, b: number): number {
+  if (a <= 0) return b;
+  if (b <= 0) return a;
+  return Math.min(a, b);
+}
+
+function mergeProgress(
+  a: Record<string, StageProgress> | undefined,
+  b: Record<string, StageProgress> | undefined,
+): Record<string, StageProgress> {
+  const out: Record<string, StageProgress> = {};
+  const ids = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  for (const id of ids) {
+    const pa = a?.[id] ?? createEmptyProgress();
+    const pb = b?.[id] ?? createEmptyProgress();
+    out[id] = {
+      cleared: pa.cleared || pb.cleared,
+      bestClearTimeSec: minPositive(pa.bestClearTimeSec, pb.bestClearTimeSec),
+      endlessUnlocked: pa.endlessUnlocked || pb.endlessUnlocked,
+      endlessBestSec: Math.max(pa.endlessBestSec, pb.endlessBestSec),
+      endlessBestKills: Math.max(pa.endlessBestKills, pb.endlessBestKills),
+    };
+  }
+  return out;
+}
 const VALID_LOCALES: Locale[] = ['zh-TW', 'en', 'ja'];
 
 function createDefaultTalents(): Record<TalentId, number> {
@@ -59,12 +232,14 @@ export function createDefaultSave(): SaveData {
       bestLevel: 0,
       bestCharacter: null,
     },
+    stageProgress: {},
     unlockedCharacters: getDefaultUnlockedCharacters(),
     settings: {
       locale: detectBrowserLocale(),
       muted: false,
       volume: 0.65,
       googleClientId: '',
+      reduceEffects: false,
     },
   };
 }
@@ -100,6 +275,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     'talents' in obj ||
     'stageRecords' in obj ||
     'version' in obj ||
+    'stageProgress' in obj ||
     'settings' in obj;
   if (!hasKnownKey) {
     return null;
@@ -183,6 +359,12 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     ? localeCandidate
     : defaults.settings.locale;
 
+  const isLegacyV1 =
+    toSafeInt(obj.version, 1, 0) < 2 ||
+    !obj.stageProgress ||
+    typeof obj.stageProgress !== 'object' ||
+    Array.isArray(obj.stageProgress);
+
   const gold = toSafeInt(obj.gold, 0, 0);
   const spent = getTotalSpentTalentGold(talents);
   const totalGoldEarned = Math.max(
@@ -200,6 +382,13 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     talents,
     stageRecords,
     endlessRecord,
+    stageProgress: buildStageProgress(
+      obj.stageProgress,
+      stageRecords,
+      // Fold the legacy global Endless best into Stage 6 only when migrating a v1 save.
+      isLegacyV1 ? endlessRecord.bestTimeSec : 0,
+      isLegacyV1 ? endlessRecord.bestKills : 0,
+    ),
     unlockedCharacters: Array.from(unlockedSet),
     settings: {
       locale,
@@ -209,6 +398,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
         typeof rawSettings.googleClientId === 'string'
           ? rawSettings.googleClientId.trim()
           : '',
+      reduceEffects: Boolean(rawSettings.reduceEffects),
     },
   };
 }
@@ -273,31 +463,77 @@ export function refundAllTalents(save: SaveData): SaveData {
   };
 }
 
-export function recordRunResult(
-  save: SaveData,
-  result: RunResult,
-): { save: SaveData; isNewRecord: boolean } {
+export interface RecordRunOutcome {
+  save: SaveData;
+  isNewRecord: boolean;
+  /** Newly unlocked campaign / endless modes (for the unlock reveal). */
+  unlocks: ProgressUnlock[];
+  /** Campaign victory that beat the previous best clear time (or first clear). */
+  isNewBestClear: boolean;
+}
+
+export function getRunMode(result: RunResult): RunModeId {
+  return result.mode ?? (result.isEndless ? 'endless' : 'campaign');
+}
+
+export function recordRunResult(save: SaveData, result: RunResult): RecordRunOutcome {
   const earned = Math.max(0, Math.floor(result.totalGoldEarned));
   const kills = Math.max(0, Math.floor(result.kills));
   const elapsedSec = Math.max(0, Math.floor(result.elapsedSec));
   const level = Math.max(1, Math.floor(result.level));
+  const mode = getRunMode(result);
 
   let isNewRecord = false;
+  let isNewBestClear = false;
   let nextStageRecords = save.stageRecords;
   let nextEndlessRecord = save.endlessRecord;
 
-  if (result.isEndless) {
+  // ---- v2 per-stage progression ----
+  const prevProgress = getStageProgress(save, result.stageId);
+  let nextProgress: StageProgress = { ...prevProgress };
+  if (mode === 'endless') {
+    const beatTime = elapsedSec > prevProgress.endlessBestSec && elapsedSec > 0;
+    const beatKills = kills > prevProgress.endlessBestKills && kills > 0;
+    isNewRecord = beatTime || beatKills;
+    nextProgress = {
+      ...nextProgress,
+      endlessBestSec: Math.max(prevProgress.endlessBestSec, elapsedSec),
+      endlessBestKills: Math.max(prevProgress.endlessBestKills, kills),
+    };
+  } else if (result.victory) {
+    const clearTime = Math.max(
+      1,
+      Math.floor(result.clearTimeSec ?? result.elapsedSec),
+    );
+    isNewBestClear =
+      prevProgress.bestClearTimeSec <= 0 || clearTime < prevProgress.bestClearTimeSec;
+    isNewRecord = !prevProgress.cleared || isNewBestClear;
+    nextProgress = {
+      ...nextProgress,
+      cleared: true,
+      endlessUnlocked: true,
+      bestClearTimeSec: minPositive(prevProgress.bestClearTimeSec, clearTime),
+    };
+  }
+  const nextStageProgress: Record<string, StageProgress> = {
+    ...(save.stageProgress ?? {}),
+    [result.stageId]: nextProgress,
+  };
+
+  // ---- legacy v1 records (kept for back-compat / older clients) ----
+  // The v1 global Endless record maps to the Astral Rift (last stage) only.
+  const order = getCampaignOrder();
+  const isRift = order.length > 0 && order[order.length - 1].id === result.stageId;
+  if (mode === 'endless' && isRift) {
     const prev = save.endlessRecord;
     const beatTime = elapsedSec > prev.bestTimeSec && elapsedSec > 0;
-    const beatKills = kills > prev.bestKills && kills > 0;
-    isNewRecord = beatTime || beatKills;
     nextEndlessRecord = {
       bestTimeSec: Math.max(prev.bestTimeSec, elapsedSec),
       bestKills: Math.max(prev.bestKills, kills),
       bestLevel: Math.max(prev.bestLevel, level),
       bestCharacter: beatTime ? result.characterId : prev.bestCharacter,
     };
-  } else {
+  } else if (mode === 'campaign') {
     const prev: StageClearRecord = save.stageRecords[result.stageId] ?? {
       cleared: false,
       bestTimeSec: 0,
@@ -307,7 +543,7 @@ export function recordRunResult(
     const firstClear = result.victory && !prev.cleared;
     const beatKills = kills > prev.bestKills && kills > 0;
     const beatTime = elapsedSec > prev.bestTimeSec && elapsedSec > 0;
-    isNewRecord = firstClear || beatKills || (!prev.cleared && beatTime);
+    isNewRecord = isNewRecord || firstClear || beatKills || (!prev.cleared && beatTime);
 
     const clearedWith = new Set<CharacterId>(prev.clearedWith);
     if (result.victory) {
@@ -334,9 +570,23 @@ export function recordRunResult(
     totalRuns: save.totalRuns + 1,
     stageRecords: nextStageRecords,
     endlessRecord: nextEndlessRecord,
+    stageProgress: nextStageProgress,
   };
 
-  return { save: nextSave, isNewRecord };
+  return {
+    save: nextSave,
+    isNewRecord,
+    unlocks: diffUnlocks(save, nextSave),
+    isNewBestClear,
+  };
+}
+
+export function setReduceEffects(save: SaveData, reduceEffects: boolean): SaveData {
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    settings: { ...save.settings, reduceEffects },
+  };
 }
 
 export function exportSaveJson(save: SaveData): string {
@@ -450,6 +700,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     talents: chosenTalents,
     stageRecords: mergedStageRecords,
     endlessRecord: mergedEndless,
+    stageProgress: mergeProgress(local.stageProgress, remote.stageProgress),
     unlockedCharacters,
     settings: {
       locale: local.settings.locale,
@@ -457,6 +708,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
       volume: local.settings.volume,
       googleClientId:
         local.settings.googleClientId || remote.settings.googleClientId,
+      reduceEffects: Boolean(local.settings.reduceEffects),
     },
   };
 }

@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CharacterId,
   Locale,
+  RunMode,
   RunResult,
   SaveData,
   ScreenMode,
@@ -9,9 +10,12 @@ import type {
   TalentId,
 } from './types/game';
 import { CHARACTER_REGISTRY, getCharacterById } from './data/characters';
-import { STAGES, getStageById } from './data/stages';
+import { getStageById } from './data/stages';
 import { I18nProvider } from './i18n/I18nContext';
 import {
+  getCampaignOrder,
+  isCampaignUnlocked,
+  isModeUnlocked,
   loadSave,
   persistSave,
   purchaseTalent,
@@ -22,9 +26,20 @@ import { soundEngine } from './systems/soundEngine';
 import { TopBar } from './components/TopBar';
 import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
-import { GameScreen } from './components/GameScreen';
+import { GameScreen, type RunCompleteOutcome } from './components/GameScreen';
 import { TalentShopModal } from './components/TalentShopModal';
 import { SaveModal } from './components/SaveModal';
+import { unlockKey } from './components/StageSelect';
+
+/** Furthest campaign stage the player can currently play. */
+function getFrontierStageId(save: SaveData): StageId {
+  const order = getCampaignOrder();
+  let frontier = order[0]?.id ?? 'stage_1_twilight_cathedral';
+  for (const s of order) {
+    if (isCampaignUnlocked(save, s.id)) frontier = s.id;
+  }
+  return frontier;
+}
 
 export const App: React.FC = () => {
   const [save, setSave] = useState<SaveData>(() => loadSave());
@@ -35,13 +50,39 @@ export const App: React.FC = () => {
   const [selectedCharacterId, setSelectedCharacterId] = useState<CharacterId>(
     CHARACTER_REGISTRY[0]?.id ?? 'gemini',
   );
-  const [selectedStageId, setSelectedStageId] = useState<StageId>(
-    STAGES[0]?.id ?? 'stage_1_twilight_cathedral',
+  const [selectedStageId, setSelectedStageId] = useState<StageId>(() =>
+    getFrontierStageId(save),
   );
+  const [selectedMode, setSelectedMode] = useState<RunMode>('campaign');
   const [runKey, setRunKey] = useState(1);
+  /** Unlock keys earned this session that still need their reveal animation. */
+  const [freshUnlocks, setFreshUnlocks] = useState<Set<string>>(() => new Set());
 
   const [showTalentsModal, setShowTalentsModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+
+  const reduceEffects = Boolean(save.settings.reduceEffects);
+
+  // Never leave a locked stage/mode selected (e.g. after importing an older save).
+  useEffect(() => {
+    if (!isModeUnlocked(save, selectedStageId, selectedMode)) {
+      if (selectedMode === 'endless' && isCampaignUnlocked(save, selectedStageId)) {
+        setSelectedMode('campaign');
+      } else {
+        setSelectedStageId(getFrontierStageId(save));
+        setSelectedMode('campaign');
+      }
+    }
+  }, [save, selectedStageId, selectedMode]);
+
+  // Clear reveal flags once the player leaves the setup screen after seeing them.
+  const prevScreen = useRef<ScreenMode>(screen);
+  useEffect(() => {
+    if (prevScreen.current === 'setup' && screen !== 'setup' && freshUnlocks.size > 0) {
+      setFreshUnlocks(new Set());
+    }
+    prevScreen.current = screen;
+  }, [screen, freshUnlocks]);
 
   // Sync audio engine with persisted settings
   useEffect(() => {
@@ -114,6 +155,17 @@ export const App: React.FC = () => {
     }));
   }, []);
 
+  const handleToggleReduceEffects = useCallback(() => {
+    setSave((prev) => ({
+      ...prev,
+      updatedAt: Date.now(),
+      settings: {
+        ...prev.settings,
+        reduceEffects: !prev.settings.reduceEffects,
+      },
+    }));
+  }, []);
+
   const handleBuyTalent = useCallback((talentId: TalentId) => {
     setSave((prev) => purchaseTalent(prev, talentId));
   }, []);
@@ -129,23 +181,55 @@ export const App: React.FC = () => {
     setScreen('setup');
   }, []);
 
+  const handleSelectStage = useCallback((stageId: StageId, mode: RunMode) => {
+    setSelectedStageId(stageId);
+    setSelectedMode(mode);
+  }, []);
+
   const handleLaunchRun = useCallback(() => {
+    if (!isModeUnlocked(saveRef.current, selectedStageId, selectedMode)) return;
     soundEngine.unlock();
     setRunKey((k) => k + 1);
     setScreen('playing');
-  }, []);
+  }, [selectedStageId, selectedMode]);
 
-  const handleRunComplete = useCallback((result: RunResult): boolean => {
-    const { save: nextSave, isNewRecord } = recordRunResult(saveRef.current, result);
-    saveRef.current = nextSave;
-    setSave(nextSave);
-    return isNewRecord;
+  const handleRunComplete = useCallback((result: RunResult): RunCompleteOutcome => {
+    const outcome = recordRunResult(saveRef.current, result);
+    saveRef.current = outcome.save;
+    setSave(outcome.save);
+    if (outcome.unlocks.length > 0) {
+      setFreshUnlocks((prev) => {
+        const next = new Set(prev);
+        for (const u of outcome.unlocks) next.add(unlockKey(u.kind, u.stageId));
+        return next;
+      });
+    }
+    return {
+      isNewRecord: outcome.isNewRecord,
+      isNewBestClear: outcome.isNewBestClear,
+      unlocks: outcome.unlocks,
+    };
   }, []);
 
   const handlePlayAgain = useCallback(() => {
     setRunKey((k) => k + 1);
     setScreen('playing');
   }, []);
+
+  // "Next Stage" from the result screen: the stage after the current one, once unlocked.
+  const nextStageId = useMemo(() => {
+    const order = getCampaignOrder();
+    const idx = order.findIndex((s) => s.id === selectedStageId);
+    const next = idx >= 0 ? order[idx + 1] : undefined;
+    return next && isCampaignUnlocked(save, next.id) ? next.id : null;
+  }, [save, selectedStageId]);
+
+  const handleNextStage = useCallback(() => {
+    if (!nextStageId) return;
+    setSelectedStageId(nextStageId);
+    setSelectedMode('campaign');
+    setScreen('setup');
+  }, [nextStageId]);
 
   const handleOpenTalentsFromResult = useCallback(() => {
     setScreen('setup');
@@ -160,7 +244,11 @@ export const App: React.FC = () => {
       locale={save.settings.locale}
       onLocaleChange={handleChangeLocale}
     >
-      <div className={`app-root ${screen === 'playing' ? 'app-root--playing' : ''}`}>
+      <div
+        className={`app-root ${screen === 'playing' ? 'app-root--playing' : ''} ${
+          reduceEffects ? 'fx-reduced' : ''
+        }`}
+      >
         {screen !== 'playing' && <div className="starfield-layer" aria-hidden="true" />}
 
         {screen !== 'playing' && (
@@ -190,8 +278,11 @@ export const App: React.FC = () => {
               save={save}
               selectedCharacterId={selectedCharacterId}
               selectedStageId={selectedStageId}
+              selectedMode={selectedMode}
+              freshUnlocks={freshUnlocks}
               onSelectCharacter={setSelectedCharacterId}
-              onSelectStage={setSelectedStageId}
+              onSelectStage={handleSelectStage}
+              onToggleReduceEffects={handleToggleReduceEffects}
               onLaunch={handleLaunchRun}
               onBack={() => setScreen('menu')}
             />
@@ -201,14 +292,18 @@ export const App: React.FC = () => {
             <GameScreen
               character={selectedCharacter}
               stage={selectedStage}
+              mode={selectedMode}
               save={save}
               runKey={runKey}
               muted={save.settings.muted}
               volume={save.settings.volume}
+              reduceEffects={reduceEffects}
               onToggleMute={handleToggleMute}
               onChangeVolume={handleChangeVolume}
+              onToggleReduceEffects={handleToggleReduceEffects}
               onRunComplete={handleRunComplete}
               onPlayAgain={handlePlayAgain}
+              onNextStage={selectedMode === 'campaign' && nextStageId ? handleNextStage : null}
               onOpenTalentsFromResult={handleOpenTalentsFromResult}
               onReturnSetup={() => setScreen('setup')}
             />

@@ -15,6 +15,7 @@
 import type { EnemyEntity, PlayerRenderState } from '../renderer';
 import { BoundedCache, ctx2d, getOutlined, getSilhouette, makeCanvas } from './canvasCache';
 import { iFrameAlpha } from './juice';
+import { DEFAULT_DIR8, directionFromVector, getSprite8Image, isSprite8Ready, type Dir8 } from '../../data/sprites8';
 
 export const OUTLINE_COLOR = '#1a0f24'; // deep plum-black; never pure #000 (looks pasted-on)
 export const SHADOW_COLOR = 'rgba(8, 4, 16, 0.5)';
@@ -47,6 +48,25 @@ export interface PlayerPolishOptions {
   targetH?: number; // on-screen sprite height (renderer uses 72)
   outlinePx?: number; // on-screen outline thickness
   squash?: [number, number]; // from ScaleSpring.xy (landing / hurt kick)
+  /** 8-direction facing; when its image is ready it replaces the legacy chibi */
+  dir?: Dir8;
+}
+
+/** On-screen height of the 8-dir canvas (192x256, feet at bottom-centre). */
+const DIR8_DRAW_H = 86;
+/** feet sit this far below the entity centre (matches the legacy chibi's footing) */
+const DIR8_FEET_OFFSET = 36;
+
+/** Tracks the last non-zero movement direction (keeps facing when idle). */
+export class FacingTracker {
+  dir: Dir8 = DEFAULT_DIR8;
+  update(dx: number, dy: number): Dir8 {
+    if (dx * dx + dy * dy > 1e-4) {
+      const d = directionFromVector(dx, dy);
+      if (d) this.dir = d;
+    }
+    return this.dir;
+  }
 }
 
 /**
@@ -72,13 +92,38 @@ export function drawPlayerPolished(
     sy *= 1 + Math.sin(time * 2.2) * 0.012;
   }
   if (opts.squash) {
-    sx *= opts.squash[0];
-    sy *= opts.squash[1];
+    sx *= Math.max(0.55, Math.min(1.6, opts.squash[0] || 1));
+    sy *= Math.max(0.55, Math.min(1.6, opts.squash[1] || 1));
   }
   const lean = moving ? (p.vx / Math.max(1, Math.hypot(p.vx, p.vy))) * 0.06 : 0;
 
-  drawContactShadow(ctx, p.x, p.y + targetH * 0.42, targetH * 0.62, -bobY, 0.55);
+  // ---- 8-direction sprite path (AoE2-style facings; no mirroring)
+  const dirImg = opts.dir ? getSprite8Image(p.character.id, opts.dir) : null;
+  if (isSprite8Ready(dirImg)) {
+    // keep the body visually centred on the hitbox (p.x, p.y)
+    const feetY = p.y + DIR8_FEET_OFFSET;
+    drawContactShadow(ctx, p.x, feetY - 2, targetH * 0.62, -bobY, 0.55);
+    const drawH = DIR8_DRAW_H;
+    const drawW = drawH * (dirImg.naturalWidth / dirImg.naturalHeight);
+    const srcPerScreen = dirImg.naturalHeight / drawH;
+    ctx.save();
+    ctx.translate(p.x, feetY);
+    ctx.rotate(lean);
+    ctx.scale(sx, sy);
+    ctx.translate(0, bobY);
+    ctx.globalAlpha = iFrameAlpha(p.invulnTimer, time);
+    const { canvas, pad } = getOutlined(dirImg, (opts.outlinePx ?? 1.5) * srcPerScreen, OUTLINE_COLOR);
+    const padS = pad / srcPerScreen;
+    ctx.drawImage(canvas, -drawW * 0.5 - padS, -drawH - padS, drawW + padS * 2, drawH + padS * 2);
+    if (p.hitFlashTimer > 0) {
+      ctx.globalAlpha = Math.min(1, p.hitFlashTimer / 0.1);
+      ctx.drawImage(getSilhouette(dirImg, '#ffffff'), -drawW * 0.5, -drawH, drawW, drawH);
+    }
+    ctx.restore();
+    return;
+  }
 
+  drawContactShadow(ctx, p.x, p.y + targetH * 0.42, targetH * 0.62, -bobY, 0.55);
   ctx.save();
   ctx.translate(p.x, p.y + targetH * 0.42); // pivot at feet so squash plants on the ground
   ctx.rotate(lean);

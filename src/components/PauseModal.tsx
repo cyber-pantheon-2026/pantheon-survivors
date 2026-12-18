@@ -3,26 +3,31 @@ import type { ActivePassiveSlot, ActiveWeaponSlot } from '../types/game';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
+import { ReduceEffectsToggle } from './ReduceEffectsToggle';
 
 export interface PauseModalProps {
   muted: boolean;
   volume: number;
+  reduceEffects: boolean;
   weapons: ActiveWeaponSlot[];
   passives: ActivePassiveSlot[];
   onResume: () => void;
   onToggleMute: () => void;
   onChangeVolume: (volume: number) => void;
+  onToggleReduceEffects: () => void;
   onRetreat: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
   muted,
   volume,
+  reduceEffects,
   weapons,
   passives,
   onResume,
   onToggleMute,
   onChangeVolume,
+  onToggleReduceEffects,
   onRetreat,
 }) => {
   const { pick } = useI18n();
@@ -85,6 +90,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               />
               <span className="volume-row__pct">{Math.round(volume * 100)}%</span>
             </div>
+            <ReduceEffectsToggle value={reduceEffects} onToggle={onToggleReduceEffects} />
           </div>
 
           <div className="build-overview">

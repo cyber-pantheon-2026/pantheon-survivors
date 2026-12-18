@@ -1,27 +1,37 @@
 import React from 'react';
-import type { RunResult } from '../types/game';
+import type { RunMode, RunResult } from '../types/game';
 import { getCharacterById } from '../data/characters';
 import { getStageById } from '../data/stages';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
+import { CS, fmt, formatClock } from '../i18n/campaignStrings';
+import type { ProgressUnlock } from '../systems/saveManager';
 import { soundEngine } from '../systems/soundEngine';
 
 export interface ResultModalProps {
   result: RunResult;
+  mode: RunMode;
+  unlocks: ProgressUnlock[];
+  isNewBestClear: boolean;
+  reduceEffects: boolean;
   onPlayAgain: () => void;
+  onNextStage: (() => void) | null;
   onOpenTalents: () => void;
   onReturnSetup: () => void;
 }
 
-function formatDuration(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
+const formatDuration = formatClock;
+const CONFETTI_COUNT = 28;
+const CONFETTI_COLORS = ['#f7dfa4', '#f3b8d0', '#a78bfa', '#7dd3fc', '#6ee7b7', '#ffffff'];
 
 export const ResultModal: React.FC<ResultModalProps> = ({
   result,
+  mode,
+  unlocks,
+  isNewBestClear,
+  reduceEffects,
   onPlayAgain,
+  onNextStage,
   onOpenTalents,
   onReturnSetup,
 }) => {
@@ -29,20 +39,49 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   const baseUrl = import.meta.env.BASE_URL;
   const char = getCharacterById(result.characterId);
   const stage = getStageById(result.stageId);
+  const isEndless = mode === 'endless';
+  const isClear = result.victory && !isEndless;
+  const clearTime = result.clearTimeSec ?? result.elapsedSec;
 
-  const headline = result.isEndless
-    ? pick({
-        'zh-TW': '星界裂隙・挑戰結算',
-        en: 'Endless Rift Summary',
-        ja: '無限モード・戦果報告',
-      })
+  const headline = isEndless
+    ? fmt(pick(CS.endlessSummary), { stage: pick(stage.name) })
     : result.victory
       ? pick({ 'zh-TW': '星界凱旋・關卡制霸！', en: 'Stage Cleared!', ja: 'ステージ制覇！' })
       : pick({ 'zh-TW': '撤退結算・捲土重來', en: 'Fallen in Battle', ja: '戦闘終了・撤退' });
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-panel">
+    <div
+      className={`modal-backdrop result-backdrop ${isClear ? 'result-backdrop--clear' : ''}`}
+      role="dialog"
+      aria-modal="true"
+    >
+      {isClear && (
+        <div className="clear-celebration" aria-hidden="true">
+          <div className="clear-celebration__flash" />
+          <div className="clear-celebration__rays" />
+          <div className="clear-celebration__stamp">{pick(CS.stageClear)}</div>
+          {!reduceEffects && (
+            <div className="clear-celebration__confetti">
+              {Array.from({ length: CONFETTI_COUNT }).map((_, i) => (
+                <span
+                  key={i}
+                  style={
+                    {
+                      left: `${(i * 37) % 100}%`,
+                      background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                      animationDelay: `${(i % 7) * 120}ms`,
+                      animationDuration: `${2400 + (i % 5) * 260}ms`,
+                      '--confetti-drift': `${((i % 9) - 4) * 22}px`,
+                      '--confetti-spin': `${(i % 2 ? 1 : -1) * (360 + (i % 4) * 180)}deg`,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div className={`modal-panel ${isClear ? 'modal-panel--clear' : ''}`}>
         <div className="modal-body">
           <div className="result-hero">
             <div className="result-portrait">
@@ -53,14 +92,14 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             </div>
 
             <div className="result-heading">
-              {result.newRecord && (
+              {(result.newRecord || isNewBestClear) && (
                 <span className="record-badge">
-                  ✦ {pick({ 'zh-TW': 'NEW RECORD · 刷新紀錄！', en: 'NEW RECORD!', ja: 'NEW RECORD · 新記録！' })} ✦
+                  ✦ {isNewBestClear ? pick(CS.newBestClear) : pick({ 'zh-TW': 'NEW RECORD · 刷新紀錄！', en: 'NEW RECORD!', ja: 'NEW RECORD · 新記録！' })} ✦
                 </span>
               )}
               <h2
                 className={`result-title ${
-                  result.victory || result.isEndless
+                  result.victory || isEndless
                     ? 'result-title--victory'
                     : 'result-title--defeat'
                 }`}
@@ -76,9 +115,18 @@ export const ResultModal: React.FC<ResultModalProps> = ({
           <div className="result-metrics">
             <div className="result-metric">
               <div className="result-metric__label">
-                {pick({ 'zh-TW': '存活時間', en: 'Time Survived', ja: '生存時間' })}
+                {isClear
+                  ? pick(CS.clearTime)
+                  : isEndless
+                    ? pick(CS.endlessSurvived)
+                    : pick({ 'zh-TW': '存活時間', en: 'Time Survived', ja: '生存時間' })}
               </div>
-              <div className="result-metric__val">{formatDuration(result.elapsedSec)}</div>
+              <div className="result-metric__val">{formatDuration(isClear ? clearTime : result.elapsedSec)}</div>
+              {isClear && (result.finalBossTimeSec ?? 0) > 0 && (
+                <div className="result-metric__sub">
+                  {pick(CS.overtime)} +{formatDuration(result.finalBossTimeSec ?? 0)}
+                </div>
+              )}
             </div>
 
             <div className="result-metric">
@@ -95,6 +143,39 @@ export const ResultModal: React.FC<ResultModalProps> = ({
               <div className="result-metric__val">LV {result.level}</div>
             </div>
           </div>
+
+          {unlocks.length > 0 && (
+            <div className="unlock-reveal">
+              <span className="unlock-reveal__label">✦ {pick(CS.unlockedThisRun)} ✦</span>
+              <div className="unlock-reveal__list">
+                {unlocks.map((u, i) => {
+                  const s = getStageById(u.stageId);
+                  return (
+                    <div
+                      key={`${u.kind}-${u.stageId}`}
+                      className={`unlock-card unlock-card--${u.kind}`}
+                      style={{ animationDelay: `${600 + i * 260}ms` }}
+                    >
+                      <span className="unlock-card__lock" aria-hidden="true">
+                        <span className="unlock-card__shackle" />
+                        <span className="unlock-card__body" />
+                      </span>
+                      <span className="unlock-card__text">
+                        <span className="unlock-card__title">
+                          {pick(u.kind === 'endless' ? CS.unlockEndlessTitle : CS.unlockTitle)}
+                        </span>
+                        <span className="unlock-card__desc">
+                          {fmt(pick(u.kind === 'endless' ? CS.unlockEndless : CS.unlockCampaign), {
+                            stage: pick(s.name),
+                          })}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="gold-breakdown">
             <div className="gold-breakdown__row">
@@ -185,7 +266,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
 
             <button
               type="button"
-              className="btn-gold"
+              className={onNextStage && result.victory ? 'btn-velvet' : 'btn-gold'}
               onClick={() => {
                 soundEngine.playUiClick();
                 onPlayAgain();
@@ -193,6 +274,19 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             >
               ⚔ {pick({ 'zh-TW': '再戰一場', en: 'Play Again', ja: 'もう一度出撃' })}
             </button>
+
+            {onNextStage && result.victory && (
+              <button
+                type="button"
+                className="btn-gold result-next-btn"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onNextStage();
+                }}
+              >
+                ➜ {pick(CS.nextStage)}
+              </button>
+            )}
           </div>
         </div>
       </div>
