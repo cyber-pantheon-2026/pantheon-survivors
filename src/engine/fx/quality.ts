@@ -38,42 +38,46 @@ export interface RenderQuality {
   maxDpr: number;
   /** particle count multiplier for presets */
   particleScale: number;
+  /** hard backing-store pixel budget (width * height * dpr^2) */
+  maxPixels: number;
 }
 
 const HIGH: RenderQuality = {
   level: 'high',
-  particleCap: 1400,
-  damageNumberCap: 96,
-  lightmapScale: 0.35,
-  maxLights: 72,
+  particleCap: 420,
+  damageNumberCap: 64,
+  lightmapScale: 0.25,
+  maxLights: 32,
   bloom: true,
-  fogLayers: 2,
+  fogLayers: 1,
   ySort: true,
   trails: true,
   ambient: true,
   decals: true,
   shakeScale: 1,
   flashScale: 1,
-  maxDpr: 2,
-  particleScale: 1,
+  maxDpr: 1.25,
+  particleScale: 0.75,
+  maxPixels: 1_250_000,
 };
 
 const LOW: RenderQuality = {
   level: 'low',
-  particleCap: 450,
-  damageNumberCap: 40,
-  lightmapScale: 0.25,
-  maxLights: 24,
+  particleCap: 260,
+  damageNumberCap: 36,
+  lightmapScale: 0.2,
+  maxLights: 16,
   bloom: false,
-  fogLayers: 1,
+  fogLayers: 0,
   ySort: false,
   trails: false,
   ambient: false,
   decals: true,
   shakeScale: 0.45,
   flashScale: 0.4,
-  maxDpr: 1.25,
-  particleScale: 0.45,
+  maxDpr: 1.0,
+  particleScale: 0.4,
+  maxPixels: 920_000,
 };
 
 /** Live settings object (mutated in place — safe to cache the reference). */
@@ -99,10 +103,18 @@ export function setReduceEffects(reduce: boolean): void {
   setRenderQuality(reduce ? 'low' : 'high');
 }
 
-/** DPR the canvas should use for the current quality (≤ 2 always). */
-export function renderDpr(): number {
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  return Math.min(dpr, renderQuality.maxDpr, 2);
+/**
+ * DPR the canvas should use for the current quality (bounded by maxDpr, 1.5,
+ * optional adaptive scaleMul, and maxPixels when viewport dimensions are given).
+ */
+export function renderDpr(width?: number, height?: number, scaleMul = 1): number {
+  const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  let dpr = Math.min(deviceDpr, renderQuality.maxDpr, 1.5) * scaleMul;
+  if (width && height && width > 0 && height > 0) {
+    const pixelCapDpr = Math.sqrt(renderQuality.maxPixels / (width * height));
+    if (pixelCapDpr < dpr) dpr = pixelCapDpr;
+  }
+  return Math.max(0.65, dpr);
 }
 
 // apply URL override at module load

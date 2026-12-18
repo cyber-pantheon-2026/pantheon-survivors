@@ -5,10 +5,14 @@ import type { WeaponKind } from '../types/game';
  * Zero external audio assets; includes per-event cooldown throttling and a
  * master dynamics compressor so dense bullet-heaven combat never clips.
  */
+const MAX_ACTIVE_VOICES = 14;
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private activeVoices = 0;
   private muted = false;
   private volume = 0.65;
   private lastPlayed = new Map<string, number>();
@@ -41,6 +45,7 @@ export class SoundEngine {
 
         this.compressor.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
+        this.ensureNoiseBuffer(this.ctx);
       } catch {
         this.ctx = null;
         return null;
@@ -51,6 +56,20 @@ export class SoundEngine {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private ensureNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
   }
 
   private getOutputNode(): AudioNode | null {
@@ -99,6 +118,13 @@ export class SoundEngine {
     osc.connect(gain);
     gain.connect(out);
 
+    this.activeVoices += 1;
+    osc.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+      osc.disconnect();
+      gain.disconnect();
+    };
+
     osc.start(t0);
     osc.stop(t1 + 0.015);
   }
@@ -114,24 +140,21 @@ export class SoundEngine {
     const out = this.getOutputNode();
     if (!ctx || !out) return;
 
-    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
-    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-
+    const buffer = this.ensureNoiseBuffer(ctx);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
+    if (durationSec > buffer.duration) {
+      src.loop = true;
+    }
 
     const filter = ctx.createBiquadFilter();
     filter.type = filterType;
-    filter.frequency.setValueAtTime(filterFreq, ctx.currentTime + delaySec);
-    filter.Q.setValueAtTime(1.8, ctx.currentTime + delaySec);
-
-    const gain = ctx.createGain();
     const t0 = ctx.currentTime + delaySec;
     const t1 = t0 + durationSec;
+    filter.frequency.setValueAtTime(filterFreq, t0);
+    filter.Q.setValueAtTime(1.8, t0);
+
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, t1);
@@ -140,8 +163,18 @@ export class SoundEngine {
     filter.connect(gain);
     gain.connect(out);
 
-    src.start(t0);
-    src.stop(t1 + 0.015);
+    const maxOffset = Math.max(0, buffer.duration - durationSec);
+    const offset = maxOffset > 0 ? Math.random() * maxOffset : 0;
+
+    this.activeVoices += 1;
+    src.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+      src.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+
+    src.start(t0, offset, durationSec);
   }
 
   public unlock(): void {
@@ -179,6 +212,7 @@ export class SoundEngine {
   }
 
   public playAttack(kind: WeaponKind): void {
+    if (this.activeVoices >= MAX_ACTIVE_VOICES) return;
     if (!this.canPlay(`atk:${kind}`, 95)) return;
 
     switch (kind) {
@@ -218,12 +252,14 @@ export class SoundEngine {
   }
 
   public playHit(): void {
+    if (this.activeVoices >= MAX_ACTIVE_VOICES) return;
     if (!this.canPlay('hit', 55)) return;
     const jitter = 0.92 + Math.random() * 0.18;
     this.playTone(190 * jitter, 95 * jitter, 0.055, 'triangle', 0.075);
   }
 
   public playKill(): void {
+    if (this.activeVoices >= MAX_ACTIVE_VOICES) return;
     if (!this.canPlay('kill', 65)) return;
     const jitter = 0.94 + Math.random() * 0.16;
     this.playTone(320 * jitter, 580 * jitter, 0.08, 'sine', 0.07);
@@ -231,6 +267,7 @@ export class SoundEngine {
   }
 
   public playXp(): void {
+    if (this.activeVoices >= MAX_ACTIVE_VOICES) return;
     if (!this.canPlay('xp', 45)) return;
     const scale = [587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
     const freq = scale[this.xpPitchStep % scale.length];

@@ -270,8 +270,9 @@ export function renderGameFrameFx(
         ? fx.facing.update(world.faceX, world.faceY)
         : fx.facing.update(p.vx, p.vy);
 
-  ctx.save();
-  if (so.rot !== 0) {
+  const hasRot = Math.abs(so.rot) > 0.0002;
+  if (hasRot) {
+    ctx.save();
     ctx.translate(halfW, halfH);
     ctx.rotate(so.rot);
     ctx.translate(-halfW, -halfH);
@@ -306,8 +307,11 @@ export function renderGameFrameFx(
     if (big) scratchBosses.push(e);
     else scratchVisible.push(e);
   }
-  if (renderQuality.ySort && scratchVisible.length > 1) scratchVisible.sort(byY);
+  if (renderQuality.ySort && scratchVisible.length > 1 && scratchVisible.length <= 260) {
+    scratchVisible.sort(byY);
+  }
   const custom = hooks.drawEnemy && hooks.drawEnemy !== drawEnemyLegacy ? hooks.drawEnemy : null;
+  const drawMobShadows = scratchVisible.length <= 160;
   for (let i = 0; i < scratchVisible.length; i++) {
     const e = scratchVisible[i];
     if (custom) {
@@ -315,7 +319,7 @@ export function renderGameFrameFx(
       continue;
     }
     const [sx, sy] = fx.enemySprings.xy(e.id);
-    drawEnemyFast(ctx, e, time, sx, sy);
+    drawEnemyFast(ctx, e, time, sx, sy, drawMobShadows);
   }
   if (scratchBosses.length > 1) scratchBosses.sort(byY);
   for (let i = 0; i < scratchBosses.length; i++) {
@@ -360,7 +364,7 @@ export function renderGameFrameFx(
   fx.particles.draw(ctx, vb.minX, vb.minY, vb.maxX, vb.maxY);
   fx.damage.draw(ctx);
   ctx.restore();
-  ctx.restore(); // shake rotation
+  if (hasRot) ctx.restore(); // shake rotation
 
   // 5) screen overlays / indicators / joystick (never shaken, never darkened)
   fx.spectacle.drawScreen(ctx, width, height, camX, camY, time);
@@ -379,6 +383,7 @@ export function renderGameFrameFx(
   fx.stats.lastMs = dt;
   fx.stats.renderMs = fx.stats.renderMs === 0 ? dt : fx.stats.renderMs * 0.92 + dt * 0.08;
   fx.stats.particles = fx.particles.count;
+  fx.stats.lights = fx.lightingEnabled ? fx.atmosphere.lastLightCount : 0;
 }
 
 /** Subtle crimson pulse on the screen edges while the final boss is alive (count-up phase). */

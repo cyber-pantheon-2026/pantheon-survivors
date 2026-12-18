@@ -244,9 +244,37 @@ export function drawSanctuaryAura(ctx: CanvasRenderingContext2D, state: RenderFr
 }
 
 // ---------------------------------------------------------------- ground effects
+const scratchMeteorZones: EffectEntity[] = [];
+
 export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
   const { effects, time } = state;
   const n = state.effectCount ?? effects.length;
+  let mzCount = 0;
+
+  // Pass 1: collect meteor zones so we toggle globalCompositeOperation at most once
+  for (let i = 0; i < n; i++) {
+    const ef = effects[i];
+    if (ef.kind === 'meteor_zone') {
+      scratchMeteorZones[mzCount++] = ef;
+    }
+  }
+
+  if (mzCount > 0) {
+    const glow = getGlowSprite('#f59e0b', 0.2, 128);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < mzCount; i++) {
+      const ef = scratchMeteorZones[i];
+      const progress = 1 - ef.life / ef.maxLife;
+      const fade = Math.min(1, ef.life / 0.5, progress * 5 + 0.2);
+      const r = ef.radius;
+      ctx.globalAlpha = fade * 0.75;
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  // Pass 2: all source-over ground rings & ember butterflies
   for (let i = 0; i < n; i++) {
     const ef = effects[i];
     const progress = 1 - ef.life / ef.maxLife;
@@ -254,10 +282,6 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
     if (ef.kind === 'meteor_zone') {
       const fade = Math.min(1, ef.life / 0.5, progress * 5 + 0.2);
       const r = ef.radius;
-      ctx.globalAlpha = fade * 0.75;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(getGlowSprite('#f59e0b', 0.2, 128), ef.x - r, ef.y - r, r * 2, r * 2);
-      ctx.globalCompositeOperation = 'source-over';
       ctx.strokeStyle = ef.accentColor;
       ctx.lineWidth = 2;
       ctx.globalAlpha = fade * (0.5 + 0.25 * Math.sin(time * 8 + ef.id));
@@ -476,10 +500,58 @@ function getChestSprite(tier: string): HTMLCanvasElement {
   );
 }
 
+const scratchChests: PickupEntity[] = [];
+const scratchChestY: number[] = [];
+
+function drawRewardChestBody(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  tier: string,
+  time: number
+): void {
+  const style = CHEST_TIER_COLOR[tier] ?? CHEST_TIER_COLOR.common;
+  const spr = getChestSprite(tier);
+  const S = PICKUP_SPRITE_SCALE;
+  const w = spr.width / S;
+  const h = spr.height / S;
+  ctx.drawImage(spr, x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = style.trim;
+  drawFourPointStar(ctx, x + 16 + Math.sin(time * 2) * 3, y - 13, 5, 1.5, time * 2);
+  ctx.fill();
+  drawFourPointStar(ctx, x - 16, y - 9 + Math.cos(time * 2.3) * 3, 3.5, 1.2, -time * 2.5);
+  ctx.fill();
+}
+
+function drawRewardChestAdditive(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  tier: string,
+  time: number,
+  seed: number
+): void {
+  const style = CHEST_TIER_COLOR[tier] ?? CHEST_TIER_COLOR.common;
+  const big = tier === 'legendary' || tier === 'epic';
+  const pulse = 0.8 + 0.2 * Math.sin(time * 5 + seed);
+  // light beam from the sky (baked)
+  const beam = getBeamSprite(style.glow);
+  const bw = big ? 46 : 34;
+  const bh = big ? 360 : 260;
+  ctx.globalAlpha = (big ? 0.55 : 0.4) * pulse;
+  ctx.drawImage(beam, x - bw * 0.5, y - bh + 6, bw, bh);
+  const gr = (big ? 48 : 36) * pulse;
+  ctx.globalAlpha = 0.75;
+  ctx.drawImage(getGlowSprite(style.glow, 0.15, 64), x - gr, y - gr, gr * 2, gr * 2);
+}
+
 export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
   const { pickups, time } = state;
   const n = state.pickupCount ?? pickups.length;
   const S = PICKUP_SPRITE_SCALE;
+  let chestCount = 0;
+
+  // Pass 1: draw all pickup bodies in source-over (zero composite-mode toggling)
   for (let i = 0; i < n; i++) {
     const p = pickups[i];
     if (p.x < viewBounds.minX || p.x > viewBounds.maxX || p.y < viewBounds.minY || p.y > viewBounds.maxY) continue;
@@ -487,7 +559,10 @@ export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameSta
     const px = p.x;
     const py = p.y + bob;
     if (p.kind === 'chest') {
-      drawRewardChest(ctx, px, py, p.chestTier ?? 'common', time, p.id);
+      drawRewardChestBody(ctx, px, py, p.chestTier ?? 'common', time);
+      scratchChests[chestCount] = p;
+      scratchChestY[chestCount] = py;
+      chestCount++;
       continue;
     }
     const spr = getPickupSprite(p.kind);
@@ -509,6 +584,17 @@ export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameSta
     }
     ctx.drawImage(spr, px - w * 0.5, py - h * 0.5, w, h);
   }
+
+  // Pass 2: switch to lighter ONCE at the end only if any chests are visible
+  if (chestCount > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < chestCount; i++) {
+      const p = scratchChests[i];
+      drawRewardChestAdditive(ctx, p.x, scratchChestY[i], p.chestTier ?? 'common', time, p.id);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
 }
 
 /** Reward chest: tiered body + pulsing glow + sky light beam + sparkles. */
@@ -520,31 +606,11 @@ export function drawRewardChest(
   time: number,
   seed: number
 ): void {
-  const style = CHEST_TIER_COLOR[tier] ?? CHEST_TIER_COLOR.common;
-  const big = tier === 'legendary' || tier === 'epic';
-  const pulse = 0.8 + 0.2 * Math.sin(time * 5 + seed);
   ctx.globalCompositeOperation = 'lighter';
-  // light beam from the sky (baked)
-  const beam = getBeamSprite(style.glow);
-  const bw = big ? 46 : 34;
-  const bh = big ? 360 : 260;
-  ctx.globalAlpha = (big ? 0.55 : 0.4) * pulse;
-  ctx.drawImage(beam, x - bw * 0.5, y - bh + 6, bw, bh);
-  const gr = (big ? 48 : 36) * pulse;
-  ctx.globalAlpha = 0.75;
-  ctx.drawImage(getGlowSprite(style.glow, 0.15, 64), x - gr, y - gr, gr * 2, gr * 2);
+  drawRewardChestAdditive(ctx, x, y, tier, time, seed);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  const spr = getChestSprite(tier);
-  const S = PICKUP_SPRITE_SCALE;
-  const w = spr.width / S;
-  const h = spr.height / S;
-  ctx.drawImage(spr, x - w / 2, y - h / 2, w, h);
-  ctx.fillStyle = style.trim;
-  drawFourPointStar(ctx, x + 16 + Math.sin(time * 2) * 3, y - 13, 5, 1.5, time * 2);
-  ctx.fill();
-  drawFourPointStar(ctx, x - 16, y - 9 + Math.cos(time * 2.3) * 3, 3.5, 1.2, -time * 2.5);
-  ctx.fill();
+  drawRewardChestBody(ctx, x, y, tier, time);
 }
 
 /** Soft vertical light-column sprite (bottom bright, top fades). */
@@ -883,7 +949,8 @@ export function drawEnemyFast(
   e: EnemyEntity,
   time: number,
   sx = 1,
-  sy = 1
+  sy = 1,
+  drawShadow = true
 ): void {
   // defensive clamp (springs are clamped too; never let a bad value smear the screen)
   sx = sx > 1.6 ? 1.6 : sx < 0.55 ? 0.55 : sx || 1;
@@ -895,10 +962,12 @@ export function drawEnemyFast(
   const frame = frameIndex(arch.shape, time, e.animPhase);
   const baked = bakeEnemyFrame(arch, rq, frame, e.facingX < 0);
   const k = (r / rq) * 1;
-  // contact shadow (pre-baked ellipse)
-  const sw = r * 1.9;
-  const sh = r * 0.75;
-  ctx.drawImage(getShadowSprite(), e.x - sw * 0.5, e.y + r * 0.78 - sh * 0.5, sw, sh);
+  // contact shadow (pre-baked ellipse; skipped in dense 160+ enemy hordes where shadows occlude)
+  if (drawShadow) {
+    const sw = r * 1.9;
+    const sh = r * 0.75;
+    ctx.drawImage(getShadowSprite(), e.x - sw * 0.5, e.y + r * 0.78 - sh * 0.5, sw, sh);
+  }
   // elite / buffed underglow
   if (e.elite || e.buffed) {
     const gr = r * 2.1;
@@ -1212,13 +1281,13 @@ function getEnemyBulletSprite(color: string, core: string): HTMLCanvasElement {
 export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFrameState, viewBounds: ViewBounds): void {
   const { projectiles, enemyProjectiles, time } = state;
   const n = state.projectileCount ?? projectiles.length;
-  const trails = renderQuality.trails;
+  const trails = renderQuality.trails && n <= 40;
   const minX = viewBounds.minX - 80;
   const maxX = viewBounds.maxX + 80;
   const minY = viewBounds.minY - 80;
   const maxY = viewBounds.maxY + 80;
 
-  // pass 1: trails as one polyline each (single stroke per projectile)
+  // pass 1: trails as one polyline each (single stroke per projectile; skipped when n > 40)
   if (trails) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -1237,21 +1306,31 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFram
     ctx.globalAlpha = 1;
   }
 
-  // pass 2: baked bodies
+  // pass 2: baked bodies (single resetWorldTransform at end instead of per-projectile reset)
+  let transformDirty = false;
   for (let i = 0; i < n; i++) {
     const p = projectiles[i];
     if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
     const c = getProjectileSprite(p);
     const w = projW;
     const h = projH;
-    let angle = p.angle;
-    if (p.kind === 'star_bolt') angle = time * 10 + p.id;
-    else if (p.kind === 'prism_boomerang') angle = p.spinAngle ?? time * 14;
     if (p.kind === 'star_bolt' && renderQuality.level === 'low') {
-      ctx.drawImage(c, p.x - w / 2, p.y - h / 2, w, h);
+      if (transformDirty) {
+        resetWorldTransform(ctx);
+        transformDirty = false;
+      }
+      ctx.drawImage(c, p.x - w * 0.5, p.y - h * 0.5, w, h);
     } else {
-      drawRotated(ctx, c, p.x, p.y, angle, w, h);
+      let angle = p.angle;
+      if (p.kind === 'star_bolt') angle = time * 10 + p.id;
+      else if (p.kind === 'prism_boomerang') angle = p.spinAngle ?? time * 14;
+      setLocalTransform(ctx, p.x, p.y, angle);
+      ctx.drawImage(c, -w * 0.5, -h * 0.5, w, h);
+      transformDirty = true;
     }
+  }
+  if (transformDirty) {
+    resetWorldTransform(ctx);
   }
 
   // enemy bullets: one blit each

@@ -183,14 +183,24 @@ export class ParticlePool {
             break;
           }
           case 'ember': {
-            // glow sprite + hot core; flickers
+            // glow sprite + hot core; fast rect path in dense bursts to avoid additive texture fill-rate stalls
             const flick = 0.75 + 0.25 * Math.sin(this.rot[i] * 9 + i);
-            const r = s * (0.6 + 0.6 * t) * 3;
-            ctx.globalAlpha = t * flick;
-            ctx.drawImage(getGlowSprite(col, 0.15), px - r, py - r, r * 2, r * 2);
-            ctx.fillStyle = '#fff6df';
-            ctx.globalAlpha = t * 0.9;
-            ctx.fillRect(px - 0.75, py - 0.75, 1.5, 1.5);
+            if (this.count > 160) {
+              const hs = s * (0.9 + 0.6 * t);
+              ctx.globalAlpha = t * flick * 0.75;
+              ctx.fillStyle = col;
+              ctx.fillRect(px - hs, py - hs, hs * 2, hs * 2);
+              ctx.fillStyle = '#fff6df';
+              ctx.globalAlpha = t * 0.9;
+              ctx.fillRect(px - 0.75, py - 0.75, 1.5, 1.5);
+            } else {
+              const r = s * (0.6 + 0.6 * t) * 3;
+              ctx.globalAlpha = t * flick;
+              ctx.drawImage(getGlowSprite(col, 0.15), px - r, py - r, r * 2, r * 2);
+              ctx.fillStyle = '#fff6df';
+              ctx.globalAlpha = t * 0.9;
+              ctx.fillRect(px - 0.75, py - 0.75, 1.5, 1.5);
+            }
             break;
           }
           case 'ring': {

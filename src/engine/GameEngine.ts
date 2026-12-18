@@ -97,7 +97,7 @@ interface SimProjectile extends ProjectileEntity {
 
 // ---- tuning / caps ----
 const STEP_SEC = 1 / 60;
-const MAX_STEPS_PER_FRAME = 5;
+const MAX_STEPS_PER_FRAME = 3;
 const BASE_WEAPON_SLOTS = 4;
 const BASE_PASSIVE_SLOTS = 4;
 const MAX_SLOTS = 6;
@@ -173,6 +173,11 @@ export class GameEngine {
   private width = 1280;
   private height = 720;
   private dpr = 1;
+  private adaptiveScale = 1.0;
+  private lowFpsTimer = 0;
+  private highFpsTimer = 0;
+  private realFrameMs = 16.67;
+  private lastAdaptiveResizeMs = -Infinity;
 
   // Lifecycle & timing
   private rafId: number | null = null;
@@ -350,7 +355,10 @@ export class GameEngine {
     options?: GameEngineOptions
   ) {
     this.canvas = canvas;
-    const context = canvas.getContext('2d');
+    const context =
+      canvas.getContext('2d', { alpha: false, desynchronized: true }) ??
+      canvas.getContext('2d', { alpha: false }) ??
+      canvas.getContext('2d');
     if (!context) {
       throw new Error('Could not acquire 2D rendering context for Pantheon Survivors');
     }
@@ -567,7 +575,7 @@ export class GameEngine {
   public resize(width: number, height: number): void {
     this.width = Math.max(320, Math.floor(width));
     this.height = Math.max(240, Math.floor(height));
-    this.dpr = Math.min(2, renderDpr());
+    this.dpr = Math.min(2, renderDpr(this.width, this.height, this.adaptiveScale));
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
@@ -996,6 +1004,38 @@ export class GameEngine {
         this.currentFps = Math.round(this.fpsSamples / this.fpsAccum);
         this.fpsAccum = 0;
         this.fpsSamples = 0;
+      }
+    }
+
+    // Adaptive resolution governor (active gameplay only, skip first 1.5s warmup)
+    if (!this.isPaused() && !this.ended && rawDt > 0 && rawDt < 0.5) {
+      this.realFrameMs = this.realFrameMs * 0.92 + rawDt * 1000 * 0.08;
+      if (this.elapsedSec >= 1.5) {
+        if (this.realFrameMs > 23 && this.adaptiveScale > 0.72) {
+          this.lowFpsTimer += rawDt;
+          this.highFpsTimer = 0;
+          if (this.lowFpsTimer >= 1.5 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
+            this.adaptiveScale = this.adaptiveScale > 0.85 ? 0.85 : 0.72;
+            this.lowFpsTimer = 0;
+            this.lastAdaptiveResizeMs = nowMs;
+            this.resize(this.width, this.height);
+          }
+        } else if (this.realFrameMs < 17.5 && this.adaptiveScale < 1.0) {
+          this.highFpsTimer += rawDt;
+          this.lowFpsTimer = 0;
+          if (this.highFpsTimer >= 4.0 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
+            this.adaptiveScale = this.adaptiveScale < 0.85 ? 0.85 : 1.0;
+            this.highFpsTimer = 0;
+            this.lastAdaptiveResizeMs = nowMs;
+            this.resize(this.width, this.height);
+          }
+        } else {
+          this.lowFpsTimer = 0;
+          this.highFpsTimer = 0;
+        }
+      } else {
+        this.lowFpsTimer = 0;
+        this.highFpsTimer = 0;
       }
     }
 
