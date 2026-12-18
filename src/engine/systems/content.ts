@@ -244,14 +244,6 @@ export const FALLBACK_EVENTS: Record<string, GameEventDef> = {
 // ---------------- Hazards ----------------
 
 const HAZARD_BY_TILE: Record<string, StageHazardDef> = {
-  cathedral: {
-    kind: 'light_beams',
-    name: L('彩窗光束', 'Stained-Glass Beams', 'ステンドグラスの光'),
-    description: L('掃過的光束：紅光灼傷、金光治癒。', 'Sweeping beams: crimson burns, gold heals.', '掃引する光：紅は焼き、金は癒す。'),
-    color: '#f472b6',
-    accentColor: '#fde68a',
-    params: { count: 3, width: 46, length: 900, speed: 0.32, damage: 9, heal: 4, tickSec: 0.5, healRatio: 0.34 },
-  },
   circuit: {
     kind: 'laser_grid',
     name: L('雷射網格', 'Laser Grid', 'レーザーグリッド'),
@@ -447,7 +439,6 @@ export function resolveStageContent(stage: StageDef): ResolvedStageContent {
 
 export function isHazardKind(k: string): k is HazardKind {
   return (
-    k === 'light_beams' ||
     k === 'laser_grid' ||
     k === 'water_current' ||
     k === 'meteor_impacts' ||

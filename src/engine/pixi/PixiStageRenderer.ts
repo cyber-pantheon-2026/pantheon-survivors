@@ -1553,7 +1553,7 @@ export class PixiGameRenderer {
             glow.rotation = 0;
           }
         }
-      } else if ((h.kind === 'light_beams' || h.kind === 'laser_grid') && h.phase === 'warn') {
+      } else if (h.kind === 'laser_grid' && h.phase === 'warn') {
         if (!validPoint(h.x, h.y) || !Number.isFinite(h.length) || h.length <= 0 || !Number.isFinite(h.width) || h.width <= 0) {
           continue;
         }
@@ -1563,19 +1563,9 @@ export class PixiGameRenderer {
         const uy = s * h.length * 0.5;
         const nx = -s * h.width * 0.5;
         const ny = c * h.width * 0.5;
-        const isDangerBeam = h.kind === 'light_beams' && !h.heal;
-        const isHealBeam = h.kind === 'light_beams' && h.heal;
-        const colHex =
-          h.kind === 'laser_grid'
-            ? 0xff2a6d
-            : isHealBeam
-              ? 0x4ade80
-              : isDangerBeam
-                ? 0xf43f5e
-                : parseHexColor(h.color, 0xfbbf24);
-        const borderHex = isDangerBeam ? 0xfda4af : isHealBeam ? 0x86efac : colHex;
+        const colHex = 0xff2a6d;
         const p = Math.max(0, Math.min(1, h.progress));
-        const fillBase = isDangerBeam ? 0.16 + 0.18 * p : 0.09 + 0.13 * p;
+        const fillBase = 0.09 + 0.13 * p;
 
         // Lane fill
         g.moveTo(h.x - ux + nx, h.y - uy + ny)
@@ -1585,42 +1575,18 @@ export class PixiGameRenderer {
           .closePath()
           .fill({ color: colHex, alpha: fillBase });
 
-        // Pulsing edge borders (vivid dashed + solid crimson-rose rails for damaging light_beams)
+        // Pulsing edge borders
         const blink = p > 0.7 ? (Math.floor(time * 18) % 2 === 0 ? 1 : 0.4) : 0.72 + 0.22 * Math.sin(time * 10 + h.id);
-        if (isDangerBeam) {
-          const dashCount = Math.max(6, Math.min(24, Math.floor(h.length / 44)));
-          const dashCol = p > 0.78 && Math.floor(time * 20) % 2 === 0 ? 0xfff1f2 : borderHex;
-          for (let d = 0; d < dashCount; d += 2) {
-            const t0 = d / dashCount;
-            const t1 = Math.min(1, (d + 1.15) / dashCount);
-            const ax = h.x - ux + ux * 2 * t0;
-            const ay = h.y - uy + uy * 2 * t0;
-            const bx = h.x - ux + ux * 2 * t1;
-            const by = h.y - uy + uy * 2 * t1;
-            g.moveTo(ax + nx, ay + ny)
-              .lineTo(bx + nx, by + ny)
-              .moveTo(ax - nx, ay - ny)
-              .lineTo(bx - nx, by - ny)
-              .stroke({ width: 3.2, color: dashCol, alpha: blink * (0.65 + 0.35 * p) });
-          }
-          // Subtle continuous inner crimson rail so exact hitbox edge is unmistakable
-          g.moveTo(h.x - ux + nx, h.y - uy + ny)
-            .lineTo(h.x + ux + nx, h.y + uy + ny)
-            .moveTo(h.x - ux - nx, h.y - uy - ny)
-            .lineTo(h.x + ux - nx, h.y + uy - ny)
-            .stroke({ width: 1.4, color: 0xf43f5e, alpha: 0.45 + 0.35 * p });
-        } else {
-          g.moveTo(h.x - ux + nx, h.y - uy + ny)
-            .lineTo(h.x + ux + nx, h.y + uy + ny)
-            .moveTo(h.x - ux - nx, h.y - uy - ny)
-            .lineTo(h.x + ux - nx, h.y + uy - ny)
-            .stroke({ width: 2.2, color: borderHex, alpha: blink * (0.45 + 0.5 * p) });
-        }
+        g.moveTo(h.x - ux + nx, h.y - uy + ny)
+          .lineTo(h.x + ux + nx, h.y + uy + ny)
+          .moveTo(h.x - ux - nx, h.y - uy - ny)
+          .lineTo(h.x + ux - nx, h.y + uy - ny)
+          .stroke({ width: 2.2, color: colHex, alpha: blink * (0.45 + 0.5 * p) });
 
         // Center charge progress bar
         g.moveTo(h.x - ux, h.y - uy)
           .lineTo(h.x - ux + ux * 2 * p, h.y - uy + uy * 2 * p)
-          .stroke({ width: isDangerBeam ? 2.6 : 1.8, color: borderHex, alpha: 0.92 });
+          .stroke({ width: 1.8, color: colHex, alpha: 0.92 });
       }
     }
   }
@@ -1635,54 +1601,7 @@ export class PixiGameRenderer {
     if (!list || list.length === 0) return;
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
-      if (h.kind === 'light_beams' && h.phase === 'active') {
-        if (!validPoint(h.x, h.y) || !Number.isFinite(h.length) || h.length <= 0 || !Number.isFinite(h.width) || h.width <= 0) {
-          continue;
-        }
-        const c = Math.cos(h.angle);
-        const s = Math.sin(h.angle);
-        const ux = c * h.length * 0.5;
-        const uy = s * h.length * 0.5;
-        const nx = -s * h.width * 0.5;
-        const ny = c * h.width * 0.5;
-        const fade = Math.max(0.65, Math.min(1, h.progress));
-        const flick = 0.88 + 0.12 * Math.sin(time * 14 + h.id);
-
-        if (h.heal) {
-          // Clear emerald green healing beam
-          g.moveTo(h.x - ux, h.y - uy)
-            .lineTo(h.x + ux, h.y + uy)
-            .stroke({ width: h.width * 1.18, color: 0x4ade80, alpha: 0.34 * fade * flick });
-          g.moveTo(h.x - ux, h.y - uy)
-            .lineTo(h.x + ux, h.y + uy)
-            .stroke({ width: h.width * 0.78, color: 0x4ade80, alpha: 0.58 * fade });
-          g.moveTo(h.x - ux, h.y - uy)
-            .lineTo(h.x + ux, h.y + uy)
-            .stroke({ width: Math.max(3, h.width * 0.24), color: 0xdcfce7, alpha: 0.82 * fade });
-          g.moveTo(h.x - ux + nx, h.y - uy + ny)
-            .lineTo(h.x + ux + nx, h.y + uy + ny)
-            .moveTo(h.x - ux - nx, h.y - uy - ny)
-            .lineTo(h.x + ux - nx, h.y + uy - ny)
-            .stroke({ width: 2.4, color: 0x86efac, alpha: 0.85 * fade });
-        } else {
-          // Unmistakable vivid crimson-rose danger lane (NEVER blends into decorative god-rays!)
-          g.moveTo(h.x - ux, h.y - uy)
-            .lineTo(h.x + ux, h.y + uy)
-            .stroke({ width: h.width * 1.24, color: 0xf43f5e, alpha: 0.36 * fade * flick });
-          g.moveTo(h.x - ux, h.y - uy)
-            .lineTo(h.x + ux, h.y + uy)
-            .stroke({ width: h.width * 0.9, color: 0xf43f5e, alpha: 0.78 * fade });
-          g.moveTo(h.x - ux, h.y - uy)
-            .lineTo(h.x + ux, h.y + uy)
-            .stroke({ width: Math.max(3, h.width * 0.22), color: 0xffe4e6, alpha: 0.88 * fade });
-          // Crisp rose-pink edge borders marking exact lethal lane boundaries
-          g.moveTo(h.x - ux + nx, h.y - uy + ny)
-            .lineTo(h.x + ux + nx, h.y + uy + ny)
-            .moveTo(h.x - ux - nx, h.y - uy - ny)
-            .lineTo(h.x + ux - nx, h.y + uy - ny)
-            .stroke({ width: 3.2, color: 0xfda4af, alpha: 0.94 * fade });
-        }
-      } else if (h.kind === 'laser_grid' && h.phase === 'active') {
+      if (h.kind === 'laser_grid' && h.phase === 'active') {
         const c = Math.cos(h.angle);
         const s = Math.sin(h.angle);
         const ux = c * h.length * 0.5;

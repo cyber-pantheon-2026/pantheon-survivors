@@ -836,7 +836,6 @@ export interface EventScheduleDef {
 // ---------------- Stage hazards & environment ----------------
 
 export type HazardKind =
-  | 'light_beams'     // stage 1: sweeping stained-glass beams (damage or heal zones)
   | 'laser_grid'      // stage 2: moving laser lanes (telegraph -> active)
   | 'water_current'   // stage 3: directional current pushing player (+ reduced vision)
   | 'meteor_impacts'  // stage 4: telegraphed impacts (+ low-gravity drift)

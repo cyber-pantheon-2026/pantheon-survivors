@@ -235,18 +235,10 @@ export class PixiAtmosphere {
       for (let i = 0; i < w.hazards.length; i++) {
         const h = w.hazards[i];
         if (h.phase !== 'active') continue;
-        const r =
-          h.kind === 'light_beams' || h.kind === 'laser_grid'
-            ? Math.max(h.width * 3, 120)
-            : h.radius * 1.4;
+        const r = h.kind === 'laser_grid' ? Math.max(h.width * 3, 120) : h.radius * 1.4;
         if (h.x + r > minX && h.x - r < maxX && h.y + r > minY && h.y - r < maxY) {
-          const lightHex =
-            h.kind === 'light_beams'
-              ? h.heal
-                ? 0x4ade80
-                : 0xf43f5e
-              : parseHexColor(h.color, 0xfbbf24);
-          this.addLight(h.x, h.y, r, lightHex, h.kind === 'light_beams' && !h.heal ? 0.92 : 0.72);
+          const lightHex = parseHexColor(h.color, 0xfbbf24);
+          this.addLight(h.x, h.y, r, lightHex, 0.72);
         }
       }
       if (w.merchantShrine) {

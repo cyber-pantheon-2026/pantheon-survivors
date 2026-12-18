@@ -9,11 +9,9 @@ import type { TelegraphSystem } from './telegraphs';
 
 const TAU = Math.PI * 2;
 const SCRATCH: EnemyEntity[] = [];
-const BEAM_WARN_SEC = 1.4;
 const PILLAR_WARN_SEC = 1.0;
 
 const HAZARD_LABELS = {
-  light_beams: { 'zh-TW': '紅光射線', en: 'Crimson Beam', ja: '紅光ビーム' },
   laser_grid: { 'zh-TW': '雷射網格', en: 'Laser Grid', ja: 'レーザー格子' },
   meteor_impacts: { 'zh-TW': '隕石衝擊', en: 'Meteor Impact', ja: '隕石衝撃' },
   divine_pillars: { 'zh-TW': '神罰光柱', en: 'Divine Pillar', ja: '神罰の柱' },
@@ -45,7 +43,7 @@ function closestPointOnSegment(
 function makeState(): HazardState {
   return {
     id: 0,
-    kind: 'light_beams',
+    kind: 'laser_grid',
     x: 0,
     y: 0,
     radius: 0,
@@ -138,9 +136,6 @@ export class HazardDirector {
     if (tick) this.tickTimer = p.tickSec ?? 0.5;
 
     switch (d.kind) {
-      case 'light_beams':
-        this.updateBeams(dt, host, k, tick);
-        break;
       case 'laser_grid':
         this.updateLasers(dt, host, k);
         break;
@@ -156,58 +151,6 @@ export class HazardDirector {
       case 'gravity_wells':
         this.updateWells(dt, host, k, tick);
         break;
-    }
-  }
-
-  private updateBeams(dt: number, host: SimHost, k: number, tick: boolean): void {
-    const p = this.def!.params;
-    const n = Math.max(1, Math.round((p.count ?? 3) * Math.min(1.6, k)));
-    this.ensure(n, host);
-    const len = p.length ?? 900;
-    const w = p.width ?? 46;
-    const speed = (p.speed ?? 0.32) * Math.min(1.8, 0.8 + k * 0.2);
-    const healEvery = p.healRatio && p.healRatio > 0 ? Math.max(1, Math.round(1 / p.healRatio)) : 0;
-    const px = host.playerX();
-    const py = host.playerY();
-    const warming = this.timer < BEAM_WARN_SEC;
-    const sweepTime = Math.max(0, this.timer - BEAM_WARN_SEC);
-    for (let i = 0; i < n; i++) {
-      const s = this.states[i];
-      s.heal = healEvery > 0 && i % healEvery === healEvery - 1;
-      s.angle = sweepTime * speed * (i % 2 === 0 ? 1 : -0.8) + (i * TAU) / n;
-      // beam = band centred on the anchor, sweeping around it; (x,y) = band centre
-      s.x = this.anchorX;
-      s.y = this.anchorY;
-      s.length = len;
-      s.width = w;
-      s.radius = w * 0.5;
-      s.dirX = Math.cos(s.angle);
-      s.dirY = Math.sin(s.angle);
-      s.phase = warming ? 'warn' : 'active';
-      s.progress = warming ? Math.min(1, this.timer / BEAM_WARN_SEC) : 1;
-      s.strength = 0;
-      if (!warming && tick) {
-        const hx = s.dirX * len * 0.5;
-        const hy = s.dirY * len * 0.5;
-        const hw = w * 0.5 + 8;
-        const ax = s.x - hx;
-        const ay = s.y - hy;
-        const bx = s.x + hx;
-        const by = s.y + hy;
-        if (distSqToSegment(px, py, ax, ay, bx, by) <= hw * hw) {
-          if (s.heal) {
-            host.healPlayer(Math.round((p.heal ?? 4) * Math.max(1, k * 0.8)));
-          } else {
-            const [sourceX, sourceY] = closestPointOnSegment(px, py, ax, ay, bx, by, s.x, s.y);
-            host.hurtPlayer(Math.round((p.damage ?? 9) * k), {
-              kind: 'hazard',
-              sourceX,
-              sourceY,
-              label: HAZARD_LABELS.light_beams,
-            });
-          }
-        }
-      }
     }
   }
 

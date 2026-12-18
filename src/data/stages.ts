@@ -428,20 +428,7 @@ export const STAGES: StageDef[] = [
     ]),
     bossSpawns: [],
     campaign: campaignFor('stage_1_twilight_cathedral', 1, 180),
-    hazard: {
-      kind: 'light_beams',
-      name: { 'zh-TW': '彩窗光束', en: 'Stained-Glass Beams', ja: 'ステンドグラスの光' },
-      description: {
-        'zh-TW': '玫瑰窗投下的光束掃過中庭：金光治癒，緋光灼傷。',
-        en: 'Rose-window beams sweep the courtyard: gold light heals, crimson light burns.',
-        ja: '薔薇窓の光が中庭を掃く。金の光は癒し、緋の光は焼く。',
-      },
-      color: '#f472b6',
-      accentColor: '#fde68a',
-      startSec: 90,
-      rampPerBlock: 0.3,
-      params: { count: 3, width: 64, length: 1100, speed: 0.3, damage: 3, heal: 4, tickSec: 0.5, healRatio: 0.4 },
-    },
+    hazard: null,
     environment: {
       ambient: 'dust_motes',
       palette: { ground: '#1d1433', groundAlt: '#2a1d47', fog: 'rgba(76, 52, 120, 0.35)', light: '#f6d9a0', accent: '#dfc07b' },

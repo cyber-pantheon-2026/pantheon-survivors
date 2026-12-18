@@ -2,7 +2,7 @@
  * hazards.ts — signature stage hazard visuals (spec §5).
  *
  * Geometry contract (HazardState from types/game.ts):
- *   light_beams / laser_grid : (x,y) = centre of the band, angle = band
+ *   laser_grid               : (x,y) = centre of the band, angle = band
  *                               direction, length = full length, width = thickness
  *   water_current            : (x,y,radius) = current field, dirX/dirY = push dir
  *   meteor_impacts           : (x,y,radius) = impact zone; warn = incoming, active = crater
@@ -20,39 +20,6 @@ import { drawFourPointStar, getBeamSprite, resetWorldTransform, setLocalTransfor
 const TAU = Math.PI * 2;
 
 // ------------------------------------------------------------ baked sprites
-function getStainedBeam(color: string, accent: string): HTMLCanvasElement {
-  return getKeyedSprite(color, 7001 + (accent.length << 8) + accent.charCodeAt(accent.length - 1), () => {
-    const W = 256;
-    const H = 64;
-    const c = makeCanvas(W, H);
-    const g = ctx2d(c);
-    // stained-glass colour bands along the beam
-    const bands = [color, accent, '#fff3c4', color, accent];
-    for (let i = 0; i < bands.length; i++) {
-      g.fillStyle = bands[i];
-      g.fillRect((i * W) / bands.length, 0, W / bands.length + 1, H);
-    }
-    // soft edges across the thickness
-    g.globalCompositeOperation = 'destination-in';
-    const vg = g.createLinearGradient(0, 0, 0, H);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(0.3, 'rgba(0,0,0,0.75)');
-    vg.addColorStop(0.5, 'rgba(0,0,0,1)');
-    vg.addColorStop(0.7, 'rgba(0,0,0,0.75)');
-    vg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = vg;
-    g.fillRect(0, 0, W, H);
-    // fade ends
-    const hg = g.createLinearGradient(0, 0, W, 0);
-    hg.addColorStop(0, 'rgba(0,0,0,0)');
-    hg.addColorStop(0.08, 'rgba(0,0,0,1)');
-    hg.addColorStop(0.92, 'rgba(0,0,0,1)');
-    hg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = hg;
-    g.fillRect(0, 0, W, H);
-    return c;
-  });
-}
 
 function getVortex(color: string): HTMLCanvasElement {
   return getKeyedSprite(color, 7101, () => {
@@ -141,7 +108,6 @@ export function drawHazardsGround(ctx: CanvasRenderingContext2D, list: HazardSta
       case 'divine_pillars':
         drawPillarGround(ctx, h, time);
         break;
-      case 'light_beams':
       case 'laser_grid':
         if (h.phase === 'warn') drawBandWarn(ctx, h, time);
         break;
@@ -157,9 +123,6 @@ export function drawHazardsTop(ctx: CanvasRenderingContext2D, list: HazardState[
   for (let i = 0; i < list.length; i++) {
     const h = list[i];
     switch (h.kind) {
-      case 'light_beams':
-        if (h.phase === 'active') drawLightBeam(ctx, h, time);
-        break;
       case 'laser_grid':
         if (h.phase === 'active') drawLaser(ctx, h, time);
         break;
@@ -217,37 +180,6 @@ function drawBandWarn(ctx: CanvasRenderingContext2D, h: HazardState, time: numbe
   ctx.moveTo(x - ux, y - uy);
   ctx.lineTo(x - ux + ux * 2 * p, y - uy + uy * 2 * p);
   ctx.stroke();
-}
-
-function drawLightBeam(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
-  const col = h.heal ? '#4ade80' : '#f43f5e';
-  const acc = h.heal ? '#86efac' : '#fda4af';
-  const beam = getStainedBeam(col, acc);
-  const flick = 0.85 + 0.15 * Math.sin(time * 11 + h.id);
-  const fade = Math.max(0.65, Math.min(1, h.progress));
-  ctx.globalCompositeOperation = 'lighter';
-  setLocalTransform(ctx, h.x, h.y, h.angle);
-  ctx.globalAlpha = 0.55 * fade * flick;
-  ctx.drawImage(beam, -h.length / 2, -h.width * 0.9, h.length, h.width * 1.8);
-  ctx.globalAlpha = 0.5 * fade;
-  ctx.drawImage(beam, -h.length / 2, -h.width * 0.3, h.length, h.width * 0.6);
-  resetWorldTransform(ctx);
-  // dust motes riding the beam
-  if (renderQuality.ambient) {
-    ctx.fillStyle = '#fff6d8';
-    const c = Math.cos(h.angle);
-    const s = Math.sin(h.angle);
-    for (let k = 0; k < 10; k++) {
-      const u = ((time * 0.12 + k * 0.137 + h.id * 0.31) % 1) - 0.5;
-      const v = Math.sin(k * 12.3 + time * 1.7) * 0.35;
-      const px = h.x + c * u * h.length - s * v * h.width;
-      const py = h.y + s * u * h.length + c * v * h.width;
-      ctx.globalAlpha = 0.6 * fade;
-      ctx.fillRect(px - 1, py - 1, 2, 2);
-    }
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
 }
 
 function drawLaser(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
