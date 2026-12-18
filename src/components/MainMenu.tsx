@@ -231,7 +231,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         }}
       >
         <div className="account-menu-strip__left">
-          <span className="account-menu-strip__crest">★ AC LV {account.level}</span>
+          <span className="account-menu-strip__crest">
+            ★{' '}
+            {pick({
+              'zh-TW': `帳號 LV ${account.level}`,
+              en: `AC LV ${account.level}`,
+              ja: `AC LV ${account.level}`,
+            })}
+          </span>
           <div className="account-menu-strip__bar-col">
             <div className="account-menu-strip__bar-head">
               <span className="account-menu-strip__label">
@@ -243,7 +250,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </span>
               <span className="account-menu-strip__xp">
                 {isAccountMax
-                  ? 'MAX LEVEL'
+                  ? pick({ 'zh-TW': '已達上限', en: 'MAX LEVEL', ja: '上限到達' })
                   : `${account.xp.toLocaleString()} / ${accountXpNeeded.toLocaleString()} XP`}
               </span>
             </div>

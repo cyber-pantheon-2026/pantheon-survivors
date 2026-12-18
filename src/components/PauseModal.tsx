@@ -30,9 +30,9 @@ export interface PauseModalProps {
 }
 
 const BGM_SLOT_LABELS: Record<1 | 2 | 3 | 4, LocalizedText> = {
-  1: { 'zh-TW': 'Track 1 · 00:00–10:00', en: 'Track 1 · 00:00–10:00', ja: 'Track 1 · 00:00–10:00' },
-  2: { 'zh-TW': 'Track 2 · 10:00–20:00', en: 'Track 2 · 10:00–20:00', ja: 'Track 2 · 10:00–20:00' },
-  3: { 'zh-TW': 'Track 3 · 20:00–30:00', en: 'Track 3 · 20:00–30:00', ja: 'Track 3 · 20:00–30:00' },
+  1: { 'zh-TW': '第 1 樂章 · 00:00–10:00', en: 'Track 1 · 00:00–10:00', ja: 'トラック 1 · 00:00–10:00' },
+  2: { 'zh-TW': '第 2 樂章 · 10:00–20:00', en: 'Track 2 · 10:00–20:00', ja: 'トラック 2 · 10:00–20:00' },
+  3: { 'zh-TW': '第 3 樂章 · 20:00–30:00', en: 'Track 3 · 20:00–30:00', ja: 'トラック 3 · 20:00–30:00' },
   4: { 'zh-TW': '最終頭目主題曲', en: 'Final Boss Theme', ja: '最終ボステーマ' },
 };
 
@@ -56,7 +56,12 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   const { pick } = useI18n();
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={pick({ 'zh-TW': '戰鬥暫停', en: 'Battle Paused', ja: 'ポーズ中' })}
+    >
       <div className="modal-panel modal-panel--narrow">
         <div className="modal-header">
           <div>
@@ -172,11 +177,21 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <div className="build-chips">
               {weapons.map((slot) => {
                 const def = WEAPONS[slot.id];
+                const isUltra = Boolean(slot.isUltra);
                 return (
-                  <span key={slot.id} className="build-chip">
+                  <span
+                    key={slot.id}
+                    className={`build-chip ${isUltra ? 'build-chip--ultra' : ''}`}
+                  >
                     <span>{def?.icon ?? '✦'}</span>
-                    <span>{def ? pick(def.name) : slot.id}</span>
-                    <span className="build-chip__lv">Lv {slot.level}</span>
+                    <span>
+                      {def
+                        ? pick(isUltra && def.evolvedName ? def.evolvedName : def.name)
+                        : slot.id}
+                    </span>
+                    <span className="build-chip__lv">
+                      {isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
+                    </span>
                   </span>
                 );
               })}

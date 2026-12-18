@@ -28,6 +28,7 @@ import {
   toggleShopItemEnabled,
 } from './systems/saveManager';
 import { bgmEngine } from './systems/bgmEngine';
+import { uploadSaveToDrive } from './systems/cloudSave';
 import { soundEngine } from './systems/soundEngine';
 import { AccountMeterModal } from './components/AccountMeter';
 import { TopBar } from './components/TopBar';
@@ -47,6 +48,18 @@ function getFrontierStageId(save: SaveData): StageId {
     if (isCampaignUnlocked(save, s.id)) frontier = s.id;
   }
   return frontier;
+}
+
+const CLOUD_AUTOSYNC_STORAGE_KEY = 'pantheon_survivors_cloud_autosync';
+
+function loadCloudAutoSyncPref(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(CLOUD_AUTOSYNC_STORAGE_KEY);
+    return raw === null ? true : raw === '1';
+  } catch {
+    return true;
+  }
 }
 
 export const App: React.FC = () => {
@@ -70,6 +83,13 @@ export const App: React.FC = () => {
   const [shopOpen, setShopOpen] = useState(false);
   const [showTalentsModal, setShowTalentsModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+  const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
+  const [cloudAutoSync, setCloudAutoSync] = useState<boolean>(() => loadCloudAutoSyncPref());
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null);
+  const cloudTokenRef = useRef<string | null>(cloudAccessToken);
+  cloudTokenRef.current = cloudAccessToken;
+  const cloudAutoSyncRef = useRef<boolean>(cloudAutoSync);
+  cloudAutoSyncRef.current = cloudAutoSync;
 
   const account = useMemo(() => getAccountProgress(save), [save]);
 
@@ -208,6 +228,18 @@ export const App: React.FC = () => {
     }));
   }, []);
 
+  const handleToggleCloudAutoSync = useCallback(() => {
+    setCloudAutoSync((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(CLOUD_AUTOSYNC_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
+      return next;
+    });
+  }, []);
+
   const handleToggleReduceEffects = useCallback(() => {
     setSave((prev) => ({
       ...prev,
@@ -269,6 +301,17 @@ export const App: React.FC = () => {
         for (const u of outcome.unlocks) next.add(unlockKey(u.kind, u.stageId));
         return next;
       });
+    }
+    if (cloudTokenRef.current && cloudAutoSyncRef.current) {
+      const token = cloudTokenRef.current;
+      void uploadSaveToDrive(token, outcome.save)
+        .then((res) => setLastCloudSyncAt(res.syncedAt))
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.includes('401') || msg.toLowerCase().includes('expired')) {
+            setCloudAccessToken(null);
+          }
+        });
     }
     return {
       isNewRecord: outcome.isNewRecord,
@@ -424,6 +467,12 @@ export const App: React.FC = () => {
         {showSaveModal && (
           <SaveModal
             save={save}
+            accessToken={cloudAccessToken}
+            autoSync={cloudAutoSync}
+            lastSyncedAt={lastCloudSyncAt}
+            onAccessTokenChange={setCloudAccessToken}
+            onToggleAutoSync={handleToggleCloudAutoSync}
+            onSyncedAt={setLastCloudSyncAt}
             onUpdateSave={handleUpdateSave}
             onUpdateClientId={handleUpdateClientId}
             onClose={() => setShowSaveModal(false)}

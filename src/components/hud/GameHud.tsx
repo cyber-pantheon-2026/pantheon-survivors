@@ -664,27 +664,69 @@ const HudBattlefieldShopBtn = memo(function HudBattlefieldShopBtn({
   return (
     <button
       type="button"
-      className={`hud-bshop-btn ${merchantNearby ? 'hud-bshop-btn--nearby' : ''}`}
+      className={`hud-bshop-btn ${
+        merchantNearby ? 'hud-bshop-btn--nearby' : 'hud-bshop-btn--locked'
+      }`}
+      disabled={!merchantNearby}
       onClick={() => {
+        if (!merchantNearby) return;
         soundEngine.unlock();
         soundEngine.playUiClick();
         onOpenBattlefieldShop();
       }}
-      title={pick({
-        'zh-TW': '開啟戰地補給商店（快捷鍵 B）',
-        en: 'Open Battlefield Supply Shop (Hotkey B)',
-        ja: '戦地補給ショップを開く（ショートカット B）',
-      })}
+      title={
+        merchantNearby
+          ? pick({
+              'zh-TW': '已抵達商會祭壇！按 B 或點擊開啟戰地補給商店',
+              en: 'At Merchant Shrine! Press B or click to open Battlefield Shop',
+              ja: '商人祭壇に到着！Bキーまたはクリックで戦地商店を開く',
+            })
+          : pick({
+              'zh-TW': '靠近商會祭壇後即可開啟戰地商店（快捷鍵 B）',
+              en: 'Approach the Merchant Shrine to open Battlefield Shop (Hotkey B)',
+              ja: '商人祭壇に近づくと戦地商店を開けます（キー B）',
+            })
+      }
     >
       <span className="hud-bshop-btn__key">B</span>
       <span className="hud-bshop-btn__icon" aria-hidden="true">
-        ⚖
+        {merchantNearby ? '⚖' : '🔒'}
       </span>
       <span className="hud-bshop-btn__label">
-        {pick({ 'zh-TW': '戰地商店', en: 'Shop', ja: '戦地商店' })}
+        {merchantNearby
+          ? pick({ 'zh-TW': '戰地商店', en: 'Shop', ja: '戦地商店' })
+          : pick({ 'zh-TW': '靠近祭壇', en: 'Near Shrine', ja: '祭壇へ' })}
       </span>
       {merchantNearby && <span className="hud-bshop-btn__dot" aria-hidden="true" />}
     </button>
+  );
+});
+
+const HudShrinePrompt = memo(function HudShrinePrompt({
+  store,
+}: {
+  store: HudStore;
+}) {
+  const { pick } = useI18n();
+  const show = useHudSelector(
+    store,
+    (s) => Boolean(s.merchantNearby) && s.battlefieldShopAvailable !== false,
+  );
+  if (!show) return null;
+
+  return (
+    <div className="hud-shrine-prompt" role="status" aria-live="polite">
+      <span className="hud-shrine-prompt__icon" aria-hidden="true">
+        ⚖
+      </span>
+      <span className="hud-shrine-prompt__text">
+        {pick({
+          'zh-TW': '按 [B] 開啟戰地補給商店',
+          en: 'Press [B] to open Battlefield Shop',
+          ja: '[B] で戦地商店を開く',
+        })}
+      </span>
+    </div>
   );
 });
 
@@ -874,11 +916,13 @@ export const GameHud = memo(function GameHud({
 
       <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
         {pick({
-          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · B 戰地商店 · Esc 暫停',
-          en: 'WASD / Arrows / Drag to Move · Space Ultimate · B Shop · Esc Pause',
-          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · B 戦地商店 · Esc ポーズ',
+          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · 祭壇旁按 B 開啟商店 · Esc 暫停',
+          en: 'WASD / Arrows / Drag to Move · Space Ultimate · B at Shrine for Shop · Esc Pause',
+          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · 祭壇で B 戦地商店 · Esc ポーズ',
         })}
       </div>
+
+      <HudShrinePrompt store={store} />
 
       <HudUltimateDock
         store={store}

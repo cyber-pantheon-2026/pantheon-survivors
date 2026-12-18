@@ -10,11 +10,19 @@ export type CloudSyncStatus =
   | 'success'
   | 'error';
 
+export const DEFAULT_GOOGLE_CLIENT_ID =
+  '963564688649-l5ts761tpkccsi848hvdqppch5mnv7qo.apps.googleusercontent.com';
+
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 const SAVE_FILENAME = 'pantheon-survivors-save.json';
+
+export function resolveGoogleClientId(override?: string | null): string {
+  const trimmed = override?.trim();
+  return trimmed ? trimmed : DEFAULT_GOOGLE_CLIENT_ID;
+}
 
 interface GoogleTokenResponse {
   access_token?: string;
@@ -33,6 +41,7 @@ interface GoogleAccountsOAuth2 {
     callback: (response: GoogleTokenResponse) => void;
     error_callback?: (err: { type?: string; message?: string }) => void;
   }) => GoogleTokenClient;
+  revoke?: (token: string, done?: () => void) => void;
 }
 
 declare global {
@@ -109,10 +118,13 @@ export function loadGisScript(): Promise<void> {
   return gisLoadPromise;
 }
 
-export async function requestDriveToken(clientId: string): Promise<string> {
-  const trimmed = clientId.trim();
-  if (!trimmed) {
-    throw new Error('Please enter a Google OAuth Web Client ID first.');
+export async function requestDriveToken(
+  clientId?: string,
+  options?: { prompt?: '' | 'consent' | 'select_account' },
+): Promise<string> {
+  const resolvedId = resolveGoogleClientId(clientId);
+  if (!resolvedId) {
+    throw new Error('Google OAuth Web Client ID is missing.');
   }
 
   await loadGisScript();
@@ -125,7 +137,7 @@ export async function requestDriveToken(clientId: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     try {
       const tokenClient = oauth2.initTokenClient({
-        client_id: trimmed,
+        client_id: resolvedId,
         scope: DRIVE_SCOPE,
         callback: (response) => {
           if (response.error) {
@@ -153,13 +165,28 @@ export async function requestDriveToken(clientId: string): Promise<string> {
         },
       });
 
-      tokenClient.requestAccessToken({ prompt: '' });
+      tokenClient.requestAccessToken({ prompt: options?.prompt ?? '' });
     } catch (err) {
       reject(
         err instanceof Error
           ? err
           : new Error('Failed to launch Google OAuth sign-in.'),
       );
+    }
+  });
+}
+
+export function revokeDriveToken(accessToken: string): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const revoke = window.google?.accounts?.oauth2?.revoke;
+    if (!accessToken || !revoke) {
+      resolve();
+      return;
+    }
+    try {
+      revoke(accessToken, () => resolve());
+    } catch {
+      resolve();
     }
   });
 }

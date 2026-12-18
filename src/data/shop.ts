@@ -11,6 +11,8 @@ export interface ShopBonuses {
   startAtLevel2: boolean;
   propDropMul: number;
   startingGoldBonus: number;
+  extraRerolls: number;
+  extraHolds: number;
   weaponMastery: Partial<Record<WeaponId, number>>;
   unlockedUltras: Set<WeaponId>;
   extraRevives: number;
@@ -102,6 +104,56 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     accentColor: '#fb7185',
     cost: 540,
     maxQuantity: 1,
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'relic_fate_dice',
+    category: 'relic',
+    name: {
+      'zh-TW': '命運重鑄骰',
+      en: 'Fate Dice',
+      ja: '運命のダイス',
+    },
+    description: {
+      'zh-TW': '刻有星界秘紋的象牙命運骰，永久增加每場戰鬥升級選卡時的重抽次數。',
+      en: 'An astral-carved ivory die that permanently grants extra Level-Up card Rerolls in every run.',
+      ja: '星界の秘紋を刻んだ運命のダイス。毎プレイのレベルアップ時のカードリロール回数を永久に増やす。',
+    },
+    effectLabel: {
+      'zh-TW': '每級每場 +1 重抽次數（最高 +3）',
+      en: '+1 Draft Reroll / run per rank (Max +3)',
+      ja: '毎ランク1プレイにつきリロール +1（最大 +3）',
+    },
+    icon: '🎲',
+    accentColor: '#f59e0b',
+    cost: 420,
+    costStep: 380,
+    maxQuantity: 3,
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'relic_temporal_bookmark',
+    category: 'relic',
+    name: {
+      'zh-TW': '時光保留書籤',
+      en: 'Temporal Bookmark',
+      ja: '時の栞',
+    },
+    description: {
+      'zh-TW': '夾在星界典籍中的湛藍秘銀書籤，永久增加每場戰鬥升級選卡時的保留鎖定次數。',
+      en: 'A cerulean mithril bookmark pressed between astral pages, permanently granting extra Level-Up card Hold charges every run.',
+      ja: '星界の典籍に挟まれた蒼銀の栞。毎プレイのレベルアップ時のカードキープ回数を永久に増やす。',
+    },
+    effectLabel: {
+      'zh-TW': '每級每場 +1 保留次數（最高 +3）',
+      en: '+1 Draft Hold / run per rank (Max +3)',
+      ja: '毎ランク1プレイにつきキープ +1（最大 +3）',
+    },
+    icon: '🔖',
+    accentColor: '#38bdf8',
+    cost: 420,
+    costStep: 380,
+    maxQuantity: 3,
     requiredAccountLevel: 2,
   },
   {
@@ -646,11 +698,36 @@ export function getShopItemById(id: ShopItemId): ShopItemDef | undefined {
   return SHOP_ITEM_MAP[id];
 }
 
+export function getShopItemRank(
+  shop: ShopSaveState | undefined,
+  itemId: ShopItemId,
+): number {
+  if (!shop) return 0;
+  const def = SHOP_ITEM_MAP[itemId];
+  if (def?.category === 'consumable') {
+    const qty = Math.max(0, Math.floor(shop.consumables?.[itemId] ?? 0));
+    return Math.min(def.maxQuantity, qty);
+  }
+  const rawRank = shop.ranks?.[itemId];
+  const resolved =
+    typeof rawRank === 'number' && Number.isFinite(rawRank) && rawRank > 0
+      ? Math.floor(rawRank)
+      : shop.owned?.includes(itemId)
+        ? 1
+        : 0;
+  return def ? Math.min(def.maxQuantity, resolved) : resolved;
+}
+
+export function getShopItemCost(def: ShopItemDef, currentRank: number): number {
+  return def.cost + (def.costStep ?? 0) * Math.max(0, Math.floor(currentRank));
+}
+
 export function getDefaultShopState(): ShopSaveState {
   return {
     owned: [],
     enabled: [],
     consumables: {},
+    ranks: {},
   };
 }
 
@@ -662,15 +739,22 @@ export function getTotalSpentShopGold(shop?: ShopSaveState): number {
   if (!shop) return 0;
   let total = 0;
   const counted = new Set<ShopItemId>();
-  for (const id of shop.owned) {
+  const permanentIds = new Set<ShopItemId>([
+    ...(shop.owned ?? []),
+    ...(Object.keys(shop.ranks ?? {}) as ShopItemId[]),
+  ]);
+  for (const id of permanentIds) {
     if (counted.has(id)) continue;
     const def = SHOP_ITEM_MAP[id];
     if (def && def.category !== 'consumable') {
       counted.add(id);
-      total += def.cost;
+      const rank = getShopItemRank(shop, id);
+      for (let r = 0; r < rank; r += 1) {
+        total += getShopItemCost(def, r);
+      }
     }
   }
-  for (const [rawId, qty] of Object.entries(shop.consumables)) {
+  for (const [rawId, qty] of Object.entries(shop.consumables ?? {})) {
     const def = SHOP_ITEM_MAP[rawId as ShopItemId];
     if (def && def.category === 'consumable' && typeof qty === 'number' && qty > 0) {
       total += def.cost * Math.min(def.maxQuantity, Math.floor(qty));
@@ -690,6 +774,8 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     startAtLevel2: false,
     propDropMul: 1,
     startingGoldBonus: 0,
+    extraRerolls: 0,
+    extraHolds: 0,
     weaponMastery: {},
     unlockedUltras: new Set<WeaponId>(),
     extraRevives: 0,
@@ -719,6 +805,8 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     bonuses.startingGoldBonus += 50;
     bonuses.propDropMul *= 1.25;
   }
+  bonuses.extraRerolls += getShopItemRank(shop, 'relic_fate_dice');
+  bonuses.extraHolds += getShopItemRank(shop, 'relic_temporal_bookmark');
 
   // Permanent Armory Masteries (+20% Might) & ULTRA Blueprints
   for (const item of SHOP_ITEMS) {

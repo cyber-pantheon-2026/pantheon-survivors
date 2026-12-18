@@ -7,7 +7,7 @@ import type {
   ShopItemDef,
   ShopItemId,
 } from '../types/game';
-import { SHOP_ITEMS } from '../data/shop';
+import { SHOP_ITEMS, getShopItemCost, getShopItemRank } from '../data/shop';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
@@ -92,9 +92,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const ownedPermanentCount = useMemo(
     () =>
       SHOP_ITEMS.filter(
-        (item) => item.category !== 'consumable' && ownedSet.has(item.id),
+        (item) =>
+          item.category !== 'consumable' &&
+          (ownedSet.has(item.id) || getShopItemRank(save.shop, item.id) > 0),
       ).length,
-    [ownedSet],
+    [ownedSet, save.shop],
   );
 
   const armedRunCount = useMemo(
@@ -115,7 +117,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const isConsumable = item.category === 'consumable';
     const isModifier = item.category === 'modifier';
     const isUltra = item.category === 'ultra';
-    const isOwned = ownedSet.has(item.id);
+    const isMultiRank = !isConsumable && item.maxQuantity > 1;
+    const currentRank = isMultiRank
+      ? getShopItemRank(save.shop, item.id)
+      : ownedSet.has(item.id)
+        ? 1
+        : 0;
+    const isOwned = isMultiRank ? currentRank > 0 : ownedSet.has(item.id);
+    const isMaxRank = isMultiRank ? currentRank >= item.maxQuantity : isOwned;
     const reqLevel = item.requiredAccountLevel ?? 1;
     const isLevelLocked = !isOwned && reqLevel > accountLevel;
     const stock = isConsumable ? Math.max(0, consumables[item.id] ?? 0) : 0;
@@ -124,8 +133,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       : isModifier
         ? isOwned && enabledSet.has(item.id)
         : false;
-    const isMaxStock = isConsumable ? stock >= item.maxQuantity : isOwned;
-    const canAfford = !isMaxStock && !isLevelLocked && save.gold >= item.cost;
+    const isMaxStock = isConsumable ? stock >= item.maxQuantity : isMaxRank;
+    const nextCost = isMultiRank ? getShopItemCost(item, currentRank) : item.cost;
+    const canAfford = !isMaxStock && !isLevelLocked && save.gold >= nextCost;
 
     const ultraWeapon = isUltra && item.ultraWeaponId ? WEAPONS[item.ultraWeaponId] : undefined;
     const synergyPassive =
@@ -140,7 +150,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const cardClass = [
       'shop-card',
       isUltra ? 'shop-card--ultra' : '',
-      !isConsumable && isOwned && !isArmed ? 'shop-card--owned' : '',
+      !isConsumable && isMaxRank && !isArmed ? 'shop-card--owned' : '',
       isArmed ? 'shop-card--armed' : '',
       isLevelLocked ? 'shop-card--locked' : '',
     ]
@@ -173,7 +183,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 </span>
                 {synergyPassive && (
                   <span className="shop-card__ultra-pill shop-card__ultra-pill--synergy">
-                    ✦ {pick({ 'zh-TW': '搭配秘寶', en: 'Synergy', ja: '共鳴秘宝' })}：
+                    ✦{' '}
+                    {pick({
+                      'zh-TW': '搭配秘寶：',
+                      en: 'Synergy: ',
+                      ja: '共鳴秘宝：',
+                    })}
                     {synergyPassive.icon} {pick(synergyPassive.name)}
                   </span>
                 )}
@@ -202,6 +217,31 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </span>
                 )}
               </>
+            ) : isMultiRank ? (
+              <div className="shop-rank-block">
+                <span className="shop-rank-label">
+                  {pick({
+                    'zh-TW': `等級 ${currentRank} / ${item.maxQuantity}`,
+                    en: `Rank ${currentRank} / ${item.maxQuantity}`,
+                    ja: `ランク ${currentRank} / ${item.maxQuantity}`,
+                  })}
+                </span>
+                <div
+                  className="shop-rank-pips"
+                  aria-label={pick({
+                    'zh-TW': `目前等級 ${currentRank} / ${item.maxQuantity}`,
+                    en: `Current Rank ${currentRank} of ${item.maxQuantity}`,
+                    ja: `現在のランク ${currentRank} / ${item.maxQuantity}`,
+                  })}
+                >
+                  {Array.from({ length: item.maxQuantity }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`shop-rank-pip ${idx < currentRank ? 'shop-rank-pip--filled' : ''}`}
+                    />
+                  ))}
+                </div>
+              </div>
             ) : isModifier ? (
               isOwned ? (
                 <span className="status-badge">
@@ -226,9 +266,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               ) : (
                 <span>
                   {pick({
-                    'zh-TW': `AC LV ${reqLevel} 解鎖購買`,
-                    en: `Unlocked at AC LV ${reqLevel}`,
-                    ja: `AC LV ${reqLevel} で購入可能`,
+                    'zh-TW': `帳號 LV ${reqLevel} 解鎖購買`,
+                    en: `Unlocked at Account LV ${reqLevel}`,
+                    ja: `アカウント LV ${reqLevel} で購入可能`,
                   })}
                 </span>
               )
@@ -297,12 +337,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 <span>
                   {isLevelLocked
                     ? `LV ${reqLevel}`
-                    : item.cost.toLocaleString()}
+                    : nextCost.toLocaleString()}
                 </span>
               </button>
             ) : isConsumable ? (
               <span className="status-badge">
                 ✓ {pick({ 'zh-TW': '已滿倉', en: 'MAX', ja: '最大' })}
+              </span>
+            ) : isMultiRank ? (
+              <span className="status-badge">
+                ✓ {pick({ 'zh-TW': '已滿級', en: 'MAXED', ja: '最大' })}
               </span>
             ) : null}
           </div>
@@ -351,7 +395,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               title={pick({ 'zh-TW': '目前帳號等級', en: 'Current Account Level', ja: '現在のアカウントレベル' })}
             >
               <span aria-hidden="true">★</span>
-              <span>AC LV {accountLevel}</span>
+              <span>
+                {pick({
+                  'zh-TW': `帳號 LV ${accountLevel}`,
+                  en: `AC LV ${accountLevel}`,
+                  ja: `AC LV ${accountLevel}`,
+                })}
+              </span>
             </div>
             <div className="gold-pill">
               <span aria-hidden="true">🪙</span>

@@ -1,21 +1,26 @@
 import React, { useEffect } from 'react';
-import type { UpgradeChoice } from '../types/game';
+import type { DraftState, UpgradeChoice } from '../types/game';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
 export interface LevelUpModalProps {
   level: number;
-  choices: UpgradeChoice[];
+  draftState: DraftState;
   onSelect: (choice: UpgradeChoice) => void;
+  onReroll: () => void;
+  onHold: (choiceId: string) => void;
 }
 
 export const LevelUpModal: React.FC<LevelUpModalProps> = ({
   level,
-  choices,
+  draftState,
   onSelect,
+  onReroll,
+  onHold,
 }) => {
   const { pick } = useI18n();
+  const { choices, rerollsLeft, rerollsMax, holdsLeft, holdsMax, heldChoiceId } = draftState;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -32,11 +37,14 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
         e.preventDefault();
         soundEngine.playUiClick();
         onSelect(choices[2]);
+      } else if ((e.key === 'r' || e.key === 'R') && rerollsLeft > 0) {
+        e.preventDefault();
+        onReroll();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [choices, onSelect]);
+  }, [choices, rerollsLeft, onSelect, onReroll]);
 
   const renderLevelProgress = (choice: UpgradeChoice): string | null => {
     if (choice.kind === 'weapon_ultra') {
@@ -61,21 +69,35 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
     return null;
   };
 
+  const canReroll = rerollsLeft > 0;
+  const canHold = holdsLeft > 0;
+
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={pick({
+        'zh-TW': `星界昇華升級選擇 LV ${level}`,
+        en: `Celestial Ascension Level ${level} Upgrade Draft`,
+        ja: `星界覚醒レベル ${level} 強化選択`,
+      })}
+    >
       <div className="tarot-container">
         <h2 className="tarot-heading">
-          ✦ {pick({
+          ✦{' '}
+          {pick({
             'zh-TW': `星界昇華 · LV ${level}`,
             en: `CELESTIAL ASCENSION · LV ${level}`,
             ja: `星界覚醒 · LV ${level}`,
-          })} ✦
+          })}{' '}
+          ✦
         </h2>
         <p className="tarot-sub">
           {pick({
-            'zh-TW': '選擇一張星界塔羅牌強化你的武裝（支援按鍵 1 / 2 / 3）',
-            en: 'Choose a tarot blessing to empower your build (Press 1, 2, or 3)',
-            ja: 'タロットカードを1枚選んで武装を強化（キー 1 / 2 / 3 対応）',
+            'zh-TW': '選擇一張星界塔羅牌強化你的武裝（按鍵 1 / 2 / 3 選擇 · R 重抽）',
+            en: 'Choose a tarot blessing to empower your build (Press 1, 2, or 3 · R to Reroll)',
+            ja: 'タロットカードを1枚選んで武装を強化（キー 1 / 2 / 3 で選択・R でリロール）',
           })}
         </p>
 
@@ -84,6 +106,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
             const levelText = renderLevelProgress(choice);
             const isUltra = choice.kind === 'weapon_ultra';
             const isFlatStat = choice.kind === 'endrun_flat_stat';
+            const isHeld = Boolean(choice.isHeld || heldChoiceId === choice.id);
 
             const resolvedSynergyId =
               choice.synergyPassiveId ??
@@ -94,24 +117,85 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
               'tarot-card',
               isUltra ? 'tarot-card--ultra' : '',
               isFlatStat ? 'tarot-card--flat' : '',
+              isHeld ? 'tarot-card--held' : '',
             ]
               .filter(Boolean)
               .join(' ');
 
             return (
-              <button
+              <div
                 key={choice.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 className={cardClasses}
                 style={{ '--card-accent': isUltra ? '#f6e3ad' : choice.accentColor } as React.CSSProperties}
                 onClick={() => {
                   soundEngine.playUiClick();
                   onSelect(choice);
                 }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    soundEngine.playUiClick();
+                    onSelect(choice);
+                  }
+                }}
               >
                 <span className="tarot-card__key" aria-hidden="true">
                   {idx + 1}
                 </span>
+
+                {isHeld ? (
+                  <span
+                    className="tarot-card__held-ribbon"
+                    title={pick({
+                      'zh-TW': '此牌已保留，將必定現身於下一次升級抽牌',
+                      en: 'Pinned! Guaranteed to return in your next level-up draft',
+                      ja: 'キープ済！次回のレベルアップ抽選に必ず再登場します',
+                    })}
+                  >
+                    🔖{' '}
+                    {pick({
+                      'zh-TW': '已保留',
+                      en: 'HELD',
+                      ja: 'キープ中',
+                    })}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="tarot-hold-btn"
+                    disabled={!canHold}
+                    title={
+                      canHold
+                        ? pick({
+                            'zh-TW': '保留此牌至下一次升級抽牌（不影響本次選擇）',
+                            en: 'Reserve this card for your next level-up draft',
+                            ja: 'このカードを次回のレベルアップ抽選へキープする',
+                          })
+                        : pick({
+                            'zh-TW': '無剩餘保留次數（可於軍械商店升級「時序書籤」增加次數）',
+                            en: 'No Hold charges left (Upgrade Temporal Bookmark in Reliquary Shop)',
+                            ja: 'キープ回数不足（武器庫ショップで「時序のしおり」を強化可能）',
+                          })
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!canHold) return;
+                      onHold(choice.id);
+                    }}
+                  >
+                    <span aria-hidden="true">🔖</span>
+                    <span>
+                      {pick({
+                        'zh-TW': '保留',
+                        en: 'Hold',
+                        ja: 'キープ',
+                      })}
+                    </span>
+                  </button>
+                )}
 
                 <span className="tarot-card__badge">
                   {isUltra
@@ -159,9 +243,66 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
                       </span>
                     </div>
                   )}
-              </button>
+              </div>
             );
           })}
+        </div>
+
+        <div className="tarot-actions-bar">
+          <button
+            type="button"
+            className="btn-velvet tarot-reroll-btn"
+            disabled={!canReroll}
+            title={
+              canReroll
+                ? pick({
+                    'zh-TW': '重新抽取本次升級塔羅牌（快捷鍵 R）',
+                    en: 'Reroll all unheld tarot cards (Hotkey R)',
+                    ja: '今回のタロット選択肢を再抽選する（ショートカット R）',
+                  })
+                : pick({
+                    'zh-TW': '無剩餘重抽次數（可於軍械商店升級「命運星骰」增加次數）',
+                    en: 'No Reroll charges left (Upgrade Fate Dice in Reliquary Shop)',
+                    ja: 'リロール回数不足（武器庫ショップで「運命の星骰」を強化可能）',
+                  })
+            }
+            onClick={() => {
+              if (!canReroll) return;
+              onReroll();
+            }}
+          >
+            <span className="tarot-reroll-btn__key" aria-hidden="true">
+              R
+            </span>
+            <span className="tarot-reroll-btn__label">
+              {pick({
+                'zh-TW': '↻ 重抽',
+                en: '↻ Reroll',
+                ja: '↻ リロール',
+              })}
+            </span>
+            <span className="tarot-reroll-btn__charges">
+              {rerollsLeft} / {rerollsMax}
+            </span>
+          </button>
+
+          <div
+            className={`tarot-hold-counter ${canHold ? 'tarot-hold-counter--active' : 'tarot-hold-counter--empty'}`}
+            title={pick({
+              'zh-TW': '點擊卡片右上角「保留」按鈕，可將該牌鎖定至下次升級抽牌',
+              en: 'Click Hold on any card to reserve it for your next level-up draft',
+              ja: 'カード右上の「キープ」を押すと、次回のレベルアップ抽選へ持ち越せます',
+            })}
+          >
+            <span aria-hidden="true">🔖</span>
+            <span>
+              {pick({
+                'zh-TW': `保留 ${holdsLeft} / ${holdsMax}`,
+                en: `Hold ${holdsLeft} / ${holdsMax}`,
+                ja: `キープ ${holdsLeft} / ${holdsMax}`,
+              })}
+            </span>
+          </div>
         </div>
       </div>
     </div>

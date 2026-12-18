@@ -33,6 +33,8 @@ export type ShopItemId =
   | 'relic_valkyrie_signet'
   | 'relic_chrono_watch'
   | 'relic_gilded_satchel'
+  | 'relic_fate_dice'
+  | 'relic_temporal_bookmark'
   | 'armory_cryo_grimoire'
   | 'armory_reaper_blueprint'
   | 'armory_singularity_core'
@@ -65,7 +67,8 @@ export interface ShopItemDef {
   icon: string;
   accentColor: string;
   cost: number;
-  maxQuantity: number; // 1 for permanent relics/armory/ultra/modifiers; e.g. 5 for stackable consumables
+  costStep?: number; // optional per-rank cost escalation for multi-rank permanent items
+  maxQuantity: number; // 1 for single-purchase permanents; >1 for multi-rank permanents or stackable consumables
   weaponMasteryId?: WeaponId;
   ultraWeaponId?: WeaponId;
   requiredAccountLevel?: number;
@@ -102,6 +105,8 @@ export interface UltimateHudState {
   cooldownSec: number;
   remainingSec: number;
   ready: boolean;
+  /** Monotonic trigger counter so UI triggers the anime cut-in cleanly on each cast. */
+  triggerSeq?: number;
 }
 
 export type FlatStatKind =
@@ -146,6 +151,8 @@ export interface ShopSaveState {
   enabled: ShopItemId[];
   /** Stockpile quantities for consumables */
   consumables: Partial<Record<ShopItemId, number>>;
+  /** Multi-rank permanent upgrade counts (e.g. Fate Dice, Temporal Bookmark) */
+  ranks?: Partial<Record<ShopItemId, number>>;
 }
 
 export interface BgmTrackInfo {
@@ -446,11 +453,21 @@ export interface UpgradeChoice {
   flatStatKind?: FlatStatKind;
   flatStatAmount?: number;
   synergyPassiveId?: PassiveId;
+  isHeld?: boolean;
   title: LocalizedText;
   description: LocalizedText;
   badge: LocalizedText;
   icon: string;
   accentColor: string;
+}
+
+export interface DraftState {
+  choices: UpgradeChoice[];
+  rerollsLeft: number;
+  rerollsMax: number;
+  holdsLeft: number;
+  holdsMax: number;
+  heldChoiceId: string | null;
 }
 
 export interface ActiveWeaponSlot {

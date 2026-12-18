@@ -536,44 +536,137 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
   const shrine = state.world?.merchantShrine;
   if (shrine) {
     const r = shrine.radius;
-    const pulse = 0.92 + 0.08 * Math.sin(time * 4.2);
+    const pulse = 1 + 0.035 * Math.sin(time * (shrine.playerInside ? 6.2 : 3.2));
     const active = shrine.playerInside;
+
+    // Warm golden radial floor aura
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = active ? 0.52 : 0.3;
-    const glow = getGlowSprite(active ? '#fde047' : '#34d399', 0.2, 128);
-    ctx.drawImage(glow, shrine.x - r * 1.15, shrine.y - r * 1.15, r * 2.3, r * 2.3);
+    ctx.globalAlpha = active ? 0.56 : 0.3;
+    const glow = getGlowSprite(active ? '#fef08a' : '#fbbf24', 0.2, 128);
+    ctx.drawImage(glow, shrine.x - r * 1.25, shrine.y - r * 1.25, r * 2.5, r * 2.5);
     ctx.globalCompositeOperation = 'source-over';
 
-    // Outer rune circle
-    ctx.strokeStyle = active ? '#fde047' : '#f59e0b';
-    ctx.lineWidth = active ? 3.2 : 2.2;
-    ctx.globalAlpha = active ? 0.95 : 0.72;
+    // Filled interaction zone aura at exact shrine.radius
+    ctx.fillStyle = active ? 'rgba(253, 224, 71, 0.22)' : 'rgba(251, 191, 36, 0.09)';
     ctx.beginPath();
-    ctx.arc(shrine.x, shrine.y, r * pulse, 0, TAU);
-    ctx.stroke();
+    ctx.arc(shrine.x, shrine.y, r, 0, TAU);
+    ctx.fill();
 
-    // Inner dashed rotating ring
-    ctx.strokeStyle = '#6ee7b7';
+    // Exact perimeter interaction ring (dashed gold when outside; radiant double solid gold when inside)
+    if (active) {
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = 0.98;
+      ctx.beginPath();
+      ctx.arc(shrine.x, shrine.y, r, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.68;
+      ctx.beginPath();
+      ctx.arc(shrine.x, shrine.y, r + 4.5, 0, TAU);
+      ctx.stroke();
+
+      const waveT = (time * 1.15) % 1;
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = 2.2 * (1 - waveT * 0.6);
+      ctx.globalAlpha = (1 - waveT) * 0.72;
+      ctx.beginPath();
+      ctx.arc(shrine.x, shrine.y, r * (1 + 0.16 * waveT), 0, TAU);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.74 + 0.18 * Math.sin(time * 3.4);
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -time * 28;
+      ctx.beginPath();
+      ctx.arc(shrine.x, shrine.y, r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.34;
+      ctx.beginPath();
+      ctx.arc(shrine.x, shrine.y, r + 3, 0, TAU);
+      ctx.stroke();
+    }
+
+    // Inner dashed rotating golden rune ring
+    ctx.strokeStyle = active ? '#fef9c3' : '#f59e0b';
     ctx.lineWidth = 1.6;
+    ctx.globalAlpha = active ? 0.85 : 0.55;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(shrine.x, shrine.y, r * 0.74, time * 0.7, time * 0.7 + TAU);
+    ctx.arc(shrine.x, shrine.y, r * 0.74 * pulse, time * 0.7, time * 0.7 + TAU);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Center gilded lantern pedestal
     ctx.fillStyle = '#3b1d5e';
     ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.95;
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = 0.96;
     ctx.beginPath();
-    ctx.arc(shrine.x, shrine.y, 16, 0, TAU);
+    ctx.arc(shrine.x, shrine.y, 17, 0, TAU);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#fde047';
-    drawFourPointStar(ctx, shrine.x, shrine.y, 9.5, 3.6, time * 1.4);
+    drawFourPointStar(ctx, shrine.x, shrine.y, 10, 3.8, time * 1.4);
     ctx.fill();
+
+    // Floating bobbing [B] SHOP golden prompt pill above the shrine when player stands inside
+    if (active) {
+      const bobY = shrine.y - 54 + Math.sin(time * 4.8) * 4.5;
+      const pillW = 108;
+      const pillH = 26;
+      const px = shrine.x - pillW * 0.5;
+      const py = bobY - pillH * 0.5;
+
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(28, 14, 44, 0.95)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pillW, pillH, 13);
+      ctx.fill();
+      ctx.stroke();
+
+      // Downward pointer
+      ctx.beginPath();
+      ctx.moveTo(shrine.x - 5, py + pillH);
+      ctx.lineTo(shrine.x, py + pillH + 6);
+      ctx.lineTo(shrine.x + 5, py + pillH);
+      ctx.closePath();
+      ctx.fillStyle = '#fde047';
+      ctx.fill();
+
+      // [B] keycap
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#fffbeb';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(px + 8, py + 4, 22, 18, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#1e1030';
+      ctx.fillText('B', px + 19, py + 13.5);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('SHOP', px + 38, py + 13.5);
+      ctx.restore();
+    }
+
     ctx.globalAlpha = 1;
   }
 
@@ -1972,8 +2065,20 @@ function drawPointer(
     ctx.closePath();
     ctx.fill();
   } else if (iconType === 'merchant') {
-    ctx.fillStyle = '#fde047';
-    drawFourPointStar(ctx, 0, 0, 7.5, 2.8, time * 1.5);
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18.5, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#fef9c3';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fffbeb';
+    drawFourPointStar(ctx, 0, 0, 5.5, 1.9, time * 1.5);
     ctx.fill();
   } else {
     ctx.fillStyle = color;
@@ -2014,7 +2119,7 @@ export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: Re
   }
   const shrine = state.world?.merchantShrine;
   if (shrine) {
-    drawPointer(ctx, state, shrine.x, shrine.y, '#fde047', 'rgba(22, 46, 40, 0.92)', 'merchant');
+    drawPointer(ctx, state, shrine.x, shrine.y, '#fde047', 'rgba(69, 26, 3, 0.94)', 'merchant');
   }
 }
 

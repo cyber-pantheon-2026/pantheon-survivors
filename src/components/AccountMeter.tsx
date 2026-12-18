@@ -5,7 +5,7 @@ import {
   ACCOUNT_UNLOCK_MILESTONES,
   getXpForAccountLevel,
 } from '../data/account';
-import { getShopItemById } from '../data/shop';
+import { getShopItemById, getShopItemCost, getShopItemRank } from '../data/shop';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
@@ -52,7 +52,13 @@ export const AccountBadge: React.FC<AccountBadgeProps> = ({
         <span className="account-badge__star" aria-hidden="true">
           ★
         </span>
-        <span className="account-badge__lv">AC LV {account.level}</span>
+        <span className="account-badge__lv">
+          {pick({
+            'zh-TW': `帳號 LV ${account.level}`,
+            en: `AC LV ${account.level}`,
+            ja: `AC LV ${account.level}`,
+          })}
+        </span>
       </span>
       <span className="account-badge__bar" aria-hidden="true">
         <span
@@ -159,7 +165,9 @@ export const AccountMeterModal: React.FC<AccountMeterModalProps> = ({
         <div className="modal-body">
           <div className="account-meter-hero">
             <div className="account-meter-crest">
-              <span className="account-meter-crest__eyebrow">ACCOUNT</span>
+              <span className="account-meter-crest__eyebrow">
+                {pick({ 'zh-TW': '帳號等級', en: 'ACCOUNT', ja: 'アカウント' })}
+              </span>
               <span className="account-meter-crest__lv">LV {account.level}</span>
               <span className="account-meter-crest__cap">/ {ACCOUNT_MAX_LEVEL}</span>
             </div>
@@ -181,7 +189,11 @@ export const AccountMeterModal: React.FC<AccountMeterModalProps> = ({
                 </span>
                 <span className="account-meter-progress__nums">
                   {isMax
-                    ? `${account.totalXp.toLocaleString()} TOTAL XP`
+                    ? pick({
+                        'zh-TW': `累計 ${account.totalXp.toLocaleString()} XP`,
+                        en: `${account.totalXp.toLocaleString()} TOTAL XP`,
+                        ja: `累計 ${account.totalXp.toLocaleString()} XP`,
+                      })
                     : `${account.xp.toLocaleString()} / ${xpNeeded.toLocaleString()} XP`}
                 </span>
               </div>
@@ -265,14 +277,25 @@ export const AccountMeterModal: React.FC<AccountMeterModalProps> = ({
                       {milestone.shopItemIds.map((itemId) => {
                         const def = getShopItemById(itemId);
                         if (!def) return null;
-                        const isOwned = ownedSet.has(itemId);
+                        const isMultiRank = def.category !== 'consumable' && def.maxQuantity > 1;
+                        const currentRank = isMultiRank
+                          ? getShopItemRank(save.shop, itemId)
+                          : ownedSet.has(itemId)
+                            ? 1
+                            : 0;
+                        const isMaxed = isMultiRank
+                          ? currentRank >= def.maxQuantity
+                          : ownedSet.has(itemId);
+                        const nextCost = isMultiRank
+                          ? getShopItemCost(def, currentRank)
+                          : def.cost;
                         const isUltra = def.category === 'ultra';
                         return (
                           <div
                             key={itemId}
                             className={`account-meter-item ${
                               isUltra ? 'account-meter-item--ultra' : ''
-                            } ${isOwned ? 'account-meter-item--owned' : ''} ${
+                            } ${isMaxed ? 'account-meter-item--owned' : ''} ${
                               !unlocked ? 'account-meter-item--locked' : ''
                             }`}
                           >
@@ -281,9 +304,23 @@ export const AccountMeterModal: React.FC<AccountMeterModalProps> = ({
                             </span>
                             <span className="account-meter-item__name">{pick(def.name)}</span>
                             <span className="account-meter-item__cost">
-                              {isOwned
-                                ? `✓ ${pick({ 'zh-TW': '已持有', en: 'OWNED', ja: '所持' })}`
-                                : `🪙 ${def.cost.toLocaleString()}`}
+                              {isMultiRank
+                                ? isMaxed
+                                  ? `✓ ${pick({
+                                      'zh-TW': `已滿級 (${currentRank}/${def.maxQuantity})`,
+                                      en: `MAXED (${currentRank}/${def.maxQuantity})`,
+                                      ja: `最大 (${currentRank}/${def.maxQuantity})`,
+                                    })}`
+                                  : currentRank > 0
+                                    ? `${pick({
+                                        'zh-TW': `等級 ${currentRank}/${def.maxQuantity}`,
+                                        en: `Rank ${currentRank}/${def.maxQuantity}`,
+                                        ja: `ランク ${currentRank}/${def.maxQuantity}`,
+                                      })} · 🪙 ${nextCost.toLocaleString()}`
+                                    : `🪙 ${nextCost.toLocaleString()}`
+                                : isMaxed
+                                  ? `✓ ${pick({ 'zh-TW': '已持有', en: 'OWNED', ja: '所持' })}`
+                                  : `🪙 ${def.cost.toLocaleString()}`}
                             </span>
                           </div>
                         );

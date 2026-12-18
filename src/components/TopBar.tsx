@@ -94,6 +94,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           className="top-bar__btn"
+          title={pick({ 'zh-TW': '天賦強化殿堂', en: 'Talent Shop', ja: '天賦強化ショップ' })}
           onClick={() => {
             soundEngine.unlock();
             soundEngine.playUiClick();
@@ -109,6 +110,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           className="top-bar__btn"
+          title={pick({ 'zh-TW': '本機與雲端存檔', en: 'Local & Cloud Save', ja: 'ローカル・クラウドセーブ' })}
           onClick={() => {
             soundEngine.unlock();
             soundEngine.playUiClick();
@@ -142,7 +144,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           {muted ? '🔇' : '🔊'}
         </button>
 
-        <div className="lang-switcher" role="group" aria-label="Language">
+        <div
+          className="lang-switcher"
+          role="group"
+          aria-label={pick({ 'zh-TW': '切換語言', en: 'Language', ja: '言語切替' })}
+        >
           {LOCALE_OPTIONS.map((opt) => (
             <button
               key={opt.code}

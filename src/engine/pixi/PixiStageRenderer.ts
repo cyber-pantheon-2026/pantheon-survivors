@@ -9,6 +9,7 @@
  */
 import {
   Application,
+  CanvasSource,
   Container,
   Graphics,
   RendererType,
@@ -214,6 +215,9 @@ export class PixiGameRenderer {
   private shadowLayer!: Container;
   private propLayer!: Container;
   private merchantBadgeSprite!: Sprite;
+  private merchantPromptSprite!: Sprite;
+  private merchantPromptTex: Texture | null = null;
+  private merchantPromptSource: CanvasSource | null = null;
   private enemyLayer!: Container;
   private playerSprite!: Sprite;
   private playerFlashSprite!: Sprite;
@@ -436,6 +440,10 @@ export class PixiGameRenderer {
     this.merchantBadgeSprite = new Sprite(this.textures?.merchantBadgeTex ?? Texture.EMPTY);
     this.merchantBadgeSprite.anchor.set(0.5, 0.5);
     this.merchantBadgeSprite.visible = false;
+    this.merchantPromptTex = this.buildMerchantPromptTexture();
+    this.merchantPromptSprite = new Sprite(this.merchantPromptTex ?? Texture.EMPTY);
+    this.merchantPromptSprite.anchor.set(0.5, 0.5);
+    this.merchantPromptSprite.visible = false;
     this.enemyLayer = new Container();
     this.playerSprite = new Sprite(Texture.EMPTY);
     this.playerSprite.anchor.set(0.5, 1);
@@ -461,7 +469,8 @@ export class PixiGameRenderer {
       this.orbitalLayer,
       this.projectileLayer,
       this.enemyProjLayer,
-      this.worldFxGfx
+      this.worldFxGfx,
+      this.merchantPromptSprite
     );
     this.shakeRoot.addChild(this.worldLayer);
 
@@ -819,6 +828,7 @@ export class PixiGameRenderer {
         this.renderMerchantShrine(groundGfx, world.merchantShrine, time, textures, nextGroundGlow);
       } else {
         this.merchantBadgeSprite.visible = false;
+        this.merchantPromptSprite.visible = false;
       }
 
       // 4) Sanctuary aura & ground effects (meteor zones, pulses, frost nova, gravity vortex, ultimates)
@@ -1772,6 +1782,106 @@ export class PixiGameRenderer {
   }
 
   // ------------------------------------------------------------------ Merchant Shrine
+  private buildMerchantPromptTexture(): Texture | null {
+    if (typeof document === 'undefined') return null;
+    const S = 2;
+    const w = 128;
+    const h = 44;
+    const canvas = document.createElement('canvas');
+    canvas.width = w * S;
+    canvas.height = h * S;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.scale(S, S);
+
+    const pillX = 6;
+    const pillY = 4;
+    const pillW = w - 12;
+    const pillH = 28;
+    const rad = 14;
+
+    const roundRect = (x: number, y: number, rw: number, rh: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + rw - r, y);
+      ctx.quadraticCurveTo(x + rw, y, x + rw, y + r);
+      ctx.lineTo(x + rw, y + rh - r);
+      ctx.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+      ctx.lineTo(x + r, y + rh);
+      ctx.quadraticCurveTo(x, y + rh, x, y + rh - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
+    // Soft golden outer glow
+    ctx.save();
+    ctx.shadowColor = 'rgba(253, 224, 71, 0.85)';
+    ctx.shadowBlur = 8;
+    roundRect(pillX, pillY, pillW, pillH, rad);
+    const bgGrad = ctx.createLinearGradient(0, pillY, 0, pillY + pillH);
+    bgGrad.addColorStop(0, 'rgba(42, 20, 62, 0.96)');
+    bgGrad.addColorStop(1, 'rgba(20, 10, 34, 0.96)');
+    ctx.fillStyle = bgGrad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fde047';
+    ctx.stroke();
+    ctx.restore();
+
+    // Inner brass hairline
+    roundRect(pillX + 2.5, pillY + 2.5, pillW - 5, pillH - 5, rad - 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+    ctx.stroke();
+
+    // Small downward pointer triangle
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 - 6, pillY + pillH - 0.5);
+    ctx.lineTo(w * 0.5, pillY + pillH + 7);
+    ctx.lineTo(w * 0.5 + 6, pillY + pillH - 0.5);
+    ctx.closePath();
+    ctx.fillStyle = '#fde047';
+    ctx.fill();
+
+    // Golden [B] keycap on left
+    const keyX = pillX + 10;
+    const keyY = pillY + 5;
+    const keyW = 24;
+    const keyH = 18;
+    roundRect(keyX, keyY, keyW, keyH, 5);
+    const keyGrad = ctx.createLinearGradient(keyX, keyY, keyX, keyY + keyH);
+    keyGrad.addColorStop(0, '#fef9c3');
+    keyGrad.addColorStop(0.55, '#fbbf24');
+    keyGrad.addColorStop(1, '#d97706');
+    ctx.fillStyle = keyGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#fffbeb';
+    ctx.stroke();
+
+    ctx.font = '800 12px "Cinzel", system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1e1030';
+    ctx.fillText('B', keyX + keyW * 0.5, keyY + keyH * 0.5 + 0.5);
+
+    // Bold golden SHOP label
+    ctx.font = '800 13px "Cinzel", system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(18, 8, 30, 0.9)';
+    ctx.strokeText('SHOP', keyX + keyW + 9, pillY + pillH * 0.5 + 0.5);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('SHOP', keyX + keyW + 9, pillY + pillH * 0.5 + 0.5);
+
+    const source = new CanvasSource({ resource: canvas, addressMode: 'clamp-to-edge' });
+    const tex = new Texture({ source });
+    this.merchantPromptSource = source;
+    return tex;
+  }
+
   private renderMerchantShrine(
     g: Graphics,
     shrine: MerchantShrineState | null | undefined,
@@ -1781,16 +1891,54 @@ export class PixiGameRenderer {
   ): void {
     if (!shrine || !validCircle(shrine.x, shrine.y, shrine.radius)) {
       this.merchantBadgeSprite.visible = false;
+      this.merchantPromptSprite.visible = false;
       return;
     }
 
     const x = shrine.x;
     const y = shrine.y;
-    const R = Math.max(52, shrine.radius);
+    const R = Math.max(48, shrine.radius);
     const active = shrine.playerInside;
-    const pulse = 1 + 0.045 * Math.sin(time * (active ? 6.5 : 3.2));
+    const pulse = 1 + 0.035 * Math.sin(time * (active ? 6.5 : 3.2));
 
-    // Luminous golden-brass octagonal sanctuary floor
+    // 1) Interaction zone filled aura at exact shrine.radius
+    g.circle(x, y, R).fill({
+      color: active ? 0xfde047 : 0xfbbf24,
+      alpha: active ? 0.22 + 0.05 * Math.sin(time * 5.2) : 0.08 + 0.025 * Math.sin(time * 2.8),
+    });
+
+    // 2) Unmistakable glowing golden perimeter ring at exact shrine.radius
+    if (active) {
+      // Bright radiant double solid golden perimeter + expanding pulse wave
+      g.circle(x, y, R).stroke({ width: 4.2, color: 0xfef08a, alpha: 0.98 });
+      g.circle(x, y, R + 4.5).stroke({ width: 2.2, color: 0xfbbf24, alpha: 0.68 });
+      const waveT = (time * 1.15) % 1;
+      g.circle(x, y, R * (1 + 0.16 * waveT)).stroke({
+        width: 2.4 * (1 - waveT * 0.6),
+        color: 0xfef9c3,
+        alpha: (1 - waveT) * 0.72,
+      });
+    } else {
+      // Soft pulsing dashed golden perimeter ring right at R so player sees exact trigger boundary
+      const dashCount = 24;
+      const rot = time * 0.28;
+      const step = TAU / dashCount;
+      const dashSpan = step * 0.56;
+      for (let i = 0; i < dashCount; i++) {
+        const a0 = rot + i * step;
+        const a1 = a0 + dashSpan;
+        g.moveTo(x + Math.cos(a0) * R, y + Math.sin(a0) * R);
+        g.arc(x, y, R, a0, a1);
+      }
+      g.stroke({
+        width: 3.0,
+        color: 0xfde047,
+        alpha: 0.72 + 0.18 * Math.sin(time * 3.4),
+      });
+      g.circle(x, y, R + 3).stroke({ width: 1.4, color: 0xfbbf24, alpha: 0.34 });
+    }
+
+    // 3) Inner golden-brass octagonal sanctuary inlay
     const drawOctagon = (rad: number) => {
       const pts = this.scratchPoly;
       pts.length = 0;
@@ -1801,24 +1949,15 @@ export class PixiGameRenderer {
       g.poly(pts, true);
     };
 
-    drawOctagon(R * pulse);
-    g.fill({ color: 0xfbbf24, alpha: active ? 0.24 : 0.11 });
-    drawOctagon(R * pulse);
-    g.stroke({ width: active ? 3.6 : 2.6, color: active ? 0xfef08a : 0xdfc07b, alpha: active ? 0.96 : 0.74 });
+    drawOctagon(R * 0.78 * pulse);
+    g.stroke({ width: active ? 2.4 : 1.7, color: active ? 0xfef9c3 : 0xdfc07b, alpha: active ? 0.92 : 0.62 });
 
-    drawOctagon(R * 0.85 * pulse);
-    g.stroke({ width: 1.6, color: 0xfde68a, alpha: active ? 0.88 : 0.48 });
-
-    // 8 brass corner diamond studs
+    // 8 brass corner diamond studs on perimeter ring
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * TAU + Math.PI / 8;
-      const vx = x + Math.cos(a) * R * pulse;
-      const vy = y + Math.sin(a) * R * pulse;
-      g.circle(vx, vy, active ? 3.8 : 2.8).fill({ color: active ? 0xfffbeb : 0xf7dfa4, alpha: 0.92 });
-    }
-
-    if (active) {
-      g.circle(x, y, R * 1.12 * pulse).stroke({ width: 2.2, color: 0xfef08a, alpha: 0.7 });
+      const vx = x + Math.cos(a) * R;
+      const vy = y + Math.sin(a) * R;
+      g.circle(vx, vy, active ? 4.2 : 3.0).fill({ color: active ? 0xfffbeb : 0xfde68a, alpha: 0.95 });
     }
 
     // Spinning golden rune circle
@@ -1831,8 +1970,8 @@ export class PixiGameRenderer {
       rune.width = R * 1.92;
       rune.height = R * 1.92;
       rune.tint = active ? 0xfef08a : 0xfbbf24;
-      rune.alpha = active ? 0.86 : 0.54;
-      rune.rotation = time * (active ? 0.78 : 0.34);
+      rune.alpha = active ? 0.88 : 0.56;
+      rune.rotation = time * (active ? 0.82 : 0.34);
     }
 
     // Warm golden radial floor beacon glow
@@ -1842,25 +1981,25 @@ export class PixiGameRenderer {
       glow.texture = textures.whiteGlow64;
       glow.x = x;
       glow.y = y;
-      glow.width = R * 2.55 * pulse;
-      glow.height = R * 2.55 * pulse;
-      glow.tint = 0xfbbf24;
-      glow.alpha = active ? 0.56 : 0.32;
+      glow.width = R * 2.6 * pulse;
+      glow.height = R * 2.6 * pulse;
+      glow.tint = active ? 0xfef08a : 0xfbbf24;
+      glow.alpha = active ? 0.62 : 0.34;
       glow.rotation = 0;
     }
 
     // Rising golden beacon pillar
     const beam = nextGlow();
     if (beam) {
-      const bh = active ? 340 : 250;
+      const bh = active ? 360 : 250;
       beam.visible = true;
       beam.texture = textures.whiteBeam;
       beam.x = x;
       beam.y = y - bh * 0.5 + 8;
-      beam.width = (active ? 54 : 36) * pulse;
+      beam.width = (active ? 58 : 36) * pulse;
       beam.height = bh;
       beam.tint = 0xfde68a;
-      beam.alpha = active ? 0.56 : 0.28;
+      beam.alpha = active ? 0.6 : 0.28;
       beam.rotation = 0;
     }
 
@@ -1871,13 +2010,28 @@ export class PixiGameRenderer {
       if (badge.texture !== textures.merchantBadgeTex) badge.texture = textures.merchantBadgeTex;
       badge.x = x;
       badge.y = y - 6 + Math.sin(time * 3.2) * 3;
-      const sc = active ? 1.12 * pulse : 1.0;
+      const sc = active ? 1.14 * pulse : 1.0;
       badge.width = 72 * sc;
       badge.height = 88 * sc;
       badge.alpha = active ? 1 : 0.94;
       badge.tint = active ? 0xfffbeb : 0xffffff;
     } else {
       badge.visible = false;
+    }
+
+    // Floating bobbing [B] SHOP golden prompt pill above the shrine when player stands inside
+    const prompt = this.merchantPromptSprite;
+    if (active && this.merchantPromptTex && !this.merchantPromptTex.destroyed) {
+      prompt.visible = true;
+      if (prompt.texture !== this.merchantPromptTex) prompt.texture = this.merchantPromptTex;
+      prompt.x = x;
+      prompt.y = y - 70 + Math.sin(time * 4.8) * 4.5;
+      const pSc = 1 + 0.04 * Math.sin(time * 5.6);
+      prompt.width = 128 * pSc;
+      prompt.height = 44 * pSc;
+      prompt.alpha = 1;
+    } else {
+      prompt.visible = false;
     }
   }
   private renderPickups(
@@ -3240,7 +3394,13 @@ export class PixiGameRenderer {
   }
 
   private renderOffscreenIndicators(g: Graphics, state: RenderFrameState): void {
-    const drawPtr = (wx: number, wy: number, colHex: number, bgHex: number, kind: 'chest' | 'boss' | 'event') => {
+    const drawPtr = (
+      wx: number,
+      wy: number,
+      colHex: number,
+      bgHex: number,
+      kind: 'chest' | 'boss' | 'event' | 'merchant'
+    ) => {
       if (!validPoint(wx, wy)) return;
       const { width, height, cameraX, cameraY, time } = state;
       const halfW = width * 0.5;
@@ -3272,13 +3432,29 @@ export class PixiGameRenderer {
       g.moveTo(tipX, tipY).lineTo(base1X, base1Y).lineTo(base2X, base2Y).closePath().fill({ color: colHex, alpha: 1 });
 
       // Badge disc
-      g.circle(ix, iy, 14 * pulse)
-        .fill({ color: bgHex, alpha: 0.92 })
-        .stroke({ width: 2, color: colHex, alpha: 1 });
+      if (kind === 'merchant') {
+        g.circle(ix, iy, 19 * pulse).stroke({ width: 1.8, color: 0xfef08a, alpha: 0.65 });
+      }
+      g.circle(ix, iy, (kind === 'merchant' ? 15 : 14) * pulse)
+        .fill({ color: bgHex, alpha: 0.94 })
+        .stroke({ width: kind === 'merchant' ? 2.6 : 2, color: colHex, alpha: 1 });
 
       if (kind === 'chest') {
         g.rect(ix - 6, iy - 4, 12, 8).fill({ color: 0xf7dfa4, alpha: 1 });
         g.rect(ix - 6, iy - 1, 12, 2).fill({ color: 0x581c87, alpha: 1 });
+      } else if (kind === 'merchant') {
+        // Radiant golden coin + four-point merchant star
+        g.circle(ix, iy, 8).fill({ color: 0xfbbf24, alpha: 0.95 }).stroke({ width: 1.4, color: 0xfef9c3, alpha: 1 });
+        g.moveTo(ix, iy - 5.5)
+          .lineTo(ix + 1.8, iy - 1.8)
+          .lineTo(ix + 5.5, iy)
+          .lineTo(ix + 1.8, iy + 1.8)
+          .lineTo(ix, iy + 5.5)
+          .lineTo(ix - 1.8, iy + 1.8)
+          .lineTo(ix - 5.5, iy)
+          .lineTo(ix - 1.8, iy - 1.8)
+          .closePath()
+          .fill({ color: 0xfffbeb, alpha: 1 });
       } else if (kind === 'boss') {
         g.moveTo(ix - 6, iy + 4)
           .lineTo(ix - 7, iy - 4)
@@ -3328,7 +3504,7 @@ export class PixiGameRenderer {
     }
     const shrine = state.world?.merchantShrine;
     if (shrine && validPoint(shrine.x, shrine.y)) {
-      drawPtr(shrine.x, shrine.y, 0xfde68a, 0x3b2308, 'chest');
+      drawPtr(shrine.x, shrine.y, 0xfde047, 0x451a03, 'merchant');
     }
   }
 
@@ -3347,6 +3523,10 @@ export class PixiGameRenderer {
     this.particles = null;
     this.atmosphere?.destroy();
     this.atmosphere = null;
+    this.merchantPromptTex?.destroy(false);
+    this.merchantPromptTex = null;
+    this.merchantPromptSource?.destroy();
+    this.merchantPromptSource = null;
     this.textures?.destroy();
     this.textures = null;
 

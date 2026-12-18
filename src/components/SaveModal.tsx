@@ -9,14 +9,23 @@ import {
   mergeSaveData,
 } from '../systems/saveManager';
 import {
+  DEFAULT_GOOGLE_CLIENT_ID,
   downloadSaveFromDrive,
   requestDriveToken,
+  resolveGoogleClientId,
+  revokeDriveToken,
   uploadSaveToDrive,
 } from '../systems/cloudSave';
 import { soundEngine } from '../systems/soundEngine';
 
 export interface SaveModalProps {
   save: SaveData;
+  accessToken: string | null;
+  autoSync: boolean;
+  lastSyncedAt: number | null;
+  onAccessTokenChange: (token: string | null) => void;
+  onToggleAutoSync: () => void;
+  onSyncedAt: (timestamp: number) => void;
   onUpdateSave: (nextSave: SaveData) => void;
   onUpdateClientId: (clientId: string) => void;
   onClose: () => void;
@@ -24,8 +33,41 @@ export interface SaveModalProps {
 
 type SaveTab = 'overview' | 'cloud' | 'backup';
 
+const GoogleMarkSvg: React.FC = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    style={{ flexShrink: 0, verticalAlign: 'middle' }}
+  >
+    <path
+      fill="#EA4335"
+      d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.41-.19-2.08H12z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 22c2.7 0 4.96-.9 6.62-2.42l-3.3-2.56c-.91.61-2.08.98-3.32.98-2.56 0-4.73-1.73-5.51-4.05l-3.41 2.63C4.73 19.79 8.1 22 12 22z"
+    />
+    <path
+      fill="#4A90E2"
+      d="M6.49 13.95A5.99 5.99 0 0 1 6.18 12c0-.68.12-1.34.31-1.95L3.08 7.42A9.97 9.97 0 0 0 2 12c0 1.61.39 3.14 1.08 4.58l3.41-2.63z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M12 6c1.47 0 2.79.51 3.83 1.5l2.87-2.87C16.95 2.99 14.7 2 12 2 8.1 2 4.73 4.21 3.08 7.42l3.41 2.63C7.27 7.73 9.44 6 12 6z"
+    />
+  </svg>
+);
+
 export const SaveModal: React.FC<SaveModalProps> = ({
   save,
+  accessToken,
+  autoSync,
+  lastSyncedAt,
+  onAccessTokenChange,
+  onToggleAutoSync,
+  onSyncedAt,
   onUpdateSave,
   onUpdateClientId,
   onClose,
@@ -33,9 +75,8 @@ export const SaveModal: React.FC<SaveModalProps> = ({
   const { locale, pick } = useI18n();
   const [activeTab, setActiveTab] = useState<SaveTab>('overview');
   const [clientIdDraft, setClientIdDraft] = useState(save.settings.googleClientId ?? '');
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [cloudBusy, setCloudBusy] = useState(false);
-  const [showGuide, setShowGuide] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [importText, setImportText] = useState('');
   const [feedback, setFeedback] = useState<{
     kind: 'ok' | 'error' | 'info';
@@ -55,14 +96,20 @@ export const SaveModal: React.FC<SaveModalProps> = ({
   const normalStages = STAGES;
   const clearedCount = countClearedStages(save);
 
+  const localeTag = locale === 'zh-TW' ? 'zh-TW' : locale === 'ja' ? 'ja-JP' : 'en-US';
   const formattedUpdatedAt = save.updatedAt
-    ? new Date(save.updatedAt).toLocaleString(
-        locale === 'zh-TW' ? 'zh-TW' : locale === 'ja' ? 'ja-JP' : 'en-US',
-      )
+    ? new Date(save.updatedAt).toLocaleString(localeTag)
     : '--';
+  const formattedLastSync = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString(localeTag)
+    : null;
 
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://<your-domain>';
+  const customClientId = clientIdDraft.trim();
+  const effectiveClientId = resolveGoogleClientId(customClientId);
+  const isUsingCustomClientId =
+    customClientId.length > 0 && customClientId !== DEFAULT_GOOGLE_CLIENT_ID;
 
   const handleSaveClientId = () => {
     const trimmed = clientIdDraft.trim();
@@ -70,47 +117,110 @@ export const SaveModal: React.FC<SaveModalProps> = ({
     onUpdateClientId(trimmed);
   };
 
-  const handleConnectDrive = async () => {
-    const trimmed = clientIdDraft.trim();
-    if (!trimmed) {
-      setFeedback({
-        kind: 'error',
-        text: pick({
-          'zh-TW': '請先填入你的 Google OAuth Web Client ID。',
-          en: 'Please enter your Google OAuth Web Client ID first.',
-          ja: '先に Google OAuth Web Client ID を入力してください。',
-        }),
-      });
-      return;
-    }
+  const handleResetDefaultClientId = () => {
+    setClientIdDraft('');
+    onUpdateClientId('');
+    setFeedback({
+      kind: 'info',
+      text: pick({
+        'zh-TW': '已恢復使用官方預設 Google 雲端同步設定。',
+        en: 'Restored official default Google Cloud Sync client.',
+        ja: '公式デフォルトの Google クラウド同期設定に戻しました。',
+      }),
+    });
+  };
 
-    onUpdateClientId(trimmed);
+  const handleSignInGoogle = async () => {
     setCloudBusy(true);
     setFeedback({
       kind: 'info',
       text: pick({
-        'zh-TW': '正在開啟 Google 授權視窗...',
-        en: 'Opening Google sign-in authorization...',
-        ja: 'Google 認証ウィンドウを開いています...',
+        'zh-TW': '正在開啟 Google 登入視窗...',
+        en: 'Opening Google sign-in window...',
+        ja: 'Google ログインウィンドウを開いています...',
       }),
     });
 
     try {
-      const token = await requestDriveToken(trimmed);
-      setAccessToken(token);
+      const token = await requestDriveToken(effectiveClientId, {
+        prompt: accessToken ? 'select_account' : '',
+      });
+      onAccessTokenChange(token);
       setFeedback({
         kind: 'ok',
         text: pick({
-          'zh-TW': 'Google Drive 已成功連線！現在可以上傳或下載合併雲端存檔。',
-          en: 'Connected to Google Drive! You can now upload or download & merge your save.',
-          ja: 'Google Drive に接続しました！クラウドへのアップロードやダウンロードが可能です。',
+          'zh-TW': '已使用 Google 帳號登入！現在可以一鍵同步、上傳或下載合併雲端存檔。',
+          en: 'Signed in with Google! You can now sync, upload, or download & merge your cloud save.',
+          ja: 'Google アカウントでログインしました！クラウド同期・アップロード・ダウンロードが可能です。',
         }),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setFeedback({
         kind: 'error',
-        text: `${pick({ 'zh-TW': '連線失敗：', en: 'Connection failed: ', ja: '接続失敗：' })}${msg}`,
+        text: `${pick({ 'zh-TW': '登入失敗：', en: 'Sign-in failed: ', ja: 'ログイン失敗：' })}${msg}`,
+      });
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+
+  const handleSignOutGoogle = async () => {
+    if (!accessToken) return;
+    setCloudBusy(true);
+    try {
+      await revokeDriveToken(accessToken);
+    } finally {
+      onAccessTokenChange(null);
+      setCloudBusy(false);
+      setFeedback({
+        kind: 'info',
+        text: pick({
+          'zh-TW': '已登出 Google 雲端同步（本機存檔不受影響）。',
+          en: 'Signed out of Google Cloud Sync (your local save is unaffected).',
+          ja: 'Google クラウド同期からログアウトしました（ローカルセーブはそのまま保持されます）。',
+        }),
+      });
+    }
+  };
+
+  const handleSmartSyncDrive = async () => {
+    if (!accessToken) {
+      await handleSignInGoogle();
+      return;
+    }
+    setCloudBusy(true);
+    try {
+      const downloaded = await downloadSaveFromDrive(accessToken);
+      const merged = downloaded.save ? mergeSaveData(save, downloaded.save) : save;
+      if (downloaded.save) {
+        onUpdateSave(merged);
+      }
+      const uploaded = await uploadSaveToDrive(accessToken, merged);
+      onSyncedAt(uploaded.syncedAt);
+      const timeStr = new Date(uploaded.syncedAt).toLocaleTimeString(localeTag);
+      setFeedback({
+        kind: 'ok',
+        text: pick({
+          'zh-TW': downloaded.save
+            ? `智慧雙向同步完成！已合併最高進度並備份至雲端（${timeStr}）。`
+            : `已建立首份 Google Drive 雲端存檔（${timeStr}）。`,
+          en: downloaded.save
+            ? `Smart sync complete! Merged highest progress and backed up to Drive (${timeStr}).`
+            : `Created your first Google Drive cloud save (${timeStr}).`,
+          ja: downloaded.save
+            ? `スマート同期完了！最高進捗を統合してクラウドに保存しました（${timeStr}）。`
+            : `初回の Google Drive クラウドセーブを作成しました（${timeStr}）。`,
+        }),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('401') || msg.toLowerCase().includes('expired')) {
+        onAccessTokenChange(null);
+      }
+      setFeedback({
+        kind: 'error',
+        text: `${pick({ 'zh-TW': '同步失敗：', en: 'Sync failed: ', ja: '同期失敗：' })}${msg}`,
       });
     } finally {
       setCloudBusy(false);
@@ -122,9 +232,9 @@ export const SaveModal: React.FC<SaveModalProps> = ({
       setFeedback({
         kind: 'error',
         text: pick({
-          'zh-TW': '請先點擊「連線 Google Drive」。',
-          en: 'Please connect Google Drive first.',
-          ja: '先に「Google Drive に接続」を押してください。',
+          'zh-TW': '請先點擊「使用 Google 登入」。',
+          en: 'Please sign in with Google first.',
+          ja: '先に「Googleでログイン」を押してください。',
         }),
       });
       return;
@@ -132,7 +242,8 @@ export const SaveModal: React.FC<SaveModalProps> = ({
     setCloudBusy(true);
     try {
       const res = await uploadSaveToDrive(accessToken, save);
-      const timeStr = new Date(res.syncedAt).toLocaleTimeString();
+      onSyncedAt(res.syncedAt);
+      const timeStr = new Date(res.syncedAt).toLocaleTimeString(localeTag);
       setFeedback({
         kind: 'ok',
         text: pick({
@@ -143,6 +254,9 @@ export const SaveModal: React.FC<SaveModalProps> = ({
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('401') || msg.toLowerCase().includes('expired')) {
+        onAccessTokenChange(null);
+      }
       setFeedback({
         kind: 'error',
         text: `${pick({ 'zh-TW': '上傳失敗：', en: 'Upload failed: ', ja: 'アップロード失敗：' })}${msg}`,
@@ -157,9 +271,9 @@ export const SaveModal: React.FC<SaveModalProps> = ({
       setFeedback({
         kind: 'error',
         text: pick({
-          'zh-TW': '請先點擊「連線 Google Drive」。',
-          en: 'Please connect Google Drive first.',
-          ja: '先に「Google Drive に接続」を押してください。',
+          'zh-TW': '請先點擊「使用 Google 登入」。',
+          en: 'Please sign in with Google first.',
+          ja: '先に「Googleでログイン」を押してください。',
         }),
       });
       return;
@@ -179,6 +293,7 @@ export const SaveModal: React.FC<SaveModalProps> = ({
       } else {
         const merged = mergeSaveData(save, res.save);
         onUpdateSave(merged);
+        onSyncedAt(Date.now());
         setFeedback({
           kind: 'ok',
           text: pick({
@@ -190,6 +305,9 @@ export const SaveModal: React.FC<SaveModalProps> = ({
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('401') || msg.toLowerCase().includes('expired')) {
+        onAccessTokenChange(null);
+      }
       setFeedback({
         kind: 'error',
         text: `${pick({ 'zh-TW': '下載失敗：', en: 'Download failed: ', ja: 'ダウンロード失敗：' })}${msg}`,
@@ -428,122 +546,254 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               <h3 className="save-box__title">
                 <span>
                   {pick({
-                    'zh-TW': 'Google Drive 私人 AppData 同步',
-                    en: 'Google Drive AppData Sync',
-                    ja: 'Google Drive AppData クラウド同期',
+                    'zh-TW': 'Google Drive 私人雲端同步',
+                    en: 'Google Drive Cloud Sync',
+                    ja: 'Google Drive クラウド同期',
                   })}
                 </span>
-                {accessToken && (
+                {accessToken ? (
                   <span className="status-badge">
-                    ✓ {pick({ 'zh-TW': '已授權', en: 'Connected', ja: '接続済み' })}
+                    ✓{' '}
+                    {pick({
+                      'zh-TW': formattedLastSync ? `已連線 · ${formattedLastSync}` : '已登入',
+                      en: formattedLastSync ? `Connected · ${formattedLastSync}` : 'Signed In',
+                      ja: formattedLastSync ? `接続済み · ${formattedLastSync}` : 'ログイン済み',
+                    })}
+                  </span>
+                ) : (
+                  <span className="status-badge" style={{ opacity: 0.85 }}>
+                    {pick({ 'zh-TW': '一鍵登入即用', en: '1-Click Ready', ja: '1クリック対応' })}
                   </span>
                 )}
               </h3>
 
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.82rem' }}>
-                <span style={{ color: 'var(--gold)' }}>
-                  {pick({
-                    'zh-TW': 'Google OAuth Web Client ID（儲存於本機設定）',
-                    en: 'Google OAuth Web Client ID (saved locally)',
-                    ja: 'Google OAuth Web Client ID（ローカル設定に保存）',
-                  })}
-                </span>
-                <input
-                  type="text"
-                  value={clientIdDraft}
-                  onChange={(e) => setClientIdDraft(e.target.value)}
-                  onBlur={handleSaveClientId}
-                  placeholder="1234567890-xxxxxxxx.apps.googleusercontent.com"
-                />
-              </label>
+              <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--parchment-muted)', lineHeight: 1.55 }}>
+                {pick({
+                  'zh-TW':
+                    '存檔僅私密儲存在你個人 Google Drive 隱藏的應用程式資料夾（drive.appdata / pantheon-survivors-save.json），本遊戲完全無法存取你的其他雲端檔案。',
+                  en: 'Saves are stored privately inside your personal hidden Google Drive AppData folder (pantheon-survivors-save.json). This game never accesses any other files on your Drive.',
+                  ja: 'セーブはあなた専用の隠し Google Drive AppData フォルダ（pantheon-survivors-save.json）のみに保存され、他のファイルには一切アクセスしません。',
+                })}
+              </p>
 
-              <div className="save-btn-row">
-                <button
-                  type="button"
-                  className="btn-gold"
-                  disabled={cloudBusy}
-                  onClick={handleConnectDrive}
-                >
-                  🔗{' '}
-                  {pick({
-                    'zh-TW': accessToken ? '重新授權 Google Drive' : '連線 Google Drive',
-                    en: accessToken ? 'Reconnect Google Drive' : 'Connect Google Drive',
-                    ja: accessToken ? 'Google Drive に再接続' : 'Google Drive に接続',
-                  })}
-                </button>
+              {!accessToken ? (
+                <div className="save-btn-row" style={{ marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="btn-gold"
+                    disabled={cloudBusy}
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      void handleSignInGoogle();
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                  >
+                    <GoogleMarkSvg />
+                    <span>
+                      {pick({
+                        'zh-TW': '使用 Google 登入',
+                        en: 'Sign in with Google',
+                        ja: 'Googleでログイン',
+                      })}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="save-btn-row" style={{ marginTop: 4 }}>
+                    <button
+                      type="button"
+                      className="btn-gold"
+                      disabled={cloudBusy}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        void handleSmartSyncDrive();
+                      }}
+                    >
+                      🔄{' '}
+                      {pick({
+                        'zh-TW': '智慧同步（合併並上傳）',
+                        en: 'Smart Sync (Merge & Upload)',
+                        ja: 'スマート同期（統合＆保存）',
+                      })}
+                    </button>
 
-                <button
-                  type="button"
-                  className="btn-velvet"
-                  disabled={cloudBusy || !accessToken}
-                  onClick={handleUploadDrive}
-                >
-                  ⬆ {pick({ 'zh-TW': '上傳至雲端', en: 'Upload to Cloud', ja: 'クラウドへアップロード' })}
-                </button>
+                    <button
+                      type="button"
+                      className="btn-velvet"
+                      disabled={cloudBusy}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        void handleUploadDrive();
+                      }}
+                    >
+                      ⬆ {pick({ 'zh-TW': '上傳至雲端', en: 'Upload to Cloud', ja: 'クラウドへアップロード' })}
+                    </button>
 
-                <button
-                  type="button"
-                  className="btn-velvet"
-                  disabled={cloudBusy || !accessToken}
-                  onClick={handleDownloadDrive}
-                >
-                  ⬇{' '}
-                  {pick({
-                    'zh-TW': '從雲端下載並合併',
-                    en: 'Download & Merge from Cloud',
-                    ja: 'クラウドからダウンロード＆統合',
-                  })}
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      className="btn-velvet"
+                      disabled={cloudBusy}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        void handleDownloadDrive();
+                      }}
+                    >
+                      ⬇{' '}
+                      {pick({
+                        'zh-TW': '下載並合併',
+                        en: 'Download & Merge',
+                        ja: 'ダウンロード＆統合',
+                      })}
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      paddingTop: 4,
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontSize: '0.82rem',
+                        color: 'var(--parchment)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={autoSync}
+                        onChange={() => {
+                          soundEngine.playUiClick();
+                          onToggleAutoSync();
+                        }}
+                      />
+                      <span>
+                        {pick({
+                          'zh-TW': '每場戰鬥結束後自動上傳同步',
+                          en: 'Auto-upload save after each run',
+                          ja: '毎プレイ終了後に自動でクラウド保存',
+                        })}
+                      </span>
+                    </label>
+
+                    <div style={{ display: 'inline-flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn-velvet"
+                        disabled={cloudBusy}
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          void handleSignInGoogle();
+                        }}
+                        style={{ fontSize: '0.78rem', padding: '5px 10px' }}
+                      >
+                        {pick({ 'zh-TW': '切換帳號', en: 'Switch Account', ja: 'アカウント切替' })}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-velvet"
+                        disabled={cloudBusy}
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          void handleSignOutGoogle();
+                        }}
+                        style={{ fontSize: '0.78rem', padding: '5px 10px' }}
+                      >
+                        {pick({ 'zh-TW': '登出', en: 'Sign Out', ja: 'ログアウト' })}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <button
                 type="button"
                 className="guide-toggle"
-                onClick={() => setShowGuide((v) => !v)}
+                onClick={() => setShowAdvanced((v) => !v)}
               >
-                <span>{showGuide ? '▾' : '▸'}</span>
+                <span>{showAdvanced ? '▾' : '▸'}</span>
                 <span>
                   {pick({
-                    'zh-TW': '如何免費建立 Google OAuth Client ID？（展開設定指南）',
-                    en: 'How to create a free Google OAuth Client ID? (Setup Guide)',
-                    ja: '無料の Google OAuth Client ID の作成手順（ガイドを開く）',
+                    'zh-TW': isUsingCustomClientId
+                      ? '進階設定：使用自訂 OAuth Client ID（已覆寫）'
+                      : '進階設定：自訂 OAuth Client ID（一般玩家無需填寫）',
+                    en: isUsingCustomClientId
+                      ? 'Advanced: Custom OAuth Client ID (Override Active)'
+                      : 'Advanced: Custom OAuth Client ID (Optional / Self-Hosting)',
+                    ja: isUsingCustomClientId
+                      ? '詳細設定：カスタム OAuth Client ID（上書き中）'
+                      : '詳細設定：カスタム OAuth Client ID（通常は設定不要）',
                   })}
                 </span>
               </button>
 
-              {showGuide && (
-                <ol className="guide-steps">
-                  <li>
-                    {pick({
-                      'zh-TW': '前往 Google Cloud Console → APIs & Services → 啟用「Google Drive API」。',
-                      en: 'Open Google Cloud Console → APIs & Services → Enable "Google Drive API".',
-                      ja: 'Google Cloud Console → APIとサービス →「Google Drive API」を有効化します。',
-                    })}
-                  </li>
-                  <li>
-                    {pick({
-                      'zh-TW': '在 OAuth 同意畫面加入權限範圍：',
-                      en: 'In OAuth Consent Screen, add scope:',
-                      ja: 'OAuth 同意画面で次のスコープを追加します：',
-                    })}{' '}
-                    <code>https://www.googleapis.com/auth/drive.appdata</code>
-                  </li>
-                  <li>
-                    {pick({
-                      'zh-TW': '在「憑證」建立「OAuth 用戶端 ID（網頁應用程式）」，並將目前網址加入已授權的 JavaScript 來源：',
-                      en: 'Under Credentials, create an OAuth Client ID (Web application) and add this site origin to Authorized JavaScript origins:',
-                      ja: '認証情報から「OAuth クライアント ID（ウェブアプリケーション）」を作成し、承認済みの JavaScript 生成元に次を追加します：',
-                    })}{' '}
-                    <code>{currentOrigin}</code>
-                  </li>
-                  <li>
-                    {pick({
-                      'zh-TW': '將產生的 Client ID 貼入上方欄位並點擊「連線 Google Drive」。存檔僅儲存在你個人雲端隱藏的 appDataFolder 中，絕不會讀取其他檔案。',
-                      en: 'Paste the generated Client ID above and click "Connect Google Drive". Saves are stored privately inside your personal appDataFolder only.',
-                      ja: '生成された Client ID を上に入力して接続します。データはあなた専用の隠し appDataFolder のみに保存され、他のファイルには一切アクセスしません。',
-                    })}
-                  </li>
-                </ol>
+              {showAdvanced && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.8rem' }}>
+                    <span style={{ color: 'var(--gold)' }}>
+                      {pick({
+                        'zh-TW': '自訂 Google OAuth Web Client ID（留空則使用官方預設）',
+                        en: 'Custom Google OAuth Web Client ID (leave blank for official default)',
+                        ja: 'カスタム Google OAuth Web Client ID（空欄時は公式デフォルトを使用）',
+                      })}
+                    </span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        type="text"
+                        value={clientIdDraft}
+                        onChange={(e) => setClientIdDraft(e.target.value)}
+                        onBlur={handleSaveClientId}
+                        placeholder={DEFAULT_GOOGLE_CLIENT_ID}
+                        style={{ flex: 1 }}
+                      />
+                      {isUsingCustomClientId && (
+                        <button
+                          type="button"
+                          className="btn-velvet"
+                          onClick={handleResetDefaultClientId}
+                          style={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}
+                        >
+                          {pick({ 'zh-TW': '恢復預設', en: 'Reset Default', ja: 'デフォルトに戻す' })}
+                        </button>
+                      )}
+                    </div>
+                  </label>
+
+                  <ol className="guide-steps">
+                    <li>
+                      {pick({
+                        'zh-TW': '一般玩家直接點擊上方「使用 Google 登入」即可，無需手動設定。',
+                        en: 'Regular players can simply click "Sign in with Google" above — no manual setup needed.',
+                        ja: '通常は上の「Googleでログイン」を押すだけで利用でき、手動設定は不要です。',
+                      })}
+                    </li>
+                    <li>
+                      {pick({
+                        'zh-TW': '若為自行架設站點，請在 Google Cloud Console 啟用 Google Drive API，加入權限：',
+                        en: 'For self-hosted mirrors, enable Google Drive API in Google Cloud Console with scope:',
+                        ja: 'セルフホスト時は Google Cloud Console で Google Drive API を有効化し、次のスコープを追加：',
+                      })}{' '}
+                      <code>https://www.googleapis.com/auth/drive.appdata</code>
+                    </li>
+                    <li>
+                      {pick({
+                        'zh-TW': '將目前網域加入 OAuth 網頁用戶端的已授權 JavaScript 來源：',
+                        en: 'Add this site origin to your OAuth Web Client Authorized JavaScript origins:',
+                        ja: '承認済み JavaScript 生成元に現在のオリジンを追加します：',
+                      })}{' '}
+                      <code>{currentOrigin}</code>
+                    </li>
+                  </ol>
+                </div>
               )}
             </div>
           )}
@@ -637,7 +887,11 @@ export const SaveModal: React.FC<SaveModalProps> = ({
 
         <div className="modal-footer">
           <span style={{ fontSize: '0.78rem', color: 'var(--parchment-dim)' }}>
-            Save Schema v{save.version}
+            {pick({
+              'zh-TW': `存檔版本 v${save.version}`,
+              en: `Save Schema v${save.version}`,
+              ja: `セーブ形式 v${save.version}`,
+            })}
           </span>
           <button
             type="button"

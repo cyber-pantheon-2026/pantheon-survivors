@@ -4,6 +4,7 @@ import type {
   BattlefieldShopItemId,
   CharacterDef,
   ChestReward,
+  DraftState,
   HudSnapshot,
   RunMode,
   RunResult,
@@ -20,6 +21,7 @@ import { LevelUpModal } from './LevelUpModal';
 import { PauseModal } from './PauseModal';
 import { ResultModal } from './ResultModal';
 import { ChestRewardModal } from './ChestRewardModal';
+import { UltimateCutIn } from './UltimateCutIn';
 import { GameHud } from './hud/GameHud';
 import { HudStore } from './hud/hudStore';
 
@@ -142,7 +144,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   );
   useEffect(() => () => store.dispose(), [store]);
 
-  const [levelUpChoices, setLevelUpChoices] = useState<UpgradeChoice[] | null>(null);
+  const [draftState, setDraftState] = useState<DraftState | null>(null);
   const [chest, setChest] = useState<ChestReward | null>(null);
   const [paused, setPaused] = useState(false);
   const [bshopOpen, setBshopOpen] = useState(false);
@@ -157,7 +159,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    setLevelUpChoices(null);
+    setDraftState(null);
     setChest(null);
     setPaused(false);
     setBshopOpen(false);
@@ -165,13 +167,33 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
     const callbacks: GameEngineCallbacks = {
       onHudUpdate: (snapshot: HudSnapshot) => {
+        const prev = store.getSnapshot();
+        const ultChanged =
+          (snapshot.ultimate?.triggerSeq ?? 0) !== (prev.ultimate?.triggerSeq ?? 0);
+        const shrineChanged =
+          Boolean(snapshot.merchantNearby) !== Boolean(prev.merchantNearby);
         store.push(snapshot);
+        if (ultChanged || shrineChanged) {
+          store.flushNow();
+        }
       },
       onLevelUpChoices: (choices: UpgradeChoice[]) => {
         store.flushNow();
         setBshopOpen(false);
         engineRef.current?.setBattlefieldShopOpen(false);
-        setLevelUpChoices(choices);
+        const engineDraft = engineRef.current?.getDraftState();
+        if (engineDraft && engineDraft.choices.length > 0) {
+          setDraftState(engineDraft);
+        } else {
+          setDraftState({
+            choices,
+            rerollsLeft: 0,
+            rerollsMax: 0,
+            holdsLeft: 0,
+            holdsMax: 0,
+            heldChoiceId: null,
+          });
+        }
       },
       onChestOpen: (reward: ChestReward) => {
         store.flushNow();
@@ -182,7 +204,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       onRunEnd: (result: RunResult) => {
         store.flushNow();
         const outcome = onRunCompleteRef.current(result);
-        setLevelUpChoices(null);
+        setDraftState(null);
         setChest(null);
         setPaused(false);
         setBshopOpen(false);
@@ -232,25 +254,35 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current?.setReduceEffects(reduceEffects);
   }, [reduceEffects]);
 
-  const blockingOverlay = Boolean(levelUpChoices || chest || resultState);
+  const blockingOverlay = Boolean(draftState || chest || resultState);
 
   const setBattlefieldShop = useCallback(
     (open: boolean) => {
-      if (open && (blockingOverlay || paused)) return;
       const engine = engineRef.current;
       if (!engine) return;
-      engine.setBattlefieldShopOpen(open);
-      store.flushNow();
-      setBshopOpen(open);
       if (open) {
+        if (blockingOverlay || paused) return;
+        if (!engine.isPlayerNearMerchant()) return;
+        const opened = engine.setBattlefieldShopOpen(true);
+        if (!opened) return;
+        store.flushNow();
+        setBshopOpen(true);
         setBshopVersion((v) => v + 1);
+      } else {
+        engine.setBattlefieldShopOpen(false);
+        store.flushNow();
+        setBshopOpen(false);
       }
     },
     [blockingOverlay, paused, store],
   );
 
   const toggleBattlefieldShop = useCallback(() => {
-    setBattlefieldShop(!bshopOpen);
+    if (bshopOpen) {
+      setBattlefieldShop(false);
+    } else if (engineRef.current?.isPlayerNearMerchant()) {
+      setBattlefieldShop(true);
+    }
   }, [bshopOpen, setBattlefieldShop]);
 
   const togglePause = useCallback(() => {
@@ -314,8 +346,22 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   );
 
   const handleSelectUpgrade = useCallback((choice: UpgradeChoice) => {
-    setLevelUpChoices(null);
+    setDraftState(null);
     engineRef.current?.applyUpgradeChoice(choice);
+  }, []);
+
+  const handleRerollDraft = useCallback(() => {
+    const next = engineRef.current?.rerollDraft();
+    if (next) {
+      setDraftState(next);
+    }
+  }, []);
+
+  const handleHoldDraftCard = useCallback((choiceId: string) => {
+    const next = engineRef.current?.holdDraftCard(choiceId);
+    if (next) {
+      setDraftState(next);
+    }
   }, []);
 
   const handleClaimChest = useCallback(() => {
@@ -357,16 +403,24 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         hintKey={runIdentity}
       />
 
+      <UltimateCutIn store={store} character={character} />
+
       {/* Overlays (chest first: it may arrive while a level-up is queued) */}
       {chest && !resultState && (
         <ChestRewardModal reward={chest} reduceEffects={reduceEffects} onClaim={handleClaimChest} />
       )}
 
-      {levelUpChoices && levelUpChoices.length > 0 && !chest && !resultState && (
-        <LevelUpModal level={snap.level} choices={levelUpChoices} onSelect={handleSelectUpgrade} />
+      {draftState && draftState.choices.length > 0 && !chest && !resultState && (
+        <LevelUpModal
+          level={snap.level}
+          draftState={draftState}
+          onSelect={handleSelectUpgrade}
+          onReroll={handleRerollDraft}
+          onHold={handleHoldDraftCard}
+        />
       )}
 
-      {bshopOpen && !paused && !levelUpChoices && !chest && !resultState && (
+      {bshopOpen && !paused && !draftState && !chest && !resultState && (
         <BattlefieldShopModal
           runGold={bshopRunGold}
           items={bshopItems}
@@ -376,7 +430,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         />
       )}
 
-      {paused && !levelUpChoices && !chest && !resultState && (
+      {paused && !draftState && !chest && !resultState && (
         <PauseModal
           muted={muted}
           volume={volume}

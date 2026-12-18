@@ -69,6 +69,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
       className={`modal-backdrop result-backdrop ${isClear ? 'result-backdrop--clear' : ''}`}
       role="dialog"
       aria-modal="true"
+      aria-label={headline}
     >
       {isClear && (
         <div className="clear-celebration" aria-hidden="true">
@@ -109,7 +110,15 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             <div className="result-heading">
               {(result.newRecord || isNewBestClear) && (
                 <span className="record-badge">
-                  ✦ {isNewBestClear ? pick(CS.newBestClear) : pick({ 'zh-TW': 'NEW RECORD · 刷新紀錄！', en: 'NEW RECORD!', ja: 'NEW RECORD · 新記録！' })} ✦
+                  ✦{' '}
+                  {isNewBestClear
+                    ? pick(CS.newBestClear)
+                    : pick({
+                        'zh-TW': '刷新最佳紀錄！',
+                        en: 'NEW RECORD!',
+                        ja: '新記録達成！',
+                      })}{' '}
+                  ✦
                 </span>
               )}
               <h2
@@ -202,16 +211,23 @@ export const ResultModal: React.FC<ResultModalProps> = ({
                 <div className="result-account-banner">
                   ★{' '}
                   {pick({
-                    'zh-TW': `ACCOUNT LEVEL UP! · 帳號等級 LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
+                    'zh-TW': `帳號等級提升！· LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
                     en: `ACCOUNT LEVEL UP! · LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
-                    ja: `ACCOUNT LEVEL UP! · アカウント LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
+                    ja: `アカウントレベルアップ！· LV ${accountLevelBefore} → LV ${accountLevelAfter}`,
                   })}{' '}
                   ★
                 </div>
               )}
 
               <div className="result-account-row">
-                <span className="result-account-row__lv">★ AC LV {acLevel}</span>
+                <span className="result-account-row__lv">
+                  ★{' '}
+                  {pick({
+                    'zh-TW': `帳號 LV ${acLevel}`,
+                    en: `AC LV ${acLevel}`,
+                    ja: `AC LV ${acLevel}`,
+                  })}
+                </span>
                 {accountXpEarned > 0 && (
                   <span className="result-account-row__gain">
                     +{accountXpEarned.toLocaleString()} XP
@@ -219,7 +235,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
                 )}
                 <span className="result-account-row__cap">
                   {acIsMax
-                    ? 'MAX'
+                    ? pick({ 'zh-TW': '已滿級', en: 'MAX', ja: '上限' })
                     : `${acXpCurrent.toLocaleString()} / ${acXpNeeded.toLocaleString()} XP`}
                 </span>
               </div>

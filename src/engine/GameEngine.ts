@@ -19,6 +19,7 @@ import {
   type ChestRewardItem,
   type DestructiblePropEntity,
   type DifficultyRampDef,
+  type DraftState,
   type EffectEntity,
   type EnemyArchetypeId,
   type EnemyEntity,
@@ -138,7 +139,7 @@ const PROP_SPAWN_CD_MIN = 14;
 const PROP_SPAWN_CD_MAX = 22;
 const PROP_CULL_DIST = 1450;
 const MERCHANT_SHRINE_DIST = 420;
-const MERCHANT_SHRINE_RADIUS = 70;
+const MERCHANT_SHRINE_RADIUS = 96;
 const MERCHANT_RELOCATE_SEC = 90;
 const MERCHANT_RELOCATE_DIST = 1600;
 const TRAIL_LEN = 7;
@@ -155,9 +156,12 @@ function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
-function xpRequiredForLevel(level: number): number {
+export function xpRequiredForLevel(level: number): number {
   const n = Math.max(0, level - 1);
-  return Math.round(12 + n * 9 + Math.pow(n, 1.35) * 3.5);
+  const base = 12 + n * 10 + Math.pow(n, 1.55) * 4.2;
+  const mid = n > 10 ? Math.pow(n - 10, 2.0) * 2.6 : 0;
+  const late = n > 24 ? Math.pow(n - 24, 2.15) * 2.4 : 0;
+  return Math.round(base + mid + late);
 }
 
 function readFlag(name: string): boolean {
@@ -473,7 +477,14 @@ export class GameEngine {
   private flatPickup = 0;
   private flatCritBonus = 0;
   private ultimateCd = 0;
+  private ultimateTriggerSeq = 0;
   private overdriveTimer = 0;
+  private rerollsMax = 1;
+  private rerollsLeft = 1;
+  private holdsMax = 1;
+  private holdsLeft = 1;
+  private heldChoice: UpgradeChoice | null = null;
+  private currentDraftChoices: UpgradeChoice[] = [];
   private merchantShrine: MerchantShrineState | null = null;
   private merchantRelocateTimer = MERCHANT_RELOCATE_SEC;
   private readonly battlefieldPurchases: Record<BattlefieldShopItemId, number> = {
@@ -651,6 +662,10 @@ export class GameEngine {
 
     this.talentBonuses = computeTalentBonuses(save.talents);
     this.shopBonuses = computeShopBonuses(save.shop);
+    this.rerollsMax = 1 + Math.max(0, this.shopBonuses.extraRerolls ?? 0);
+    this.rerollsLeft = this.rerollsMax;
+    this.holdsMax = 1 + Math.max(0, this.shopBonuses.extraHolds ?? 0);
+    this.holdsLeft = this.holdsMax;
     this.revivesLeft = this.talentBonuses.revivals + this.shopBonuses.extraRevives;
     this.goldCollected = this.shopBonuses.startingGoldBonus;
     this.magnetBoostTimer = this.shopBonuses.startMagnetDouble ? 90 : 0;
@@ -881,8 +896,15 @@ export class GameEngine {
     return this.userPaused || this.awaitingUpgrade || this.awaitingChest || this.battlefieldShopOpen;
   }
 
-  public setBattlefieldShopOpen(open: boolean): void {
-    if (this.ended) return;
+  public isPlayerNearMerchant(): boolean {
+    return Boolean(this.merchantShrine?.playerInside);
+  }
+
+  public setBattlefieldShopOpen(open: boolean): boolean {
+    if (this.ended) return false;
+    if (open && !this.isPlayerNearMerchant()) {
+      return false;
+    }
     this.battlefieldShopOpen = open;
     if (open) {
       this.clearInputs();
@@ -890,6 +912,49 @@ export class GameEngine {
       this.lastFrameMs = performance.now();
     }
     this.emitHud();
+    return true;
+  }
+
+  public getDraftState(): DraftState {
+    return {
+      choices: this.currentDraftChoices.map((c) => ({ ...c })),
+      rerollsLeft: this.rerollsLeft,
+      rerollsMax: this.rerollsMax,
+      holdsLeft: this.holdsLeft,
+      holdsMax: this.holdsMax,
+      heldChoiceId: this.heldChoice?.id ?? null,
+    };
+  }
+
+  public rerollDraft(): DraftState | null {
+    if (this.ended || !this.awaitingUpgrade || this.rerollsLeft <= 0) return null;
+    this.rerollsLeft -= 1;
+    const excludeKeys = new Set<string>();
+    for (const c of this.currentDraftChoices) {
+      if (this.heldChoice && c.id === this.heldChoice.id) continue;
+      excludeKeys.add(c.id);
+      excludeKeys.add(this.choiceKey(c));
+    }
+    const nextChoices = this.buildUpgradeChoices(excludeKeys);
+    soundEngine.playUiClick();
+    this.callbacks.onLevelUpChoices(nextChoices);
+    return this.getDraftState();
+  }
+
+  public holdDraftCard(choiceId: string): DraftState | null {
+    if (this.ended || !this.awaitingUpgrade || this.holdsLeft <= 0) return null;
+    const target = this.currentDraftChoices.find((c) => c.id === choiceId);
+    if (!target) return null;
+    if (this.heldChoice && this.heldChoice.id === target.id) return null;
+    this.holdsLeft -= 1;
+    this.heldChoice = { ...target, isHeld: true };
+    this.currentDraftChoices = this.currentDraftChoices.map((c) => ({
+      ...c,
+      isHeld: c.id === target.id,
+    }));
+    soundEngine.playGold();
+    this.callbacks.onLevelUpChoices(this.currentDraftChoices);
+    return this.getDraftState();
   }
 
   public getRunGold(): number {
@@ -977,6 +1042,8 @@ export class GameEngine {
     if (!ult) return false;
 
     this.ultimateCd = ult.cooldownSec;
+    this.ultimateTriggerSeq += 1;
+    this.emitHud();
     const stats = this.computeStats();
     const powerScale = stats.mightMul * (1 + (this.rampNow.hpMul - 1) * 0.35);
 
@@ -1384,6 +1451,15 @@ export class GameEngine {
       soundEngine.playGold();
     }
 
+    if (this.heldChoice) {
+      const sameId = this.heldChoice.id === choice.id;
+      const sameWeapon = Boolean(choice.weaponId && this.heldChoice.weaponId === choice.weaponId);
+      const samePassive = Boolean(choice.passiveId && this.heldChoice.passiveId === choice.passiveId);
+      if (sameId || sameWeapon || samePassive) {
+        this.heldChoice = null;
+      }
+    }
+
     this.onBuildChanged();
     const stats = this.computeStats();
     this.maxHp = stats.maxHp;
@@ -1391,6 +1467,7 @@ export class GameEngine {
       this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMaxHp));
     }
 
+    this.currentDraftChoices = [];
     this.awaitingUpgrade = false;
     this.continueDrafts();
     this.emitHud();
@@ -1604,12 +1681,25 @@ export class GameEngine {
     }
     this.awaitingUpgrade = true;
     this.clearInputs();
-    const choices = this.generateUpgradeChoices();
+    const choices = this.buildUpgradeChoices();
     this.callbacks.onLevelUpChoices(choices);
     this.emitHud();
   }
 
-  private generateUpgradeChoices(): UpgradeChoice[] {
+  private choiceKey(c: UpgradeChoice): string {
+    if (c.kind === 'weapon_new' || c.kind === 'weapon_upgrade' || c.kind === 'weapon_ultra') {
+      return `${c.kind}:${c.weaponId ?? c.id}`;
+    }
+    if (c.kind === 'passive_new' || c.kind === 'passive_upgrade') {
+      return `${c.kind}:${c.passiveId ?? c.id}`;
+    }
+    if (c.kind === 'endrun_flat_stat') {
+      return `flat:${c.flatStatKind ?? c.id}`;
+    }
+    return c.id;
+  }
+
+  private buildUpgradeChoices(excludeKeys?: Set<string>): UpgradeChoice[] {
     interface WeightedCandidate {
       choice: UpgradeChoice;
       weight: number;
@@ -1750,18 +1840,83 @@ export class GameEngine {
 
     const picked: UpgradeChoice[] = [];
     const pool = [...candidates];
+    const pickedKeys = new Set<string>();
 
-    const weaponPool = pool.filter((c) => c.isWeapon);
-    if (weaponPool.length > 0) {
-      const chosen = this.weightedPick(weaponPool);
-      picked.push(chosen.choice);
-      const idx = pool.indexOf(chosen);
-      if (idx >= 0) pool.splice(idx, 1);
+    // Pin held card as the FIRST slot if still valid
+    if (this.heldChoice) {
+      const held = this.heldChoice;
+      let matchedIdx = pool.findIndex((c) => c.choice.id === held.id);
+      if (matchedIdx < 0 && held.weaponId) {
+        if (held.kind === 'weapon_ultra') {
+          matchedIdx = pool.findIndex(
+            (c) => c.choice.kind === 'weapon_ultra' && c.choice.weaponId === held.weaponId
+          );
+        } else {
+          matchedIdx = pool.findIndex((c) => c.choice.weaponId === held.weaponId);
+        }
+      } else if (matchedIdx < 0 && held.passiveId) {
+        matchedIdx = pool.findIndex((c) => c.choice.passiveId === held.passiveId);
+      }
+
+      if (matchedIdx >= 0) {
+        const matched = pool[matchedIdx];
+        const pinned: UpgradeChoice = { ...matched.choice, isHeld: true };
+        this.heldChoice = pinned;
+        picked.push(pinned);
+        pickedKeys.add(pinned.id);
+        pickedKeys.add(this.choiceKey(pinned));
+        pool.splice(matchedIdx, 1);
+      } else if (
+        held.kind === 'endrun_flat_stat' ||
+        held.kind === 'consumable_heal' ||
+        held.kind === 'consumable_gold'
+      ) {
+        const pinned: UpgradeChoice = { ...held, isHeld: true };
+        this.heldChoice = pinned;
+        picked.push(pinned);
+        pickedKeys.add(pinned.id);
+        pickedKeys.add(this.choiceKey(pinned));
+      } else {
+        // Held weapon/passive/ultra is no longer valid (maxed or slot filled)
+        this.heldChoice = null;
+      }
+    }
+
+    const isExcluded = (c: UpgradeChoice): boolean =>
+      Boolean(excludeKeys && (excludeKeys.has(c.id) || excludeKeys.has(this.choiceKey(c))));
+
+    const pickFromSubPool = (subPool: WeightedCandidate[]): WeightedCandidate => {
+      if (excludeKeys && excludeKeys.size > 0) {
+        const preferred = subPool.filter((c) => !isExcluded(c.choice));
+        if (preferred.length > 0) return this.weightedPick(preferred);
+      }
+      return this.weightedPick(subPool);
+    };
+
+    const hasWeaponPicked = () =>
+      picked.some(
+        (c) => c.kind === 'weapon_new' || c.kind === 'weapon_upgrade' || c.kind === 'weapon_ultra'
+      );
+
+    if (picked.length < 3 && !hasWeaponPicked()) {
+      const weaponPool = pool.filter((c) => c.isWeapon);
+      if (weaponPool.length > 0) {
+        const chosen = pickFromSubPool(weaponPool);
+        const card: UpgradeChoice = { ...chosen.choice, isHeld: false };
+        picked.push(card);
+        pickedKeys.add(card.id);
+        pickedKeys.add(this.choiceKey(card));
+        const idx = pool.indexOf(chosen);
+        if (idx >= 0) pool.splice(idx, 1);
+      }
     }
 
     while (picked.length < 3 && pool.length > 0) {
-      const chosen = this.weightedPick(pool);
-      picked.push(chosen.choice);
+      const chosen = pickFromSubPool(pool);
+      const card: UpgradeChoice = { ...chosen.choice, isHeld: false };
+      picked.push(card);
+      pickedKeys.add(card.id);
+      pickedKeys.add(this.choiceKey(card));
       const idx = pool.indexOf(chosen);
       if (idx >= 0) pool.splice(idx, 1);
     }
@@ -1775,22 +1930,38 @@ export class GameEngine {
         flatPool[i] = flatPool[j];
         flatPool[j] = tmp;
       }
-      for (const tpl of flatPool) {
+      const nonExcludedFlats =
+        excludeKeys && excludeKeys.size > 0
+          ? flatPool.filter((tpl) => !excludeKeys.has(`flat:${tpl.kind}`))
+          : flatPool;
+      const excludedFlats =
+        excludeKeys && excludeKeys.size > 0
+          ? flatPool.filter((tpl) => excludeKeys.has(`flat:${tpl.kind}`))
+          : [];
+      const orderedFlats = [...nonExcludedFlats, ...excludedFlats];
+      for (const tpl of orderedFlats) {
         if (picked.length >= 3) break;
-        picked.push({
+        const flatKey = `flat:${tpl.kind}`;
+        if (pickedKeys.has(flatKey)) continue;
+        const card: UpgradeChoice = {
           id: `flat_${tpl.kind}_${this.level}_${picked.length}`,
           kind: 'endrun_flat_stat',
           flatStatKind: tpl.kind,
           flatStatAmount: tpl.amount,
+          isHeld: false,
           title: tpl.title,
           description: tpl.description,
           badge: tpl.badge,
           icon: tpl.icon,
           accentColor: tpl.accentColor,
-        });
+        };
+        picked.push(card);
+        pickedKeys.add(card.id);
+        pickedKeys.add(flatKey);
       }
     }
 
+    this.currentDraftChoices = picked;
     return picked;
   }
 
@@ -2630,7 +2801,11 @@ export class GameEngine {
     const dx = this.playerX - this.merchantShrine.x;
     const dy = this.playerY - this.merchantShrine.y;
     const dist2 = dx * dx + dy * dy;
+    const wasInside = this.merchantShrine.playerInside;
     this.merchantShrine.playerInside = dist2 <= this.merchantShrine.radius * this.merchantShrine.radius;
+    if (wasInside !== this.merchantShrine.playerInside) {
+      this.emitHud();
+    }
 
     this.merchantRelocateTimer -= dt;
     if (this.merchantRelocateTimer <= 0) {
@@ -4863,6 +5038,7 @@ export class GameEngine {
           cooldownSec: ult.cooldownSec,
           remainingSec: this.ultimateCd,
           ready: this.ultimateCd <= 0,
+          triggerSeq: this.ultimateTriggerSeq,
         }
       : null;
 
@@ -4898,7 +5074,7 @@ export class GameEngine {
       bgmTrack: bgmEngine.getCurrentTrack(),
       activeBuffs,
       ultimate: ultimateHud,
-      merchantNearby: Boolean(this.merchantShrine?.playerInside),
+      merchantNearby: this.isPlayerNearMerchant(),
       battlefieldShopAvailable: true,
     });
   }
@@ -5089,12 +5265,60 @@ export class GameEngine {
           passives: this.passives.map((p) => ({ ...p })),
         };
       },
+      moveToMerchantShrine: () => {
+        if (!this.merchantShrine) this.spawnMerchantShrine();
+        if (!this.merchantShrine) return null;
+        this.playerX = this.merchantShrine.x;
+        this.playerY = this.merchantShrine.y;
+        this.cameraX = this.playerX;
+        this.cameraY = this.playerY;
+        this.merchantShrine.playerInside = true;
+        this.world.merchantShrine = this.merchantShrine;
+        this.emitHud();
+        return {
+          x: this.playerX,
+          y: this.playerY,
+          radius: this.merchantShrine.radius,
+          merchantNearby: this.isPlayerNearMerchant(),
+        };
+      },
+      moveAwayFromMerchantShrine: () => {
+        if (!this.merchantShrine) this.spawnMerchantShrine();
+        if (!this.merchantShrine) return null;
+        this.playerX = this.merchantShrine.x + 400;
+        this.playerY = this.merchantShrine.y;
+        this.cameraX = this.playerX;
+        this.cameraY = this.playerY;
+        this.merchantShrine.playerInside = false;
+        this.world.merchantShrine = this.merchantShrine;
+        this.emitHud();
+        return {
+          x: this.playerX,
+          y: this.playerY,
+          merchantNearby: this.isPlayerNearMerchant(),
+        };
+      },
+      triggerDraft: () => {
+        if (this.ended) return null;
+        this.pendingDrafts = 0;
+        this.awaitingUpgrade = false;
+        this.triggerUpgradeDraft();
+        return this.getDraftState();
+      },
+      getDraftState: () => this.getDraftState(),
+      getXpCurveSample: () =>
+        [1, 5, 10, 20, 30, 40, 50].map((lv) => ({
+          level: lv,
+          xpRequired: xpRequiredForLevel(lv),
+        })),
       getState: () => ({
         enemies: this.enemies.length,
         visibleEnemies: this.findVisibleEnemies(),
         pixiReady: this.pixiReady,
         backend: this.pixiReady && this.pixi ? this.pixi.backend : 'canvas2d',
         ultimateCd: this.ultimateCd,
+        ultimateTriggerSeq: this.ultimateTriggerSeq,
+        merchantNearby: this.isPlayerNearMerchant(),
         flatAttack: this.flatAttack,
         runGold: this.goldCollected,
         props: this.props.length,
@@ -5123,8 +5347,8 @@ export class GameEngine {
     while (left > 0 && !this.ended) {
       if (this.awaitingChest) this.acknowledgeChest();
       if (this.awaitingUpgrade) {
-        const choices = this.generateUpgradeChoices();
-        this.applyUpgradeChoice(choices[0]);
+        const nextChoice = this.currentDraftChoices[0] ?? this.buildUpgradeChoices()[0];
+        this.applyUpgradeChoice(nextChoice);
         continue;
       }
       this.step(STEP_SEC);

@@ -9,6 +9,8 @@ import { CHARACTER_REGISTRY } from '../data/characters';
 import {
   getDefaultShopState,
   getShopItemById,
+  getShopItemCost,
+  getShopItemRank,
   getTotalSpentShopGold,
 } from '../data/shop';
 import { STAGES } from '../data/stages';
@@ -260,6 +262,29 @@ function sanitizeShopState(raw: unknown): ShopSaveState {
     }
   }
 
+  const ranks: Partial<Record<ShopItemId, number>> = {};
+  if (r.ranks && typeof r.ranks === 'object' && !Array.isArray(r.ranks)) {
+    for (const [id, rawRank] of Object.entries(r.ranks as Record<string, unknown>)) {
+      const def = getShopItemById(id as ShopItemId);
+      if (!def || def.category === 'consumable') continue;
+      const rank = Math.min(def.maxQuantity, toSafeInt(rawRank, 0, 0));
+      if (rank > 0) {
+        ownedSet.add(def.id);
+        if (def.maxQuantity > 1) {
+          ranks[def.id] = rank;
+        }
+      }
+    }
+  }
+
+  // Ensure multi-rank permanent items present in `owned` have at least rank 1 in `ranks`
+  for (const id of ownedSet) {
+    const def = getShopItemById(id);
+    if (def && def.category !== 'consumable' && def.maxQuantity > 1 && !(id in ranks)) {
+      ranks[id] = 1;
+    }
+  }
+
   const enabledSet = new Set<ShopItemId>();
   if (Array.isArray(r.enabled)) {
     for (const id of r.enabled) {
@@ -293,6 +318,7 @@ function sanitizeShopState(raw: unknown): ShopSaveState {
     owned: Array.from(ownedSet),
     enabled: Array.from(enabledSet),
     consumables,
+    ranks,
   };
 }
 
@@ -319,6 +345,24 @@ function mergeShopState(
     );
     if (qty > 0) {
       consumables[id] = qty;
+    }
+  }
+
+  const ranks: Partial<Record<ShopItemId, number>> = {};
+  const rankIds = new Set<ShopItemId>([
+    ...owned,
+    ...(Object.keys(a.ranks ?? {}) as ShopItemId[]),
+    ...(Object.keys(b.ranks ?? {}) as ShopItemId[]),
+  ]);
+  for (const id of rankIds) {
+    const def = getShopItemById(id);
+    if (!def || def.category === 'consumable' || def.maxQuantity <= 1) continue;
+    const rank = Math.min(
+      def.maxQuantity,
+      Math.max(getShopItemRank(a, id), getShopItemRank(b, id)),
+    );
+    if (rank > 0) {
+      ranks[id] = rank;
     }
   }
 
@@ -355,6 +399,7 @@ function mergeShopState(
     owned,
     enabled: Array.from(enabledSet),
     consumables,
+    ranks,
   };
 }
 
@@ -660,14 +705,15 @@ export function purchaseShopItem(save: SaveData, itemId: ShopItemId): SaveData |
   if (!def) return null;
   const account = getAccountProgress(save);
   if (account.level < (def.requiredAccountLevel ?? 1)) return null;
-  if (save.gold < def.cost) return null;
 
   const currentShop = sanitizeShopState(save.shop);
+  const currentRank = getShopItemRank(currentShop, itemId);
+  if (currentRank >= def.maxQuantity) return null;
+
+  const price = getShopItemCost(def, currentRank);
+  if (save.gold < price) return null;
 
   if (def.category === 'consumable') {
-    const currentQty = currentShop.consumables[itemId] ?? 0;
-    if (currentQty >= def.maxQuantity) return null;
-
     const nextEnabled = currentShop.enabled.includes(itemId)
       ? currentShop.enabled
       : [...currentShop.enabled, itemId];
@@ -675,32 +721,41 @@ export function purchaseShopItem(save: SaveData, itemId: ShopItemId): SaveData |
     return {
       ...save,
       updatedAt: Date.now(),
-      gold: save.gold - def.cost,
+      gold: save.gold - price,
       shop: {
         owned: [...currentShop.owned],
         enabled: nextEnabled,
         consumables: {
           ...currentShop.consumables,
-          [itemId]: currentQty + 1,
+          [itemId]: currentRank + 1,
         },
+        ranks: { ...(currentShop.ranks ?? {}) },
       },
     };
   }
 
-  if (currentShop.owned.includes(itemId)) return null;
-
+  const nextOwned = currentShop.owned.includes(itemId)
+    ? [...currentShop.owned]
+    : [...currentShop.owned, itemId];
   const nextEnabled = currentShop.enabled.includes(itemId)
-    ? currentShop.enabled
+    ? [...currentShop.enabled]
     : [...currentShop.enabled, itemId];
+  const nextRanks: Partial<Record<ShopItemId, number>> = {
+    ...(currentShop.ranks ?? {}),
+  };
+  if (def.maxQuantity > 1) {
+    nextRanks[itemId] = currentRank + 1;
+  }
 
   return {
     ...save,
     updatedAt: Date.now(),
-    gold: save.gold - def.cost,
+    gold: save.gold - price,
     shop: {
-      owned: [...currentShop.owned, itemId],
+      owned: nextOwned,
       enabled: nextEnabled,
       consumables: { ...currentShop.consumables },
+      ranks: nextRanks,
     },
   };
 }
@@ -732,6 +787,7 @@ export function toggleShopItemEnabled(save: SaveData, itemId: ShopItemId): SaveD
       owned: [...currentShop.owned],
       enabled: nextEnabled,
       consumables: { ...currentShop.consumables },
+      ranks: { ...(currentShop.ranks ?? {}) },
     },
   };
 }
@@ -780,6 +836,7 @@ export function consumeArmedConsumables(save: SaveData): SaveData {
       owned: [...currentShop.owned],
       enabled: nextEnabled,
       consumables: nextConsumables,
+      ranks: { ...(currentShop.ranks ?? {}) },
     },
   };
 }
