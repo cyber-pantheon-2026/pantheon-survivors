@@ -1,0 +1,4 @@
+{
+  "note": "Drop Google Flow Music (Lyria 3.5) .ogg/.mp3 tracks in this folder and list them in 'tracks' (e.g. { \"stage_1_twilight_cathedral_1\": \"stage1_track1.ogg\" }). Tracks not listed fall back seamlessly to Tone.js synthesis.",
+  "tracks": {}
+}
