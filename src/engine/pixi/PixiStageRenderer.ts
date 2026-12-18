@@ -1561,6 +1561,7 @@ export class PixiGameRenderer {
 
     let used = 0;
     const drawMobShadows = vis.length <= 200;
+    const drawMobDecor = vis.length <= 200;
 
     // Horde enemies
     for (let i = 0; i < vis.length && used < ENEMY_POOL_CAP; i++) {
@@ -1618,7 +1619,9 @@ export class PixiGameRenderer {
         }
       }
 
-      this.renderEnemyDecorations(g, e);
+      if (drawMobDecor || e.elite || (e.telegraphTimer > 0 && e.telegraphMax > 0)) {
+        this.renderEnemyDecorations(g, e, drawMobDecor || !!e.elite);
+      }
     }
 
     // Bosses & special event role enemies (drawn on top)
@@ -1760,25 +1763,27 @@ export class PixiGameRenderer {
     return 0xffffff;
   }
 
-  private renderEnemyDecorations(g: Graphics, e: EnemyEntity): void {
+  private renderEnemyDecorations(g: Graphics, e: EnemyEntity, full = true): void {
     const r = e.radius;
-    if ((e.freezeTimer ?? 0) > 0) {
-      // Crystalline frost diamond indicator
-      g.moveTo(e.x, e.y - r - 3)
-        .lineTo(e.x + r * 0.8, e.y)
-        .lineTo(e.x, e.y + r + 3)
-        .lineTo(e.x - r * 0.8, e.y)
-        .closePath()
-        .stroke({ width: 1.6, color: 0xbae6fd, alpha: 0.78 });
-    } else if (e.slowTimer > 0) {
-      g.circle(e.x, e.y, r + 4).stroke({ width: 1.8, color: 0xfbbf24, alpha: 0.6 });
+    if (full) {
+      if ((e.freezeTimer ?? 0) > 0) {
+        // Crystalline frost diamond indicator
+        g.moveTo(e.x, e.y - r - 3)
+          .lineTo(e.x + r * 0.8, e.y)
+          .lineTo(e.x, e.y + r + 3)
+          .lineTo(e.x - r * 0.8, e.y)
+          .closePath()
+          .stroke({ width: 1.6, color: 0xbae6fd, alpha: 0.78 });
+      } else if (e.slowTimer > 0) {
+        g.circle(e.x, e.y, r + 4).stroke({ width: 1.8, color: 0xfbbf24, alpha: 0.6 });
+      }
     }
 
     if (e.telegraphTimer > 0 && e.telegraphMax > 0) {
       this.renderEnemyTelegraph(g, e);
     }
 
-    if (e.hp < e.maxHp && e.maxHp >= 90) {
+    if (full && e.hp < e.maxHp && e.maxHp >= 90) {
       const bw = r * 1.65;
       const by = e.y + r + 8;
       const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
