@@ -1,4 +1,9 @@
 import { CHARACTER_REGISTRY } from '../data/characters';
+import {
+  getDefaultShopState,
+  getShopItemById,
+  getTotalSpentShopGold,
+} from '../data/shop';
 import { STAGES } from '../data/stages';
 import {
   getTalentCost,
@@ -10,6 +15,8 @@ import type {
   Locale,
   RunResult,
   SaveData,
+  ShopItemId,
+  ShopSaveState,
   StageClearRecord,
   StageDef,
   StageId,
@@ -216,6 +223,124 @@ function detectBrowserLocale(): Locale {
   return 'en';
 }
 
+function sanitizeShopState(raw: unknown): ShopSaveState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return getDefaultShopState();
+  }
+  const r = raw as Record<string, unknown>;
+
+  const ownedSet = new Set<ShopItemId>();
+  if (Array.isArray(r.owned)) {
+    for (const id of r.owned) {
+      if (typeof id !== 'string') continue;
+      const def = getShopItemById(id as ShopItemId);
+      if (def && def.category !== 'consumable') {
+        ownedSet.add(def.id);
+      }
+    }
+  }
+
+  const consumables: Partial<Record<ShopItemId, number>> = {};
+  if (r.consumables && typeof r.consumables === 'object' && !Array.isArray(r.consumables)) {
+    for (const [id, rawQty] of Object.entries(r.consumables as Record<string, unknown>)) {
+      const def = getShopItemById(id as ShopItemId);
+      if (!def || def.category !== 'consumable') continue;
+      const qty = Math.min(def.maxQuantity, toSafeInt(rawQty, 0, 0));
+      if (qty > 0) {
+        consumables[def.id] = qty;
+      }
+    }
+  }
+
+  const enabledSet = new Set<ShopItemId>();
+  if (Array.isArray(r.enabled)) {
+    for (const id of r.enabled) {
+      if (typeof id !== 'string') continue;
+      const def = getShopItemById(id as ShopItemId);
+      if (!def) continue;
+      if (def.category === 'consumable') {
+        if ((consumables[def.id] ?? 0) > 0) {
+          enabledSet.add(def.id);
+        }
+      } else if (ownedSet.has(def.id)) {
+        enabledSet.add(def.id);
+      }
+    }
+  }
+
+  // Permanent relics & armory masteries are always active once owned
+  for (const id of ownedSet) {
+    const def = getShopItemById(id);
+    if (def && (def.category === 'relic' || def.category === 'armory')) {
+      enabledSet.add(id);
+    }
+  }
+
+  return {
+    owned: Array.from(ownedSet),
+    enabled: Array.from(enabledSet),
+    consumables,
+  };
+}
+
+function mergeShopState(
+  local: ShopSaveState | undefined,
+  remote: ShopSaveState | undefined,
+): ShopSaveState {
+  const a = sanitizeShopState(local);
+  const b = sanitizeShopState(remote);
+
+  const owned = Array.from(new Set<ShopItemId>([...a.owned, ...b.owned]));
+
+  const consumables: Partial<Record<ShopItemId, number>> = {};
+  const consumableIds = new Set<ShopItemId>([
+    ...(Object.keys(a.consumables) as ShopItemId[]),
+    ...(Object.keys(b.consumables) as ShopItemId[]),
+  ]);
+  for (const id of consumableIds) {
+    const def = getShopItemById(id);
+    if (!def || def.category !== 'consumable') continue;
+    const qty = Math.min(
+      def.maxQuantity,
+      Math.max(a.consumables[id] ?? 0, b.consumables[id] ?? 0),
+    );
+    if (qty > 0) {
+      consumables[id] = qty;
+    }
+  }
+
+  const aOwned = new Set(a.owned);
+  const aEnabled = new Set(a.enabled);
+  const bEnabled = new Set(b.enabled);
+  const enabledSet = new Set<ShopItemId>();
+
+  for (const id of owned) {
+    const def = getShopItemById(id);
+    if (!def) continue;
+    if (def.category === 'relic' || def.category === 'armory') {
+      enabledSet.add(id);
+    } else if (def.category === 'modifier') {
+      // Preserve local toggle if local owned it; otherwise inherit remote toggle
+      const isEnabled = aOwned.has(id) ? aEnabled.has(id) : bEnabled.has(id);
+      if (isEnabled) enabledSet.add(id);
+    }
+  }
+
+  for (const [rawId, qty] of Object.entries(consumables)) {
+    const id = rawId as ShopItemId;
+    if (!qty || qty <= 0) continue;
+    const hadLocalStock = (a.consumables[id] ?? 0) > 0;
+    const isArmed = hadLocalStock ? aEnabled.has(id) : bEnabled.has(id);
+    if (isArmed) enabledSet.add(id);
+  }
+
+  return {
+    owned,
+    enabled: Array.from(enabledSet),
+    consumables,
+  };
+}
+
 export function createDefaultSave(): SaveData {
   return {
     version: CURRENT_SAVE_VERSION,
@@ -233,11 +358,14 @@ export function createDefaultSave(): SaveData {
       bestCharacter: null,
     },
     stageProgress: {},
+    shop: getDefaultShopState(),
     unlockedCharacters: getDefaultUnlockedCharacters(),
     settings: {
       locale: detectBrowserLocale(),
       muted: false,
       volume: 0.65,
+      bgmMuted: false,
+      bgmVolume: 0.45,
       googleClientId: '',
       reduceEffects: false,
     },
@@ -276,6 +404,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     'stageRecords' in obj ||
     'version' in obj ||
     'stageProgress' in obj ||
+    'shop' in obj ||
     'settings' in obj;
   if (!hasKnownKey) {
     return null;
@@ -365,8 +494,10 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     typeof obj.stageProgress !== 'object' ||
     Array.isArray(obj.stageProgress);
 
+  const shop = sanitizeShopState(obj.shop);
+
   const gold = toSafeInt(obj.gold, 0, 0);
-  const spent = getTotalSpentTalentGold(talents);
+  const spent = getTotalSpentTalentGold(talents) + getTotalSpentShopGold(shop);
   const totalGoldEarned = Math.max(
     toSafeInt(obj.totalGoldEarned, 0, 0),
     gold + spent,
@@ -389,11 +520,14 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
       isLegacyV1 ? endlessRecord.bestTimeSec : 0,
       isLegacyV1 ? endlessRecord.bestKills : 0,
     ),
+    shop,
     unlockedCharacters: Array.from(unlockedSet),
     settings: {
       locale,
       muted: Boolean(rawSettings.muted),
       volume: toSafeNumber(rawSettings.volume, 0.65, 0, 1),
+      bgmMuted: Boolean(rawSettings.bgmMuted),
+      bgmVolume: toSafeNumber(rawSettings.bgmVolume, 0.45, 0, 1),
       googleClientId:
         typeof rawSettings.googleClientId === 'string'
           ? rawSettings.googleClientId.trim()
@@ -460,6 +594,141 @@ export function refundAllTalents(save: SaveData): SaveData {
     updatedAt: Date.now(),
     gold: save.gold + refundGold,
     talents: createDefaultTalents(),
+  };
+}
+
+/**
+ * Purchases a Reliquary Shop item.
+ * - Permanent items (`relic`, `armory`, `modifier`): deducts gold, adds to `owned`,
+ *   and auto-enables in `enabled`.
+ * - Stackable consumables (`consumable`): deducts gold, increments `consumables[itemId]`
+ *   (up to `maxQuantity`), and auto-arms in `enabled`.
+ * Returns `null` if item does not exist, player cannot afford it, or max quantity is reached.
+ */
+export function purchaseShopItem(save: SaveData, itemId: ShopItemId): SaveData | null {
+  const def = getShopItemById(itemId);
+  if (!def) return null;
+  if (save.gold < def.cost) return null;
+
+  const currentShop = sanitizeShopState(save.shop);
+
+  if (def.category === 'consumable') {
+    const currentQty = currentShop.consumables[itemId] ?? 0;
+    if (currentQty >= def.maxQuantity) return null;
+
+    const nextEnabled = currentShop.enabled.includes(itemId)
+      ? currentShop.enabled
+      : [...currentShop.enabled, itemId];
+
+    return {
+      ...save,
+      updatedAt: Date.now(),
+      gold: save.gold - def.cost,
+      shop: {
+        owned: [...currentShop.owned],
+        enabled: nextEnabled,
+        consumables: {
+          ...currentShop.consumables,
+          [itemId]: currentQty + 1,
+        },
+      },
+    };
+  }
+
+  if (currentShop.owned.includes(itemId)) return null;
+
+  const nextEnabled = currentShop.enabled.includes(itemId)
+    ? currentShop.enabled
+    : [...currentShop.enabled, itemId];
+
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    gold: save.gold - def.cost,
+    shop: {
+      owned: [...currentShop.owned, itemId],
+      enabled: nextEnabled,
+      consumables: { ...currentShop.consumables },
+    },
+  };
+}
+
+/**
+ * Toggles a challenge modifier ON/OFF (when owned) or a consumable Armed/Disarmed
+ * (when stock > 0) for the next run.
+ */
+export function toggleShopItemEnabled(save: SaveData, itemId: ShopItemId): SaveData {
+  const def = getShopItemById(itemId);
+  if (!def) return save;
+
+  const currentShop = sanitizeShopState(save.shop);
+
+  const canToggle =
+    (def.category === 'modifier' && currentShop.owned.includes(itemId)) ||
+    (def.category === 'consumable' && (currentShop.consumables[itemId] ?? 0) > 0);
+  if (!canToggle) return save;
+
+  const isEnabled = currentShop.enabled.includes(itemId);
+  const nextEnabled = isEnabled
+    ? currentShop.enabled.filter((id) => id !== itemId)
+    : [...currentShop.enabled, itemId];
+
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    shop: {
+      owned: [...currentShop.owned],
+      enabled: nextEnabled,
+      consumables: { ...currentShop.consumables },
+    },
+  };
+}
+
+/**
+ * Decrements every armed consumable's stockpile by 1 when a run begins,
+ * automatically disarming any consumable whose remaining count reaches 0.
+ */
+export function consumeArmedConsumables(save: SaveData): SaveData {
+  const currentShop = sanitizeShopState(save.shop);
+  const nextConsumables: Partial<Record<ShopItemId, number>> = {
+    ...currentShop.consumables,
+  };
+  const nextEnabled: ShopItemId[] = [];
+  let changed = false;
+
+  for (const id of currentShop.enabled) {
+    const def = getShopItemById(id);
+    if (!def) continue;
+
+    if (def.category === 'consumable') {
+      const qty = nextConsumables[id] ?? 0;
+      if (qty > 0) {
+        const nextQty = qty - 1;
+        changed = true;
+        if (nextQty > 0) {
+          nextConsumables[id] = nextQty;
+          nextEnabled.push(id);
+        } else {
+          delete nextConsumables[id];
+        }
+      } else {
+        changed = true;
+      }
+    } else {
+      nextEnabled.push(id);
+    }
+  }
+
+  if (!changed) return save;
+
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    shop: {
+      owned: [...currentShop.owned],
+      enabled: nextEnabled,
+      consumables: nextConsumables,
+    },
   };
 }
 
@@ -623,8 +892,14 @@ export function importSaveJson(
 export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
   // Choose wallet & talent allocation from the higher total-wealth progression
   // (or newer timestamp on tie) so players never lose earned gold or builds.
-  const localWealth = local.gold + getTotalSpentTalentGold(local.talents);
-  const remoteWealth = remote.gold + getTotalSpentTalentGold(remote.talents);
+  const localWealth =
+    local.gold +
+    getTotalSpentTalentGold(local.talents) +
+    getTotalSpentShopGold(local.shop);
+  const remoteWealth =
+    remote.gold +
+    getTotalSpentTalentGold(remote.talents) +
+    getTotalSpentShopGold(remote.shop);
   const preferRemoteWallet =
     remoteWealth > localWealth ||
     (remoteWealth === localWealth && remote.updatedAt > local.updatedAt);
@@ -685,6 +960,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     ? { ...remote.talents }
     : { ...local.talents };
   const chosenGold = preferRemoteWallet ? remote.gold : local.gold;
+  const mergedShop = mergeShopState(local.shop, remote.shop);
 
   return {
     version: CURRENT_SAVE_VERSION,
@@ -693,7 +969,9 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     totalGoldEarned: Math.max(
       local.totalGoldEarned,
       remote.totalGoldEarned,
-      chosenGold + getTotalSpentTalentGold(chosenTalents),
+      chosenGold +
+        getTotalSpentTalentGold(chosenTalents) +
+        getTotalSpentShopGold(mergedShop),
     ),
     totalKills: Math.max(local.totalKills, remote.totalKills),
     totalRuns: Math.max(local.totalRuns, remote.totalRuns),
@@ -701,11 +979,14 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     stageRecords: mergedStageRecords,
     endlessRecord: mergedEndless,
     stageProgress: mergeProgress(local.stageProgress, remote.stageProgress),
+    shop: mergedShop,
     unlockedCharacters,
     settings: {
       locale: local.settings.locale,
       muted: local.settings.muted,
       volume: local.settings.volume,
+      bgmMuted: Boolean(local.settings.bgmMuted),
+      bgmVolume: toSafeNumber(local.settings.bgmVolume, 0.45, 0, 1),
       googleClientId:
         local.settings.googleClientId || remote.settings.googleClientId,
       reduceEffects: Boolean(local.settings.reduceEffects),

@@ -3,19 +3,20 @@ import type { GameEventDef, GameEventId, StageId } from '../types/game';
 /**
  * Data-driven run events (spec §4).
  *
- * 10 shared events (`stages: 'all'`) + 2 themed events per stage. Themed events reuse
+ * 12 shared events (`stages: 'all'`) + 2 themed events per stage. Themed events reuse
  * the generic `GameEventKind` behaviours with stage-specific params and banners, so the
  * engine only implements one behaviour per kind.
  *
  * Fixed campaign schedules live in `STAGE_EVENT_SCHEDULES` (elapsed seconds). Each
- * 5-minute block between bosses gets 2–3 events at block offsets +45 / +130 / +215 s;
- * every event's `durationSec` is <= 60, so the latest possible end is block +275 s —
- * at least 25 s clear of the next boss spawn (and >= 45 s after the previous one).
+ * 5-minute block between bosses gets 3 action-packed events at block offsets
+ * +35 / +115 / +200 s (~18 events across a 30-min run, ~85–115 s cadence);
+ * every event's `durationSec` is <= 60, so the latest possible end is block +260 s —
+ * well clear (>= 25 s) of the next boss spawn (and >= 35 s after the previous one).
  * Shared params that leave `enemyId` unset mean "pick from the current ambient wave".
  * `hp` values are base HP at flat difficulty; the engine multiplies them by the ramp.
  */
 
-export const EVENT_BLOCK_OFFSETS_SEC = [45, 130, 215] as const;
+export const EVENT_BLOCK_OFFSETS_SEC = [35, 115, 200] as const;
 export const EVENT_BOSS_CLEARANCE_SEC = 25;
 
 export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
@@ -34,7 +35,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#facc15',
     durationSec: 30,
     weight: 3,
-    minElapsedSec: 60,
+    minElapsedSec: 35,
     params: { count: 1, hp: 600, speed: 150, goldValue: 150, rewardChestId: 'chest_event_common' },
   },
   ev_encirclement: {
@@ -51,7 +52,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#f87171',
     durationSec: 25,
     weight: 2,
-    minElapsedSec: 120,
+    minElapsedSec: 75,
     params: { count: 36, radius: 520, speed: 70 },
   },
   ev_elite_wave: {
@@ -68,7 +69,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#fb923c',
     durationSec: 45,
     weight: 2,
-    minElapsedSec: 240,
+    minElapsedSec: 120,
     params: { count: 6, hpMul: 6, damageMul: 1.5, xpMul: 5 },
   },
   ev_blood_moon: {
@@ -85,7 +86,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#dc2626',
     durationSec: 60,
     weight: 1,
-    minElapsedSec: 420,
+    minElapsedSec: 180,
     params: { spawnMul: 2, xpMul: 2 },
   },
   ev_meteor_shower: {
@@ -102,7 +103,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#f97316',
     durationSec: 25,
     weight: 2,
-    minElapsedSec: 150,
+    minElapsedSec: 90,
     params: { intervalSec: 0.8, radius: 90, damage: 22, telegraphSec: 1.3 },
   },
   ev_charge_shrine: {
@@ -136,7 +137,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#34d399',
     durationSec: 45,
     weight: 2,
-    minElapsedSec: 60,
+    minElapsedSec: 35,
     params: { count: 12, rewardChestId: 'chest_event_common' },
   },
   ev_curse_totem: {
@@ -153,7 +154,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#9333ea',
     durationSec: 45,
     weight: 2,
-    minElapsedSec: 360,
+    minElapsedSec: 240,
     params: { hp: 1500, buffMul: 1.5, rewardChestId: 'chest_event_common' },
   },
   ev_rift_portals: {
@@ -170,7 +171,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#818cf8',
     durationSec: 50,
     weight: 2,
-    minElapsedSec: 480,
+    minElapsedSec: 360,
     params: { count: 3, hp: 900, intervalSec: 2.5, rewardChestId: 'chest_event_common' },
   },
   ev_swarm_rush: {
@@ -187,8 +188,42 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#f472b6',
     durationSec: 20,
     weight: 2,
-    minElapsedSec: 60,
+    minElapsedSec: 35,
     params: { count: 60, enemyId: 'shadow_bat', speed: 190 },
+  },
+  ev_horde_ambush: {
+    id: 'ev_horde_ambush',
+    kind: 'swarm_rush',
+    stages: 'all',
+    name: { 'zh-TW': '魔潮伏擊', en: 'Horde Ambush', ja: '魔群の奇襲' },
+    description: {
+      'zh-TW': '高速魔潮從多側狂奔突襲！立刻全火力迎擊或撕開缺口！',
+      en: 'A relentless multi-side horde surges in at full sprint — mow them down or carve an escape!',
+      ja: '高速の魔群が多方向から奇襲！全火力で迎撃し突破口を開け！',
+    },
+    icon: '⚔',
+    color: '#fb7185',
+    durationSec: 22,
+    weight: 3,
+    minElapsedSec: 35,
+    params: { count: 72, speed: 205 },
+  },
+  ev_golden_rush: {
+    id: 'ev_golden_rush',
+    kind: 'treasure_runner',
+    stages: 'all',
+    name: { 'zh-TW': '黃金精靈狂潮', en: 'Golden Sprite Rush', ja: '黄金精霊ラッシュ' },
+    description: {
+      'zh-TW': '三隻滿載金幣與稀有寶箱的黃金精靈同時奔逃！在牠們溜走前全數捕獲！',
+      en: 'A trio of golden loot sprites sprints across the field dropping gold and chests — hunt them all down!',
+      ja: '金貨と宝箱を抱えた3体の黄金精霊が一斉逃走！逃げられる前に全て仕留めよ！',
+    },
+    icon: '💰',
+    color: '#fbbf24',
+    durationSec: 35,
+    weight: 3,
+    minElapsedSec: 35,
+    params: { count: 3, hp: 480, speed: 155, goldValue: 110, rewardChestId: 'chest_event_rare' },
   },
 
   // ------------------------------------------------------------------ Stage 1 — Twilight Cathedral
@@ -206,7 +241,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#fcd34d',
     durationSec: 30,
     weight: 3,
-    minElapsedSec: 120,
+    minElapsedSec: 90,
     params: { intervalSec: 1.0, radius: 110, damage: 18, telegraphSec: 1.4 },
   },
   ev_s1_sanctuary_candles: {
@@ -242,7 +277,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#f0abfc',
     durationSec: 35,
     weight: 3,
-    minElapsedSec: 60,
+    minElapsedSec: 35,
     params: { count: 4, hp: 350, speed: 165, goldValue: 70, rewardChestId: 'chest_event_common' },
   },
   ev_s2_overclock_grid: {
@@ -295,7 +330,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#818cf8',
     durationSec: 30,
     weight: 3,
-    minElapsedSec: 120,
+    minElapsedSec: 100,
     params: { count: 28, radius: 540, speed: 55, enemyId: 'abyssal_jelly' },
   },
 
@@ -331,7 +366,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#c4b5fd',
     durationSec: 50,
     weight: 3,
-    minElapsedSec: 120,
+    minElapsedSec: 100,
     params: { count: 6, enemyId: 'lunar_golem', rewardChestId: 'chest_event_rare' },
   },
 
@@ -350,7 +385,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#fde68a',
     durationSec: 45,
     weight: 3,
-    minElapsedSec: 240,
+    minElapsedSec: 180,
     params: { count: 5, enemyId: 'void_seraph', hpMul: 8, damageMul: 1.4, xpMul: 6, rewardChestId: 'chest_event_rare' },
   },
   ev_s5_judgment_rings: {
@@ -403,7 +438,7 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     color: '#a78bfa',
     durationSec: 55,
     weight: 3,
-    minElapsedSec: 240,
+    minElapsedSec: 180,
     params: { count: 5, hp: 800, intervalSec: 3, enemyId: 'void_seraph', rewardChestId: 'chest_event_rare' },
   },
 };
@@ -428,16 +463,18 @@ export function getStageEventPool(stageId: StageId): GameEventId[] {
 }
 
 /**
- * Builds a campaign schedule from 6 blocks of event ids (block 0 = 0:00–5:00 elapsed …
- * block 5 = 25:00–30:00). Block 0 uses offsets 75/180 s (a gentle first 5 minutes);
- * blocks 1–5 use +45/+130/+215 s after each boss spawn.
+ * Builds a campaign schedule from 6 blocks of 3 event ids (block 0 = 0:00–5:00 elapsed …
+ * block 5 = 25:00–30:00). Every block uses offsets +35 / +115 / +200 s for 18 lively
+ * events per 30-min run while preserving >= 25 s clearance before every boss.
  */
 function buildSchedule(blocks: GameEventId[][]): Array<{ atSec: number; eventId: GameEventId }> {
   const out: Array<{ atSec: number; eventId: GameEventId }> = [];
   blocks.forEach((ids, block) => {
-    const offsets = block === 0 ? [75, 180] : EVENT_BLOCK_OFFSETS_SEC;
     ids.forEach((eventId, i) => {
-      out.push({ atSec: block * 300 + offsets[i], eventId });
+      const offset = EVENT_BLOCK_OFFSETS_SEC[i];
+      if (offset !== undefined) {
+        out.push({ atSec: block * 300 + offset, eventId });
+      }
     });
   });
   return out;
@@ -445,52 +482,52 @@ function buildSchedule(blocks: GameEventId[][]): Array<{ atSec: number; eventId:
 
 export const STAGE_EVENT_SCHEDULES: Record<StageId, Array<{ atSec: number; eventId: GameEventId }>> = {
   stage_1_twilight_cathedral: buildSchedule([
-    ['ev_golden_runner', 'ev_s1_sanctuary_candles'],
+    ['ev_golden_runner', 'ev_s1_sanctuary_candles', 'ev_horde_ambush'],
     ['ev_swarm_rush', 'ev_supply_drop', 'ev_s1_vesper_bells'],
-    ['ev_encirclement', 'ev_charge_shrine', 'ev_s1_sanctuary_candles'],
-    ['ev_elite_wave', 'ev_golden_runner', 'ev_curse_totem'],
+    ['ev_encirclement', 'ev_golden_rush', 'ev_s1_sanctuary_candles'],
+    ['ev_elite_wave', 'ev_horde_ambush', 'ev_curse_totem'],
     ['ev_blood_moon', 'ev_s1_vesper_bells', 'ev_rift_portals'],
-    ['ev_meteor_shower', 'ev_s1_sanctuary_candles', 'ev_supply_drop'],
+    ['ev_meteor_shower', 'ev_golden_rush', 'ev_supply_drop'],
   ]),
   stage_2_neon_arcade: buildSchedule([
-    ['ev_s2_jackpot_frenzy', 'ev_supply_drop'],
+    ['ev_s2_jackpot_frenzy', 'ev_supply_drop', 'ev_horde_ambush'],
     ['ev_swarm_rush', 'ev_s2_overclock_grid', 'ev_charge_shrine'],
-    ['ev_golden_runner', 'ev_encirclement', 'ev_s2_jackpot_frenzy'],
+    ['ev_golden_rush', 'ev_encirclement', 'ev_s2_jackpot_frenzy'],
     ['ev_curse_totem', 'ev_s2_overclock_grid', 'ev_elite_wave'],
-    ['ev_blood_moon', 'ev_rift_portals', 'ev_s2_jackpot_frenzy'],
-    ['ev_meteor_shower', 'ev_s2_overclock_grid', 'ev_supply_drop'],
+    ['ev_blood_moon', 'ev_rift_portals', 'ev_horde_ambush'],
+    ['ev_meteor_shower', 'ev_s2_overclock_grid', 'ev_golden_rush'],
   ]),
   stage_3_abyssal_trench: buildSchedule([
-    ['ev_golden_runner', 'ev_s3_jellyfish_bloom'],
+    ['ev_golden_runner', 'ev_s3_jellyfish_bloom', 'ev_horde_ambush'],
     ['ev_s3_riptide', 'ev_supply_drop', 'ev_swarm_rush'],
     ['ev_charge_shrine', 'ev_s3_jellyfish_bloom', 'ev_elite_wave'],
-    ['ev_s3_riptide', 'ev_curse_totem', 'ev_golden_runner'],
+    ['ev_s3_riptide', 'ev_curse_totem', 'ev_golden_rush'],
     ['ev_blood_moon', 'ev_s3_jellyfish_bloom', 'ev_rift_portals'],
-    ['ev_s3_riptide', 'ev_meteor_shower', 'ev_supply_drop'],
+    ['ev_s3_riptide', 'ev_meteor_shower', 'ev_horde_ambush'],
   ]),
   stage_4_lunar_ark: buildSchedule([
-    ['ev_swarm_rush', 'ev_s4_ark_cargo_drop'],
-    ['ev_s4_meteor_storm', 'ev_golden_runner', 'ev_encirclement'],
+    ['ev_swarm_rush', 'ev_s4_ark_cargo_drop', 'ev_golden_rush'],
+    ['ev_s4_meteor_storm', 'ev_horde_ambush', 'ev_encirclement'],
     ['ev_charge_shrine', 'ev_s4_ark_cargo_drop', 'ev_elite_wave'],
     ['ev_s4_meteor_storm', 'ev_curse_totem', 'ev_supply_drop'],
     ['ev_blood_moon', 'ev_rift_portals', 'ev_s4_ark_cargo_drop'],
-    ['ev_s4_meteor_storm', 'ev_golden_runner', 'ev_charge_shrine'],
+    ['ev_s4_meteor_storm', 'ev_golden_rush', 'ev_horde_ambush'],
   ]),
   stage_5_pantheon_throne: buildSchedule([
-    ['ev_golden_runner', 'ev_charge_shrine'],
+    ['ev_golden_runner', 'ev_charge_shrine', 'ev_horde_ambush'],
     ['ev_s5_judgment_rings', 'ev_s5_divine_trial', 'ev_supply_drop'],
     ['ev_encirclement', 'ev_s5_judgment_rings', 'ev_curse_totem'],
-    ['ev_s5_divine_trial', 'ev_swarm_rush', 'ev_rift_portals'],
+    ['ev_s5_divine_trial', 'ev_golden_rush', 'ev_rift_portals'],
     ['ev_blood_moon', 'ev_s5_judgment_rings', 'ev_elite_wave'],
-    ['ev_s5_divine_trial', 'ev_meteor_shower', 'ev_supply_drop'],
+    ['ev_s5_divine_trial', 'ev_meteor_shower', 'ev_horde_ambush'],
   ]),
   endless_astral_rift: buildSchedule([
-    ['ev_swarm_rush', 'ev_golden_runner'],
-    ['ev_s6_singularity_collapse', 'ev_supply_drop', 'ev_encirclement'],
+    ['ev_horde_ambush', 'ev_golden_rush', 'ev_encirclement'],
+    ['ev_s6_singularity_collapse', 'ev_supply_drop', 'ev_swarm_rush'],
     ['ev_s6_rift_breach', 'ev_charge_shrine', 'ev_s6_singularity_collapse'],
     ['ev_curse_totem', 'ev_elite_wave', 'ev_s6_rift_breach'],
     ['ev_blood_moon', 'ev_s6_singularity_collapse', 'ev_meteor_shower'],
-    ['ev_s6_rift_breach', 'ev_golden_runner', 'ev_supply_drop'],
+    ['ev_s6_rift_breach', 'ev_golden_rush', 'ev_horde_ambush'],
   ]),
 };
 

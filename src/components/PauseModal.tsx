@@ -1,32 +1,55 @@
 import React from 'react';
-import type { ActivePassiveSlot, ActiveWeaponSlot } from '../types/game';
+import type {
+  ActivePassiveSlot,
+  ActiveWeaponSlot,
+  BgmTrackInfo,
+  LocalizedText,
+} from '../types/game';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
+import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import { ReduceEffectsToggle } from './ReduceEffectsToggle';
 
 export interface PauseModalProps {
   muted: boolean;
   volume: number;
+  bgmMuted: boolean;
+  bgmVolume: number;
+  bgmTrack?: BgmTrackInfo | null;
   reduceEffects: boolean;
   weapons: ActiveWeaponSlot[];
   passives: ActivePassiveSlot[];
   onResume: () => void;
   onToggleMute: () => void;
   onChangeVolume: (volume: number) => void;
+  onToggleBgmMute: () => void;
+  onChangeBgmVolume: (volume: number) => void;
   onToggleReduceEffects: () => void;
   onRetreat: () => void;
 }
 
+const BGM_SLOT_LABELS: Record<1 | 2 | 3 | 4, LocalizedText> = {
+  1: { 'zh-TW': 'Track 1 · 00:00–10:00', en: 'Track 1 · 00:00–10:00', ja: 'Track 1 · 00:00–10:00' },
+  2: { 'zh-TW': 'Track 2 · 10:00–20:00', en: 'Track 2 · 10:00–20:00', ja: 'Track 2 · 10:00–20:00' },
+  3: { 'zh-TW': 'Track 3 · 20:00–30:00', en: 'Track 3 · 20:00–30:00', ja: 'Track 3 · 20:00–30:00' },
+  4: { 'zh-TW': '最終頭目主題曲', en: 'Final Boss Theme', ja: '最終ボステーマ' },
+};
+
 export const PauseModal: React.FC<PauseModalProps> = ({
   muted,
   volume,
+  bgmMuted,
+  bgmVolume,
+  bgmTrack,
   reduceEffects,
   weapons,
   passives,
   onResume,
   onToggleMute,
   onChangeVolume,
+  onToggleBgmMute,
+  onChangeBgmVolume,
   onToggleReduceEffects,
   onRetreat,
 }) => {
@@ -64,32 +87,81 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         <div className="modal-body">
           <div className="build-overview">
             <span className="build-overview__label">
-              {pick({ 'zh-TW': '音效控制', en: 'Audio Settings', ja: 'サウンド設定' })}
+              {pick({ 'zh-TW': '音效與配樂控制', en: 'Audio & BGM Settings', ja: 'サウンド・BGM設定' })}
             </span>
-            <div className="volume-row">
-              <button
-                type="button"
-                className="btn-velvet"
-                style={{ padding: '7px 14px', fontSize: '0.82rem' }}
-                onClick={() => {
-                  soundEngine.unlock();
-                  onToggleMute();
-                }}
-              >
-                {muted
-                  ? `🔇 ${pick({ 'zh-TW': '已靜音', en: 'Muted', ja: 'ミュート' })}`
-                  : `🔊 ${pick({ 'zh-TW': '音效開啟', en: 'Sound On', ja: 'サウンドON' })}`}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(volume * 100)}
-                onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
-                aria-label={pick({ 'zh-TW': '音量', en: 'Volume', ja: '音量' })}
-              />
-              <span className="volume-row__pct">{Math.round(volume * 100)}%</span>
+
+            <div className="pause-audio-rows">
+              <div className="volume-row">
+                <button
+                  type="button"
+                  className="btn-velvet pause-audio-btn"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    onToggleMute();
+                  }}
+                >
+                  {muted
+                    ? `🔇 ${pick({ 'zh-TW': '音效靜音', en: 'SFX Muted', ja: '効果音OFF' })}`
+                    : `🔊 ${pick({ 'zh-TW': '音效開啟', en: 'SFX On', ja: '効果音ON' })}`}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(volume * 100)}
+                  onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
+                  aria-label={pick({ 'zh-TW': '音效音量', en: 'SFX Volume', ja: '効果音音量' })}
+                />
+                <span className="volume-row__pct">{Math.round(volume * 100)}%</span>
+              </div>
+
+              <div className="volume-row">
+                <button
+                  type="button"
+                  className="btn-velvet pause-audio-btn"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    bgmEngine.unlock();
+                    onToggleBgmMute();
+                  }}
+                >
+                  {bgmMuted
+                    ? `🔇 ${pick({ 'zh-TW': '配樂靜音', en: 'BGM Muted', ja: 'BGM OFF' })}`
+                    : `♪ ${pick({ 'zh-TW': '配樂開啟', en: 'BGM On', ja: 'BGM ON' })}`}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(bgmVolume * 100)}
+                  onChange={(e) => {
+                    bgmEngine.unlock();
+                    onChangeBgmVolume(Number(e.target.value) / 100);
+                  }}
+                  aria-label={pick({ 'zh-TW': '背景音樂音量', en: 'BGM Volume', ja: 'BGM音量' })}
+                />
+                <span className="volume-row__pct">{Math.round(bgmVolume * 100)}%</span>
+              </div>
+
+              {bgmTrack && (
+                <div
+                  className={`pause-bgm-track ${
+                    bgmTrack.isBoss ? 'pause-bgm-track--boss' : ''
+                  }`}
+                >
+                  <div className="pause-bgm-track__left">
+                    <span className="pause-bgm-track__note" aria-hidden="true">
+                      ♪
+                    </span>
+                    <span className="pause-bgm-track__title">{pick(bgmTrack.title)}</span>
+                  </div>
+                  <span className="pause-bgm-track__slot">
+                    {pick(BGM_SLOT_LABELS[bgmTrack.slot])} · {bgmTrack.bpm} BPM
+                  </span>
+                </div>
+              )}
             </div>
+
             <ReduceEffectsToggle value={reduceEffects} onToggle={onToggleReduceEffects} />
           </div>
 

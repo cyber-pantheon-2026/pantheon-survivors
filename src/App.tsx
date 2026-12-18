@@ -6,6 +6,7 @@ import type {
   RunResult,
   SaveData,
   ScreenMode,
+  ShopItemId,
   StageId,
   TalentId,
 } from './types/game';
@@ -13,20 +14,25 @@ import { CHARACTER_REGISTRY, getCharacterById } from './data/characters';
 import { getStageById } from './data/stages';
 import { I18nProvider } from './i18n/I18nContext';
 import {
+  consumeArmedConsumables,
   getCampaignOrder,
   isCampaignUnlocked,
   isModeUnlocked,
   loadSave,
   persistSave,
+  purchaseShopItem,
   purchaseTalent,
   recordRunResult,
   refundAllTalents,
+  toggleShopItemEnabled,
 } from './systems/saveManager';
+import { bgmEngine } from './systems/bgmEngine';
 import { soundEngine } from './systems/soundEngine';
 import { TopBar } from './components/TopBar';
 import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen, type RunCompleteOutcome } from './components/GameScreen';
+import { ShopModal } from './components/ShopModal';
 import { TalentShopModal } from './components/TalentShopModal';
 import { SaveModal } from './components/SaveModal';
 import { unlockKey } from './components/StageSelect';
@@ -58,10 +64,14 @@ export const App: React.FC = () => {
   /** Unlock keys earned this session that still need their reveal animation. */
   const [freshUnlocks, setFreshUnlocks] = useState<Set<string>>(() => new Set());
 
+  const [shopOpen, setShopOpen] = useState(false);
   const [showTalentsModal, setShowTalentsModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
 
   const reduceEffects = Boolean(save.settings.reduceEffects);
+  const bgmMuted = Boolean(save.settings.bgmMuted);
+  const bgmVolume =
+    typeof save.settings.bgmVolume === 'number' ? save.settings.bgmVolume : 0.45;
 
   // Never leave a locked stage/mode selected (e.g. after importing an older save).
   useEffect(() => {
@@ -84,11 +94,16 @@ export const App: React.FC = () => {
     prevScreen.current = screen;
   }, [screen, freshUnlocks]);
 
-  // Sync audio engine with persisted settings
+  // Sync audio & BGM engines with persisted settings
   useEffect(() => {
     soundEngine.setMuted(save.settings.muted);
     soundEngine.setVolume(save.settings.volume);
   }, [save.settings.muted, save.settings.volume]);
+
+  useEffect(() => {
+    bgmEngine.setMuted(bgmMuted);
+    bgmEngine.setVolume(bgmVolume);
+  }, [bgmMuted, bgmVolume]);
 
   // Persist save automatically whenever SaveData changes
   useEffect(() => {
@@ -144,6 +159,39 @@ export const App: React.FC = () => {
     }));
   }, []);
 
+  const handleToggleBgmMute = useCallback(() => {
+    setSave((prev) => {
+      const nextBgmMuted = !prev.settings.bgmMuted;
+      bgmEngine.unlock();
+      bgmEngine.setMuted(nextBgmMuted);
+      return {
+        ...prev,
+        updatedAt: Date.now(),
+        settings: {
+          ...prev.settings,
+          bgmMuted: nextBgmMuted,
+        },
+      };
+    });
+  }, []);
+
+  const handleChangeBgmVolume = useCallback((volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    const nextMuted = clamped <= 0.001;
+    bgmEngine.unlock();
+    bgmEngine.setMuted(nextMuted);
+    bgmEngine.setVolume(clamped);
+    setSave((prev) => ({
+      ...prev,
+      updatedAt: Date.now(),
+      settings: {
+        ...prev.settings,
+        bgmVolume: clamped,
+        bgmMuted: nextMuted,
+      },
+    }));
+  }, []);
+
   const handleUpdateClientId = useCallback((googleClientId: string) => {
     setSave((prev) => ({
       ...prev,
@@ -174,6 +222,18 @@ export const App: React.FC = () => {
     setSave((prev) => refundAllTalents(prev));
   }, []);
 
+  const handlePurchaseShopItem = useCallback((itemId: ShopItemId) => {
+    setSave((prev) => purchaseShopItem(prev, itemId) ?? prev);
+  }, []);
+
+  const handleToggleShopItem = useCallback((itemId: ShopItemId) => {
+    setSave((prev) => toggleShopItemEnabled(prev, itemId));
+  }, []);
+
+  const handleConsumeRunConsumables = useCallback(() => {
+    setSave((prev) => consumeArmedConsumables(prev));
+  }, []);
+
   const handleEnterSetup = useCallback((preselectCharacterId?: CharacterId) => {
     if (preselectCharacterId) {
       setSelectedCharacterId(preselectCharacterId);
@@ -189,6 +249,7 @@ export const App: React.FC = () => {
   const handleLaunchRun = useCallback(() => {
     if (!isModeUnlocked(saveRef.current, selectedStageId, selectedMode)) return;
     soundEngine.unlock();
+    bgmEngine.unlock();
     setRunKey((k) => k + 1);
     setScreen('playing');
   }, [selectedStageId, selectedMode]);
@@ -212,6 +273,8 @@ export const App: React.FC = () => {
   }, []);
 
   const handlePlayAgain = useCallback(() => {
+    soundEngine.unlock();
+    bgmEngine.unlock();
     setRunKey((k) => k + 1);
     setScreen('playing');
   }, []);
@@ -256,6 +319,7 @@ export const App: React.FC = () => {
             gold={save.gold}
             muted={save.settings.muted}
             onGoHome={() => setScreen('menu')}
+            onOpenShop={() => setShopOpen(true)}
             onOpenTalents={() => setShowTalentsModal(true)}
             onOpenSave={() => setShowSaveModal(true)}
             onToggleMute={handleToggleMute}
@@ -268,6 +332,7 @@ export const App: React.FC = () => {
             <MainMenu
               save={save}
               onPlay={handleEnterSetup}
+              onOpenShop={() => setShopOpen(true)}
               onOpenTalents={() => setShowTalentsModal(true)}
               onOpenSave={() => setShowSaveModal(true)}
             />
@@ -297,9 +362,14 @@ export const App: React.FC = () => {
               runKey={runKey}
               muted={save.settings.muted}
               volume={save.settings.volume}
+              bgmMuted={bgmMuted}
+              bgmVolume={bgmVolume}
               reduceEffects={reduceEffects}
               onToggleMute={handleToggleMute}
               onChangeVolume={handleChangeVolume}
+              onToggleBgmMute={handleToggleBgmMute}
+              onChangeBgmVolume={handleChangeBgmVolume}
+              onConsumeRunConsumables={handleConsumeRunConsumables}
               onToggleReduceEffects={handleToggleReduceEffects}
               onRunComplete={handleRunComplete}
               onPlayAgain={handlePlayAgain}
@@ -309,6 +379,15 @@ export const App: React.FC = () => {
             />
           )}
         </main>
+
+        {shopOpen && (
+          <ShopModal
+            save={save}
+            onPurchaseItem={handlePurchaseShopItem}
+            onToggleItem={handleToggleShopItem}
+            onClose={() => setShopOpen(false)}
+          />
+        )}
 
         {showTalentsModal && (
           <TalentShopModal

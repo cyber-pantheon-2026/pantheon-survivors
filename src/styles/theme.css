@@ -1581,6 +1581,15 @@ input[type='range']::-moz-range-thumb {
   touch-action: none;
 }
 
+.game-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+}
+
 .game-canvas {
   display: block;
   width: 100%;
@@ -1726,24 +1735,32 @@ input[type='range']::-moz-range-thumb {
 .hud-slots-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .hud-slots-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.hud-slots-row:last-child {
+  margin-bottom: 0;
 }
 
 .hud-slot {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
   font-size: 1rem;
+  line-height: 1;
   background: rgba(15, 10, 28, 0.76);
   border: 1px solid rgba(223, 192, 123, 0.34);
   backdrop-filter: blur(6px);
@@ -1755,24 +1772,34 @@ input[type='range']::-moz-range-thumb {
 }
 
 .hud-slot--passive {
-  width: 30px;
-  height: 30px;
-  font-size: 0.88rem;
+  width: 32px;
+  height: 32px;
+  font-size: 0.9rem;
   border-color: rgba(167, 139, 250, 0.42);
 }
 
 .hud-slot__lv {
   position: absolute;
-  right: -3px;
-  bottom: -4px;
-  padding: 0 4px;
+  right: -5px;
+  bottom: -5px;
+  z-index: 3;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 5px;
-  font-size: 0.62rem;
-  font-weight: 800;
-  line-height: 1.3;
+  font-size: 0.64rem;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: lining-nums tabular-nums;
   background: var(--bg-void);
   border: 1px solid var(--gold);
   color: var(--gold-bright);
+  pointer-events: none;
 }
 
 /* HUD Center: Timer, Boss Warning, Boss HP */
@@ -1864,14 +1891,21 @@ input[type='range']::-moz-range-thumb {
   to { transform: scale(1.03); }
 }
 
-/* HUD Right: Kills, Gold, Mute, Pause */
+/* HUD Right: Kills, Gold, Mute, Pause + Now Playing */
 .hud-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: 10px;
+}
+
+.hud-right__row {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
-  padding-top: 10px;
 }
 
 .hud-metric-pill {
@@ -2403,15 +2437,24 @@ input[type='range']::-moz-range-thumb {
   }
 
   .hud-slot {
-    width: 26px;
-    height: 26px;
-    font-size: 0.82rem;
+    width: 30px;
+    height: 30px;
+    font-size: 0.84rem;
   }
 
   .hud-slot--passive {
-    width: 24px;
-    height: 24px;
-    font-size: 0.74rem;
+    width: 28px;
+    height: 28px;
+    font-size: 0.78rem;
+  }
+
+  .hud-slot__lv {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    right: -4px;
+    bottom: -4px;
+    font-size: 0.58rem;
   }
 
   .hud-timer {

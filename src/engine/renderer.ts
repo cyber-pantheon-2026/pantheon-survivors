@@ -319,6 +319,129 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       ctx.arc(ef.x, ef.y, r * 0.84, 0, TAU);
       ctx.stroke();
       ctx.globalAlpha = 1;
+    } else if (ef.kind === 'frost_nova') {
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      const r = ef.radius * (0.18 + 0.82 * easeOut);
+      const alpha = Math.max(0, 1 - progress);
+      ctx.globalAlpha = alpha * 0.32;
+      const glow = getGlowSprite('#7dd3fc', 0.15, 128);
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 5 * alpha + 1.5;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.82, 0, TAU);
+      ctx.stroke();
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU + progress * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(ef.x + Math.cos(a) * r * 0.5, ef.y + Math.sin(a) * r * 0.5);
+        ctx.lineTo(ef.x + Math.cos(a) * r * 1.04, ef.y + Math.sin(a) * r * 1.04);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else if (ef.kind === 'gravity_vortex') {
+      const fade = Math.min(1, ef.life / 0.35, progress * 6 + 0.2);
+      const r = ef.radius;
+      const glow = getGlowSprite(ef.color || '#a855f7', 0.2, 128);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fade * 0.55;
+      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(9, 2, 20, 0.8)';
+      ctx.globalAlpha = fade;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.22, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = ef.accentColor || '#e9d5ff';
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = fade * 0.85;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.24, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = ef.color || '#a855f7';
+      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = fade * 0.5;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.96, 0, TAU);
+      ctx.stroke();
+      // 3 spiral swirl arms
+      ctx.strokeStyle = ef.accentColor || '#e9d5ff';
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = fade * 0.45;
+      for (let s = 0; s < 3; s++) {
+        const baseA = -time * 2.8 + (s * TAU) / 3 + ef.id;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r * 0.62, baseA, baseA + 1.15);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Canvas2D fallback rendering for destructible battlefield props
+  const props = state.world?.props;
+  if (props && props.length > 0) {
+    for (let i = 0; i < props.length; i++) {
+      const pr = props[i];
+      if (pr.hp <= 0) continue;
+      const r = pr.radius;
+      const sway = pr.kind === 'luminous_flower' ? Math.sin(time * 2.6 + pr.swayPhase) * 2.5 : 0;
+      const px = pr.x + sway;
+      const py = pr.y;
+      ctx.fillStyle = 'rgba(10, 6, 20, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(pr.x, pr.y + r * 0.72, r * 0.95, r * 0.36, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = pr.hitFlash > 0 ? '#ffffff' : pr.color;
+      ctx.strokeStyle = pr.hitFlash > 0 ? '#fef9c3' : pr.accentColor;
+      ctx.lineWidth = 2;
+      if (pr.kind === 'gilded_crate') {
+        ctx.beginPath();
+        ctx.roundRect(px - r * 0.78, py - r * 0.72, r * 1.56, r * 1.44, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#581c87';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px - r * 0.75, py);
+        ctx.lineTo(px + r * 0.75, py);
+        ctx.moveTo(px, py - r * 0.7);
+        ctx.lineTo(px, py + r * 0.7);
+        ctx.stroke();
+      } else if (pr.kind === 'luminous_flower') {
+        drawFourPointStar(ctx, px, py, r * 0.95, r * 0.42, time * 0.4 + pr.swayPhase);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.28, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.78, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(px, py - 2, r * 0.36, 0, TAU);
+        ctx.fill();
+      }
+      if (pr.hp < pr.maxHp && pr.maxHp > 0) {
+        const bw = r * 1.6;
+        const by = pr.y + r + 6;
+        const ratio = Math.max(0, Math.min(1, pr.hp / pr.maxHp));
+        ctx.fillStyle = 'rgba(15, 10, 28, 0.85)';
+        ctx.fillRect(pr.x - bw * 0.5 - 1, by - 1, bw + 2, 5);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(pr.x - bw * 0.5, by, bw * ratio, 3);
+      }
     }
   }
 }
@@ -437,6 +560,64 @@ function getPickupSprite(kind: PickupEntity['kind']): HTMLCanvasElement {
         g.fillRect(3.5, -5, 2.5, 4);
       });
     }
+    if (kind === 'nova_bomb') {
+      return bakeCentered(34, (g) => {
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 15);
+        grad.addColorStop(0, '#fef9c3');
+        grad.addColorStop(0.45, '#f97316');
+        grad.addColorStop(0.8, '#dc2626');
+        grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(0, 0, 15, 0, TAU);
+        g.fill();
+        g.fillStyle = '#1f1229';
+        g.strokeStyle = '#fde047';
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.arc(0, 1, 8.5, 0, TAU);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#fef08a';
+        drawFourPointStar(g, 0, 1, 5.5, 2, Math.PI / 4);
+        g.fill();
+        // Sparking fuse tip
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.arc(5, -8, 2.6, 0, TAU);
+        g.fill();
+      });
+    }
+    if (kind === 'buff_frenzy') {
+      return bakeCentered(34, (g) => {
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 15);
+        grad.addColorStop(0, '#fef9c3');
+        grad.addColorStop(0.5, '#fb923c');
+        grad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(0, 0, 15, 0, TAU);
+        g.fill();
+        g.fillStyle = '#fb923c';
+        g.strokeStyle = '#fef08a';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.arc(0, 0, 10, 0, TAU);
+        g.fill();
+        g.stroke();
+        // Lightning bolt icon
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.moveTo(2, -7);
+        g.lineTo(-4.5, 1);
+        g.lineTo(0, 1);
+        g.lineTo(-2, 7);
+        g.lineTo(4.5, -1);
+        g.lineTo(0, -1);
+        g.closePath();
+        g.fill();
+      });
+    }
     // chest body (glow + beam drawn live)
     return bakeCentered(40, (g) => {
       g.fillStyle = '#581c87';
@@ -462,6 +643,8 @@ const PICKUP_KIND_KEY: Record<PickupEntity['kind'], number> = {
   heal: 5,
   magnet: 6,
   chest: 7,
+  nova_bomb: 8,
+  buff_frenzy: 9,
 };
 
 export const CHEST_TIER_COLOR: Record<string, { body: string; trim: string; glow: string }> = {
@@ -568,7 +751,7 @@ export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameSta
     const spr = getPickupSprite(p.kind);
     let w = spr.width / S;
     let h = spr.height / S;
-    if (p.kind === 'gold') {
+    if (p.kind === 'gold' || p.kind === 'nova_bomb' || p.kind === 'buff_frenzy') {
       const pulse = 0.92 + 0.08 * Math.sin(time * 6 + p.bobPhase);
       w *= pulse;
       h *= pulse;
@@ -990,7 +1173,17 @@ export function drawEnemyFast(
     ctx.drawImage(getSilhouette(baked.canvas, '#ffffff'), left, top, w, h);
     ctx.globalAlpha = 1;
   }
-  if (e.slowTimer > 0) {
+  if ((e.freezeTimer ?? 0) > 0) {
+    ctx.strokeStyle = 'rgba(147, 229, 255, 0.85)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y - r - 3);
+    ctx.lineTo(e.x + r * 0.8, e.y);
+    ctx.lineTo(e.x, e.y + r + 3);
+    ctx.lineTo(e.x - r * 0.8, e.y);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (e.slowTimer > 0) {
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1131,7 +1324,15 @@ function hashStr(s: string): number {
 }
 const hashCache = new Map<string, number>();
 
-const PROJ_KEY = { star_bolt: 1, dragon_wave: 2, tidal_beam: 3, celestial_lance: 4, prism_boomerang: 5 } as const;
+const PROJ_KEY: Record<ProjectileEntity['kind'], number> = {
+  star_bolt: 1,
+  dragon_wave: 2,
+  tidal_beam: 3,
+  celestial_lance: 4,
+  prism_boomerang: 5,
+  crimson_scythe: 6,
+  frost_shard: 7,
+};
 
 // out-params of getProjectileSprite (avoid a result object per projectile)
 let projW = 0;
@@ -1142,7 +1343,10 @@ function getProjectileSprite(p: ProjectileEntity): HTMLCanvasElement {
   const rq = Math.max(2, Math.round(p.radius));
   const lq = Math.max(8, Math.round(p.length / 8) * 8);
   const kindKey = PROJ_KEY[p.kind];
-  const key = kindKey * 1_000_000 + rq * 1000 + (p.kind === 'tidal_beam' || p.kind === 'celestial_lance' ? lq : 0);
+  const key =
+    kindKey * 1_000_000 +
+    rq * 1000 +
+    (p.kind === 'tidal_beam' || p.kind === 'celestial_lance' || p.kind === 'frost_shard' ? lq : 0);
   const accentKey = (hashStr(p.accentColor) & 0x7) * 100_000_000;
   const S = 2;
   let w = 0;
@@ -1158,6 +1362,11 @@ function getProjectileSprite(p: ProjectileEntity): HTMLCanvasElement {
   } else if (p.kind === 'celestial_lance') {
     w = lq * 1.3;
     h = rq * 1.8;
+  } else if (p.kind === 'crimson_scythe') {
+    w = h = rq * 3.2;
+  } else if (p.kind === 'frost_shard') {
+    w = lq * 1.35;
+    h = rq * 2.2;
   } else {
     w = h = rq * 2.9;
   }
@@ -1229,6 +1438,46 @@ function getProjectileSprite(p: ProjectileEntity): HTMLCanvasElement {
       g.lineTo(len * 0.1, -r * 0.62);
       g.lineTo(-len * 0.55, 0);
       g.lineTo(len * 0.1, r * 0.62);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    } else if (p.kind === 'crimson_scythe') {
+      // Sweeping obsidian-crimson crescent scythe blade
+      g.strokeStyle = p.color;
+      g.globalAlpha = 0.4;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(0, 0, r * 1.15, -Math.PI * 0.75, Math.PI * 0.55);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = '#1f1024';
+      g.strokeStyle = p.accentColor;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(0, 0, r * 1.25, -Math.PI * 0.7, Math.PI * 0.45);
+      g.arc(-r * 0.22, r * 0.12, r * 0.85, Math.PI * 0.45, -Math.PI * 0.7, true);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.arc(0, 0, r * 1.24, -Math.PI * 0.6, Math.PI * 0.38);
+      g.stroke();
+    } else if (p.kind === 'frost_shard') {
+      const len = lq;
+      g.fillStyle = 'rgba(125, 211, 252, 0.32)';
+      g.beginPath();
+      g.ellipse(0, 0, len * 0.62, r * 0.85, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = p.color;
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(len * 0.62, 0);
+      g.lineTo(0, -r * 0.68);
+      g.lineTo(-len * 0.55, 0);
+      g.lineTo(0, r * 0.68);
       g.closePath();
       g.fill();
       g.stroke();
@@ -1323,7 +1572,7 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFram
     } else {
       let angle = p.angle;
       if (p.kind === 'star_bolt') angle = time * 10 + p.id;
-      else if (p.kind === 'prism_boomerang') angle = p.spinAngle ?? time * 14;
+      else if (p.kind === 'prism_boomerang' || p.kind === 'crimson_scythe') angle = p.spinAngle ?? time * 14;
       setLocalTransform(ctx, p.x, p.y, angle);
       ctx.drawImage(c, -w * 0.5, -h * 0.5, w, h);
       transformDirty = true;
@@ -1347,11 +1596,79 @@ export function drawProjectiles(ctx: CanvasRenderingContext2D, state: RenderFram
 
 // ---------------------------------------------------------------- foreground effects
 export function drawForegroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
-  const { effects } = state;
+  const { effects, time } = state;
   const n = state.effectCount ?? effects.length;
   for (let i = 0; i < n; i++) {
     const ef = effects[i];
     // slashes & lightning are drawn by fx/slash.ts
+    if (ef.kind === 'chain_arc') {
+      const progress = 1 - ef.life / Math.max(0.001, ef.maxLife);
+      const alpha = Math.max(0, 1 - progress);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (ef.points && ef.points.length >= 2) {
+        const pts = ef.points;
+        const strokeChain = (width: number, color: string, a: number) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.globalAlpha = a;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) {
+            const mx = (pts[k - 1].x + pts[k].x) * 0.5 + Math.sin(time * 40 + k * 7 + ef.id) * 8;
+            const my = (pts[k - 1].y + pts[k].y) * 0.5 + Math.cos(time * 36 + k * 5 + ef.id) * 8;
+            ctx.lineTo(mx, my);
+            ctx.lineTo(pts[k].x, pts[k].y);
+          }
+          ctx.stroke();
+        };
+        strokeChain(7, ef.color || '#c084fc', 0.42 * alpha);
+        strokeChain(2.2, '#ffffff', 0.95 * alpha);
+        ctx.globalAlpha = 1;
+      } else if (
+        ef.startX !== undefined &&
+        ef.startY !== undefined &&
+        ef.targetX !== undefined &&
+        ef.targetY !== undefined
+      ) {
+        const mx = (ef.startX + ef.targetX) * 0.5 + Math.sin(time * 45 + ef.id) * 10;
+        const my = (ef.startY + ef.targetY) * 0.5 + Math.cos(time * 45 + ef.id) * 10;
+        ctx.strokeStyle = ef.color || '#c084fc';
+        ctx.lineWidth = 7;
+        ctx.globalAlpha = 0.45 * alpha;
+        ctx.beginPath();
+        ctx.moveTo(ef.startX, ef.startY);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(ef.targetX, ef.targetY);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.95 * alpha;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      continue;
+    }
+    if (ef.kind === 'shield_reflect') {
+      const progress = 1 - ef.life / Math.max(0.001, ef.maxLife);
+      const alpha = Math.max(0, 1 - progress);
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      const r = ef.radius * (0.4 + 0.8 * easeOut);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 5 * alpha + 1.5;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 0.85, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (ef.kind !== 'meteor_fall') continue;
     if (ef.startX === undefined || ef.startY === undefined || ef.targetX === undefined || ef.targetY === undefined) continue;
     const progress = 1 - ef.life / ef.maxLife;

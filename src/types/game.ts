@@ -10,7 +10,11 @@ export type WeaponId =
   | 'celestial_lance'
   | 'void_lightning'
   | 'meteor_butterfly'
-  | 'prism_boomerang';
+  | 'prism_boomerang'
+  | 'frost_nova_ring'
+  | 'crimson_scythe'
+  | 'gravity_singularity'
+  | 'aegis_mirrors';
 
 export type PassiveId =
   | 'starlight_crown'
@@ -18,7 +22,58 @@ export type PassiveId =
   | 'hermes_wings'
   | 'magnet_compass'
   | 'aegis_chalice'
-  | 'fortune_grimoire';
+  | 'fortune_grimoire'
+  | 'inferno_ember'
+  | 'frost_crystal';
+
+export type StatusEffectKind = 'burn' | 'freeze' | 'bleed' | 'shock' | 'vortex';
+
+export type ShopItemId =
+  | 'relic_first_light'
+  | 'relic_valkyrie_signet'
+  | 'relic_chrono_watch'
+  | 'relic_gilded_satchel'
+  | 'armory_cryo_grimoire'
+  | 'armory_reaper_blueprint'
+  | 'armory_singularity_core'
+  | 'armory_aegis_codex'
+  | 'consumable_dawn_elixir'
+  | 'consumable_magnet_scroll'
+  | 'consumable_fortune_charm'
+  | 'modifier_blood_oath';
+
+export type ShopCategory = 'relic' | 'armory' | 'consumable' | 'modifier';
+
+export interface ShopItemDef {
+  id: ShopItemId;
+  category: ShopCategory;
+  name: LocalizedText;
+  description: LocalizedText;
+  effectLabel: LocalizedText;
+  icon: string;
+  accentColor: string;
+  cost: number;
+  maxQuantity: number; // 1 for permanent relics/armory/modifiers; e.g. 5 for stackable consumables
+  weaponMasteryId?: WeaponId;
+}
+
+export interface ShopSaveState {
+  /** Owned permanent relic / armory / modifier IDs */
+  owned: ShopItemId[];
+  /** Toggleable modifiers or armed consumables enabled for the next run */
+  enabled: ShopItemId[];
+  /** Stockpile quantities for consumables */
+  consumables: Partial<Record<ShopItemId, number>>;
+}
+
+export interface BgmTrackInfo {
+  id: string;
+  stageId: StageId;
+  slot: 1 | 2 | 3 | 4; // 1: 0-10m, 2: 10-20m, 3: 20-30m, 4: Final Boss
+  title: LocalizedText;
+  bpm: number;
+  isBoss: boolean;
+}
 
 export type TalentId =
   | 'maxHp'
@@ -85,7 +140,11 @@ export type WeaponKind =
   | 'homing_lance'
   | 'sky_lightning'
   | 'meteor_rain'
-  | 'boomerang';
+  | 'boomerang'
+  | 'frost_nova'
+  | 'crimson_scythe'
+  | 'gravity_vortex'
+  | 'aegis_shield';
 
 export interface WeaponLevelSpec {
   damage: number;
@@ -110,6 +169,9 @@ export interface WeaponDef {
   accentColor: string;
   maxLevel: number;
   levels: WeaponLevelSpec[]; // index 0 = Lv 1 ... index maxLevel-1 = Lv max
+  statusEffect?: StatusEffectKind;
+  synergyPassive?: PassiveId;
+  evolvedName?: LocalizedText;
 }
 
 export interface PassiveDef {
@@ -128,6 +190,8 @@ export interface PassiveDef {
     hpRegen?: number;       // additive hp/s
     goldGain?: number;      // additive multiplier
     xpGain?: number;        // additive multiplier
+    critChance?: number;    // additive crit chance, e.g. 0.07
+    areaMul?: number;       // additive AoE scale, e.g. 0.12
   };
 }
 
@@ -264,11 +328,15 @@ export interface SaveData {
   endlessRecord: EndlessRecord;
   /** keyed by StageId; optional so old/cloud JSON stays valid (filled by sanitize). */
   stageProgress?: Record<string, StageProgress>;
+  /** Dedicated Shop purchases, consumables & toggleable modifiers (optional for back-compat). */
+  shop?: ShopSaveState;
   unlockedCharacters: CharacterId[];
   settings: {
     locale: Locale;
     muted: boolean;
     volume: number;
+    bgmMuted?: boolean;
+    bgmVolume?: number;
     googleClientId: string;
     reduceEffects?: boolean;
   };
@@ -335,6 +403,8 @@ export interface HudSnapshot {
   passiveSlots?: number;
   difficulty?: number;      // current ramp multiplier on enemy HP (1 = base)
   perf?: PerfStats | null;  // only when ?perf=1
+  bgmTrack?: BgmTrackInfo | null;
+  activeBuffs?: Array<{ id: string; icon: string; remainingSec: number; color: string }>;
 }
 
 export interface RunResult {
@@ -751,6 +821,8 @@ export interface PerfStats {
   particles: number;
   hazards: number;
   stress: boolean;
+  rendererBackend?: 'webgpu' | 'webgl' | 'canvas2d';
+  props?: number;
 }
 
 export type TelegraphShape = 'circle' | 'line' | 'cone' | 'ring';
@@ -805,6 +877,22 @@ export interface EventObjectState {
   active: boolean;           // shrine: player inside
 }
 
+export type PropKind = 'gilded_crate' | 'luminous_flower' | 'gothic_brazier';
+
+export interface DestructiblePropEntity {
+  id: number;
+  kind: PropKind;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
+  swayPhase: number;
+  color: string;
+  accentColor: string;
+}
+
 /** Extra world state the engine publishes each frame (RenderFrameState.world). */
 export interface EngineWorldState {
   stageId: StageId;
@@ -817,12 +905,17 @@ export interface EngineWorldState {
   telegraphs: TelegraphState[];
   hazards: HazardState[];
   eventObjects: EventObjectState[];
+  props?: DestructiblePropEntity[];
   bosses: BossHudInfo[];
   /** Abyss hazard: radius of visibility around the player in world px, null = full. */
   visionRadius: number | null;
   /** Blood moon etc.: full-screen tint colour + strength (0..1). */
   tint: { color: string; alpha: number } | null;
   reduceEffects: boolean;
+  /** Active temporary player shield count (Aegis Mirrors) */
+  shieldCharges?: number;
+  /** Active frenzy buff timer (>0 = attack/move haste) */
+  frenzyTimer?: number;
 }
 
 // ---------------- Entity types (moved from renderer.ts; renderer re-exports them) ----------------
@@ -888,6 +981,14 @@ export interface EnemyEntity {
   role?: 'treasure_runner' | 'curse_totem' | 'rift_portal';
   /** draw scale multiplier (elites/bosses) */
   scale?: number;
+  // ---- status effects ----
+  burnTimer?: number;
+  burnDps?: number;
+  freezeTimer?: number;
+  bleedTimer?: number;
+  bleedDps?: number;
+  bleedStacks?: number;
+  shockTimer?: number;
 }
 
 export interface OrbitalEntity {
@@ -906,7 +1007,9 @@ export type PlayerProjectileKind =
   | 'dragon_wave'
   | 'tidal_beam'
   | 'celestial_lance'
-  | 'prism_boomerang';
+  | 'prism_boomerang'
+  | 'crimson_scythe'
+  | 'frost_shard';
 
 export interface ProjectileEntity {
   id: number;
@@ -956,7 +1059,11 @@ export type EffectKind =
   | 'meteor_fall'
   | 'meteor_zone'
   | 'revive_nova'
-  | 'chest_burst';
+  | 'chest_burst'
+  | 'frost_nova'
+  | 'gravity_vortex'
+  | 'chain_arc'
+  | 'shield_reflect';
 
 export interface EffectEntity {
   id: number;
@@ -988,7 +1095,9 @@ export type PickupKind =
   | 'gold'
   | 'heal'
   | 'magnet'
-  | 'chest';
+  | 'chest'
+  | 'nova_bomb'
+  | 'buff_frenzy';
 
 export interface PickupEntity {
   id: number;

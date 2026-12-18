@@ -11,6 +11,7 @@ import type {
 } from '../types/game';
 import { CAMPAIGN_DURATION_SEC } from '../types/game';
 import { GameEngine, type GameEngineCallbacks } from '../engine/GameEngine';
+import { bgmEngine } from '../systems/bgmEngine';
 import type { ProgressUnlock } from '../systems/saveManager';
 import { LevelUpModal } from './LevelUpModal';
 import { PauseModal } from './PauseModal';
@@ -33,9 +34,14 @@ export interface GameScreenProps {
   runKey: number;
   muted: boolean;
   volume: number;
+  bgmMuted: boolean;
+  bgmVolume: number;
   reduceEffects: boolean;
   onToggleMute: () => void;
   onChangeVolume: (volume: number) => void;
+  onToggleBgmMute: () => void;
+  onChangeBgmVolume: (volume: number) => void;
+  onConsumeRunConsumables?: () => void;
   onToggleReduceEffects: () => void;
   onRunComplete: (result: RunResult) => RunCompleteOutcome;
   onPlayAgain: () => void;
@@ -95,9 +101,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   runKey,
   muted,
   volume,
+  bgmMuted,
+  bgmVolume,
   reduceEffects,
   onToggleMute,
   onChangeVolume,
+  onToggleBgmMute,
+  onChangeBgmVolume,
+  onConsumeRunConsumables,
   onToggleReduceEffects,
   onRunComplete,
   onPlayAgain,
@@ -105,10 +116,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   onOpenTalentsFromResult,
   onReturnSetup,
 }) => {
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const onRunCompleteRef = useRef(onRunComplete);
   onRunCompleteRef.current = onRunComplete;
+  const onConsumeRunConsumablesRef = useRef(onConsumeRunConsumables);
+  onConsumeRunConsumablesRef.current = onConsumeRunConsumables;
+  const consumedRunRef = useRef<string | null>(null);
 
   // One store per run; recreated when the run identity changes.
   const runIdentity = `${runKey}|${character.id}|${stage.id}|${mode}`;
@@ -170,6 +185,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current = engine;
     engine.resize(window.innerWidth, window.innerHeight);
     engine.start();
+
+    if (consumedRunRef.current !== runIdentity) {
+      consumedRunRef.current = runIdentity;
+      onConsumeRunConsumablesRef.current?.();
+    }
 
     const handleResize = () => {
       engine.resize(window.innerWidth, window.innerHeight);
@@ -239,7 +259,9 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
   return (
     <div className={`game-screen ${reduceEffects ? 'fx-reduced' : ''}`}>
-      <canvas ref={canvasRef} className="game-canvas" />
+      <div ref={canvasHostRef} className="game-canvas-host">
+        <canvas ref={canvasRef} className="game-canvas" />
+      </div>
 
       <GameHud
         store={store}
@@ -263,12 +285,17 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <PauseModal
           muted={muted}
           volume={volume}
+          bgmMuted={bgmMuted}
+          bgmVolume={bgmVolume}
+          bgmTrack={snap.bgmTrack ?? bgmEngine.getCurrentTrack()}
           reduceEffects={reduceEffects}
           weapons={snap.weapons}
           passives={snap.passives}
           onResume={handleResume}
           onToggleMute={onToggleMute}
           onChangeVolume={onChangeVolume}
+          onToggleBgmMute={onToggleBgmMute}
+          onChangeBgmVolume={onChangeBgmVolume}
           onToggleReduceEffects={onToggleReduceEffects}
           onRetreat={handleRetreat}
         />

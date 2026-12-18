@@ -9,6 +9,7 @@ import { soundEngine } from '../systems/soundEngine';
 export interface MainMenuProps {
   save: SaveData;
   onPlay: (preselectCharacterId?: CharacterId) => void;
+  onOpenShop: () => void;
   onOpenTalents: () => void;
   onOpenSave: () => void;
 }
@@ -23,6 +24,7 @@ function formatDuration(sec: number): string {
 export const MainMenu: React.FC<MainMenuProps> = ({
   save,
   onPlay,
+  onOpenShop,
   onOpenTalents,
   onOpenSave,
 }) => {
@@ -109,6 +111,25 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 onClick={() => {
                   soundEngine.unlock();
                   soundEngine.playUiClick();
+                  onOpenShop();
+                }}
+              >
+                <span>⚜</span>
+                <span>
+                  {pick({
+                    'zh-TW': '軍械商店',
+                    en: 'Reliquary Shop',
+                    ja: '武器庫ショップ',
+                  })}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-velvet"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiClick();
                   onOpenTalents();
                 }}
               >
@@ -124,7 +145,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
               <button
                 type="button"
-                className="btn-velvet"
+                className="btn-velvet hero-ctas__full"
                 onClick={() => {
                   soundEngine.unlock();
                   soundEngine.playUiClick();

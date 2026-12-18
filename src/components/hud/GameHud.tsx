@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import type {
+  BgmTrackInfo,
   BossHudInfo,
   BossWarningInfo,
   CharacterDef,
@@ -13,6 +14,7 @@ import { CAMPAIGN_DURATION_SEC, BOSS_INTERVAL_SEC } from '../../types/game';
 import { PASSIVES, WEAPONS } from '../../data/weapons';
 import { useI18n } from '../../i18n/I18nContext';
 import { CS, fmt, formatClock } from '../../i18n/campaignStrings';
+import { bgmEngine } from '../../systems/bgmEngine';
 import { soundEngine } from '../../systems/soundEngine';
 import { useHudSelector, type HudStore } from './hudStore';
 
@@ -78,6 +80,55 @@ const HudVitals = memo(function HudVitals({
           <div className="hud-hp-fill hud-scale-fill" style={{ transform: `scaleX(${ratio})` }} />
         </div>
       </div>
+    </div>
+  );
+});
+
+const BUFF_LABELS: Record<string, LocalizedText> = {
+  frenzy: { 'zh-TW': '狂熱加速', en: 'Frenzy', ja: '狂乱加速' },
+  buff_frenzy: { 'zh-TW': '狂熱加速', en: 'Frenzy', ja: '狂乱加速' },
+  aegis: { 'zh-TW': '聖鏡護盾', en: 'Aegis', ja: '聖鏡シールド' },
+  shield: { 'zh-TW': '聖鏡護盾', en: 'Aegis', ja: '聖鏡シールド' },
+  aegis_shield: { 'zh-TW': '聖鏡護盾', en: 'Aegis', ja: '聖鏡シールド' },
+  magnet: { 'zh-TW': '磁場增幅', en: 'Magnet', ja: '磁力展開' },
+  blood_oath: { 'zh-TW': '血誓試煉', en: 'Blood Oath', ja: '血の誓い' },
+};
+
+const HudBuffs = memo(function HudBuffs({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const sig = useHudSelector(store, (s) => {
+    const list = s.activeBuffs;
+    if (!list || list.length === 0) return '';
+    return list
+      .map((b) => `${b.id}:${b.icon}:${Math.ceil(b.remainingSec)}:${b.color}`)
+      .join('|');
+  });
+  if (!sig) return null;
+  const buffs = store.getSnapshot().activeBuffs ?? [];
+  if (buffs.length === 0) return null;
+
+  return (
+    <div
+      className="hud-buffs-row"
+      aria-label={pick({ 'zh-TW': '作用中增益', en: 'Active Buffs', ja: '発動中バフ' })}
+    >
+      {buffs.map((buff) => {
+        const labelDef = BUFF_LABELS[buff.id];
+        const secs = Math.ceil(buff.remainingSec);
+        return (
+          <div
+            key={buff.id}
+            className="hud-buff-chip"
+            style={{ '--buff-color': buff.color } as React.CSSProperties}
+          >
+            <span className="hud-buff-chip__icon" aria-hidden="true">
+              {buff.icon}
+            </span>
+            {labelDef && <span>{pick(labelDef)}</span>}
+            {secs > 0 && <span className="hud-buff-chip__time">{secs}s</span>}
+          </div>
+        );
+      })}
     </div>
   );
 });
@@ -534,13 +585,47 @@ const HudMetrics = memo(function HudMetrics({ store }: { store: HudStore }) {
   );
 });
 
+const HudNowPlaying = memo(function HudNowPlaying({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const snapTrack = useHudSelector(store, (s) => s.bgmTrack ?? null) as BgmTrackInfo | null;
+  const [engineTrack, setEngineTrack] = useState<BgmTrackInfo | null>(() =>
+    bgmEngine.getCurrentTrack(),
+  );
+
+  useEffect(() => bgmEngine.subscribe(setEngineTrack), []);
+
+  const track = snapTrack ?? engineTrack;
+  if (!track) return null;
+
+  return (
+    <div
+      className={`hud-now-playing ${track.isBoss ? 'hud-now-playing--boss' : ''}`}
+      title={`${pick(track.title)} (${track.bpm} BPM)`}
+    >
+      <span className="hud-now-playing__note" aria-hidden="true">
+        ♪
+      </span>
+      <span className="hud-now-playing__label">
+        {pick({ 'zh-TW': '演奏中', en: 'Now Playing', ja: '再生中' })}:
+      </span>
+      <span className="hud-now-playing__title">{pick(track.title)}</span>
+    </div>
+  );
+});
+
 const PerfOverlay = memo(function PerfOverlay({ store }: { store: HudStore }) {
   const perf = useHudSelector(store, (s) => s.perf ?? null) as PerfStats | null;
   if (!perf) return null;
+  const backendLabel =
+    perf.rendererBackend === 'webgpu'
+      ? 'WebGPU'
+      : perf.rendererBackend === 'webgl'
+        ? 'WebGL2'
+        : 'Canvas2D';
   return (
     <div className="hud-perf" aria-hidden="true">
       <div>
-        FPS <b>{Math.round(perf.fps)}</b> · {perf.frameMs.toFixed(2)} ms
+        <b>{backendLabel}</b> · FPS <b>{Math.round(perf.fps)}</b> · {perf.frameMs.toFixed(2)} ms
       </div>
       <div>
         upd {perf.updateMs.toFixed(2)} · rnd {perf.renderMs.toFixed(2)} · steps {perf.stepsPerFrame.toFixed(1)}
@@ -549,7 +634,7 @@ const PerfOverlay = memo(function PerfOverlay({ store }: { store: HudStore }) {
         E {perf.enemies} · P {perf.projectiles} · EP {perf.enemyProjectiles} · K {perf.pickups}
       </div>
       <div>
-        FX {perf.effects} · pt {perf.particles} · hz {perf.hazards}
+        FX {perf.effects} · pt {perf.particles} · hz {perf.hazards} · props {perf.props ?? 0}
         {perf.stress ? ' · STRESS' : ''}
       </div>
     </div>
@@ -594,6 +679,7 @@ export const GameHud = memo(function GameHud({
       <div className="hud-top-grid">
         <div className="hud-left">
           <HudVitals store={store} character={character} />
+          <HudBuffs store={store} />
           <HudSlots store={store} />
         </div>
 
@@ -604,30 +690,33 @@ export const GameHud = memo(function GameHud({
         </div>
 
         <div className="hud-right">
-          <HudMetrics store={store} />
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={() => {
-              soundEngine.unlock();
-              onToggleMute();
-            }}
-            aria-label={pick(muted ? CS.ariaUnmute : CS.ariaMute)}
-          >
-            {muted ? '🔇' : '🔊'}
-          </button>
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={() => {
-              soundEngine.unlock();
-              soundEngine.playUiClick();
-              onTogglePause();
-            }}
-            aria-label={pick({ 'zh-TW': '暫停', en: 'Pause', ja: 'ポーズ' })}
-          >
-            ⏸
-          </button>
+          <div className="hud-right__row">
+            <HudMetrics store={store} />
+            <button
+              type="button"
+              className="hud-btn"
+              onClick={() => {
+                soundEngine.unlock();
+                onToggleMute();
+              }}
+              aria-label={pick(muted ? CS.ariaUnmute : CS.ariaMute)}
+            >
+              {muted ? '🔇' : '🔊'}
+            </button>
+            <button
+              type="button"
+              className="hud-btn"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiClick();
+                onTogglePause();
+              }}
+              aria-label={pick({ 'zh-TW': '暫停', en: 'Pause', ja: 'ポーズ' })}
+            >
+              ⏸
+            </button>
+          </div>
+          <HudNowPlaying store={store} />
         </div>
       </div>
 

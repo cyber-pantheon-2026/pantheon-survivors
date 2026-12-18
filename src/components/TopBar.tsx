@@ -7,6 +7,7 @@ export interface TopBarProps {
   gold: number;
   muted: boolean;
   onGoHome: () => void;
+  onOpenShop: () => void;
   onOpenTalents: () => void;
   onOpenSave: () => void;
   onToggleMute: () => void;
@@ -23,6 +24,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   gold,
   muted,
   onGoHome,
+  onOpenShop,
   onOpenTalents,
   onOpenSave,
   onToggleMute,
@@ -65,6 +67,22 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span aria-hidden="true">🪙</span>
           <span>{gold.toLocaleString()}</span>
         </div>
+
+        <button
+          type="button"
+          className="top-bar__btn"
+          title={pick({ 'zh-TW': '星界軍械商店', en: 'Reliquary Shop', ja: '星界武器庫ショップ' })}
+          onClick={() => {
+            soundEngine.unlock();
+            soundEngine.playUiClick();
+            onOpenShop();
+          }}
+        >
+          <span aria-hidden="true">⚜</span>
+          <span className="top-bar__btn-label">
+            {pick({ 'zh-TW': '軍械商店', en: 'Shop', ja: '武器庫ショップ' })}
+          </span>
+        </button>
 
         <button
           type="button"
