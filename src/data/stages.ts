@@ -19,7 +19,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 26,
     speed: 78,
-    damage: 7,
+    damage: 11,
     radius: 13,
     xpValue: 1.5,
     goldChance: 0.04,
@@ -37,7 +37,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 34,
     speed: 108,
-    damage: 9,
+    damage: 14,
     radius: 14,
     xpValue: 1.5,
     goldChance: 0.05,
@@ -55,7 +55,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 58,
     speed: 66,
-    damage: 11,
+    damage: 17,
     radius: 16,
     xpValue: 1,
     goldChance: 0.06,
@@ -73,7 +73,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 112,
     speed: 64,
-    damage: 15,
+    damage: 23,
     radius: 19,
     xpValue: 0.6,
     goldChance: 0.08,
@@ -91,7 +91,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 76,
     speed: 88,
-    damage: 13,
+    damage: 20,
     radius: 15,
     xpValue: 0.6,
     goldChance: 0.07,
@@ -111,7 +111,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 128,
     speed: 74,
-    damage: 16,
+    damage: 24,
     radius: 18,
     xpValue: 0.6,
     goldChance: 0.08,
@@ -129,7 +129,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 150,
     speed: 96,
-    damage: 19,
+    damage: 28,
     radius: 20,
     xpValue: 0.7,
     goldChance: 0.1,
@@ -149,7 +149,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 230,
     speed: 56,
-    damage: 24,
+    damage: 36,
     radius: 24,
     xpValue: 0.8,
     goldChance: 0.12,
@@ -167,7 +167,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 920,
     speed: 76,
-    damage: 24,
+    damage: 36,
     radius: 30,
     xpValue: 75,
     goldChance: 1.0,
@@ -188,7 +188,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 2400,
     speed: 82,
-    damage: 26,
+    damage: 40,
     radius: 38,
     xpValue: 220,
     goldChance: 1.0,
@@ -209,7 +209,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 3600,
     speed: 92,
-    damage: 30,
+    damage: 45,
     radius: 40,
     xpValue: 280,
     goldChance: 1.0,
@@ -230,7 +230,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 5200,
     speed: 88,
-    damage: 34,
+    damage: 52,
     radius: 44,
     xpValue: 350,
     goldChance: 1.0,
@@ -251,7 +251,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 7000,
     speed: 96,
-    damage: 38,
+    damage: 58,
     radius: 44,
     xpValue: 440,
     goldChance: 1.0,
@@ -272,7 +272,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
     },
     hp: 9600,
     speed: 102,
-    damage: 44,
+    damage: 66,
     radius: 48,
     xpValue: 600,
     goldChance: 1.0,
@@ -296,12 +296,12 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
  *
  *   elapsed   t    hpMul  dmgMul  spawnRate  maxAlive
  *    5:00     0    1.00   1.00     1.0         50
- *   10:00     5    1.60   1.15     1.5        130
- *   15:00    10    2.40   1.30     2.0        210
- *   20:00    15    3.40   1.45     2.5        290
- *   25:00    20    4.60   1.60     3.0 (cap)  370
- *   30:00    25    6.00   1.75     3.0        420 (cap)
- *  +5:00     30    7.60   1.90     3.0        420      (final-boss count-up keeps ramping)
+ *   10:00     5    1.60   1.28     1.5        130
+ *   15:00    10    2.40   1.55     2.0        210
+ *   20:00    15    3.40   1.83     2.5        290
+ *   25:00    20    4.60   2.10     3.0 (cap)  370
+ *   30:00    25    6.00   2.38     3.0        420 (cap)
+ *  +5:00     30    7.60   2.65     3.0        420      (final-boss count-up keeps ramping)
  *
  * Combined with the per-block waves (0–2 min fodder opener ~2.3/s, 2–5 min ~2.5/s, then
  * 30–40 spawns/s base after 5:00) the arena goes from a handful of enemies at 5:00 to
@@ -311,7 +311,7 @@ export const DEFAULT_RAMP: DifficultyRampDef = {
   flatUntilSec: 300,
   hpPerMin: 0.1,
   hpQuadPerMin2: 0.004,
-  damagePerMin: 0.03,
+  damagePerMin: 0.055,
   speedPerMin: 0.008,
   speedCap: 1.35,
   spawnRatePerMin: 0.1,

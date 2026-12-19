@@ -33,6 +33,7 @@ import {
   getOutlined,
   getShadowSprite,
   getSilhouette,
+  hash2D,
   makeCanvas,
 } from './fx/canvasCache';
 import { renderQuality } from './fx/quality';
@@ -245,10 +246,176 @@ export function drawSanctuaryAura(ctx: CanvasRenderingContext2D, state: RenderFr
   ctx.restore();
 }
 
+// ---------------------------------------------------------------- architectural landmarks (Canvas2D fallback)
+const LANDMARK_CELL = 440;
+const LANDMARK_PLAZA_RADIUS_SQ = 260 * 260;
+
+const LANDMARK_2D_STYLE: Record<
+  StageTheme['tileStyle'],
+  { body: string; light: string; trim: string; glow: string }
+> = {
+  cathedral: { body: '#2f2640', light: '#54466b', trim: '#dfc07b', glow: '#fbbf24' },
+  circuit: { body: '#172238', light: '#2f456b', trim: '#38bdf8', glow: '#22d3ee' },
+  abyss: { body: '#13303d', light: '#285869', trim: '#2dd4bf', glow: '#2dd4bf' },
+  lunar: { body: '#2d2b4a', light: '#54507d', trim: '#e2e8f0', glow: '#fde68a' },
+  throne: { body: '#3e2b45', light: '#705878', trim: '#fbbf24', glow: '#fb923c' },
+  rift: { body: '#23153b', light: '#4b2f78', trim: '#c084fc', glow: '#e879f9' },
+};
+
+/**
+ * Lightweight deterministic Canvas2D architectural landmarks mirrored on the
+ * same 440px world chunk grid as PixiStageRenderer (leaving clean 260px plazas
+ * around world origin and Merchant Shrine).
+ */
+export function drawMapLandmarks(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+  const halfW = state.width * 0.5;
+  const halfH = state.height * 0.5;
+  const camX = state.cameraX + state.shakeX;
+  const camY = state.cameraY + state.shakeY;
+  const minX = camX - halfW - 140;
+  const maxX = camX + halfW + 140;
+  const minY = camY - halfH - 140;
+  const maxY = camY + halfH + 140;
+
+  const c0 = Math.floor((minX - 160) / LANDMARK_CELL);
+  const c1 = Math.floor((maxX + 160) / LANDMARK_CELL);
+  const r0 = Math.floor((minY - 160) / LANDMARK_CELL);
+  const r1 = Math.floor((maxY + 160) / LANDMARK_CELL);
+
+  const pal = LANDMARK_2D_STYLE[state.theme.tileStyle] ?? LANDMARK_2D_STYLE.cathedral;
+  const shrine = state.world?.merchantShrine;
+  const hasShrine = !!shrine;
+  const sx = shrine?.x ?? 0;
+  const sy = shrine?.y ?? 0;
+  const shadow = getShadowSprite();
+  const time = state.time;
+
+  ctx.save();
+  for (let cy = r0; cy <= r1; cy++) {
+    for (let cx = c0; cx <= c1; cx++) {
+      if (hash2D(cx, cy) > 0.72) continue;
+
+      const h1 = hash2D(cx * 37 + 101, cy * 13 + 53);
+      const h2 = hash2D(cx * 17 - 89, cy * 41 + 29);
+      const wx = (cx + 0.16 + h1 * 0.68) * LANDMARK_CELL;
+      const wy = (cy + 0.16 + h2 * 0.68) * LANDMARK_CELL;
+
+      if (wx * wx + wy * wy < LANDMARK_PLAZA_RADIUS_SQ) continue;
+      if (hasShrine) {
+        const dx = wx - sx;
+        const dy = wy - sy;
+        if (dx * dx + dy * dy < LANDMARK_PLAZA_RADIUS_SQ) continue;
+      }
+      if (wx < minX || wx > maxX || wy < minY || wy > maxY) continue;
+
+      const hKind = hash2D(cx * 53 + 11, cy * 29 - 67);
+      const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
+
+      if (hKind >= 0.85) {
+        // Mosaic floor inlay
+        const R = 50 * sc;
+        ctx.globalAlpha = 0.36;
+        ctx.fillStyle = pal.body;
+        ctx.strokeStyle = pal.trim;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(wx, wy, R, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 0.45;
+        drawFourPointStar(ctx, wx, wy, R * 0.48, R * 0.18, 0);
+        ctx.stroke();
+        continue;
+      }
+
+      // Subtle contact shadow for standing landmarks
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(shadow, wx - 28 * sc, wy + 22 * sc, 56 * sc, 18 * sc);
+
+      ctx.globalAlpha = 0.86;
+      ctx.strokeStyle = '#120a1c';
+      ctx.lineWidth = 1.8;
+
+      if (hKind < 0.24) {
+        // Pillar
+        ctx.fillStyle = pal.body;
+        ctx.fillRect(wx - 12 * sc, wy - 30 * sc, 24 * sc, 54 * sc);
+        ctx.strokeRect(wx - 12 * sc, wy - 30 * sc, 24 * sc, 54 * sc);
+        ctx.fillStyle = pal.light;
+        ctx.fillRect(wx - 17 * sc, wy - 35 * sc, 34 * sc, 8 * sc);
+        ctx.fillStyle = pal.trim;
+        ctx.fillRect(wx - 14 * sc, wy - 31 * sc, 28 * sc, 3 * sc);
+        ctx.fillRect(wx - 16 * sc, wy + 20 * sc, 32 * sc, 6 * sc);
+      } else if (hKind < 0.44) {
+        // Lantern with warm soft additive glow
+        ctx.fillStyle = pal.body;
+        ctx.fillRect(wx - 4 * sc, wy - 14 * sc, 8 * sc, 42 * sc);
+        ctx.fillStyle = pal.trim;
+        ctx.fillRect(wx - 11 * sc, wy + 24 * sc, 22 * sc, 6 * sc);
+        ctx.fillStyle = pal.glow;
+        ctx.beginPath();
+        ctx.arc(wx, wy - 20 * sc, 8.5 * sc, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        const flick = 0.88 + 0.12 * Math.sin(time * 4.2 + cx * 3.1 + cy * 5.7);
+        const gr = 86 * sc * flick;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.28 * flick;
+        ctx.drawImage(getGlowSprite(pal.glow, 0.2, 64), wx - gr, wy - 20 * sc - gr, gr * 2, gr * 2);
+        ctx.globalCompositeOperation = 'source-over';
+      } else if (hKind < 0.58) {
+        // Arch
+        ctx.fillStyle = pal.body;
+        ctx.fillRect(wx - 42 * sc, wy - 14 * sc, 18 * sc, 46 * sc);
+        ctx.fillRect(wx + 24 * sc, wy - 14 * sc, 18 * sc, 46 * sc);
+        ctx.strokeStyle = pal.light;
+        ctx.lineWidth = 10 * sc;
+        ctx.beginPath();
+        ctx.arc(wx, wy - 12 * sc, 33 * sc, Math.PI, 0);
+        ctx.stroke();
+        ctx.strokeStyle = pal.trim;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx, wy - 12 * sc, 33 * sc, Math.PI, 0);
+        ctx.stroke();
+      } else if (hKind < 0.72) {
+        // Statue
+        ctx.fillStyle = pal.body;
+        ctx.fillRect(wx - 20 * sc, wy + 10 * sc, 40 * sc, 22 * sc);
+        ctx.strokeRect(wx - 20 * sc, wy + 10 * sc, 40 * sc, 22 * sc);
+        ctx.fillStyle = pal.light;
+        ctx.beginPath();
+        ctx.moveTo(wx - 12 * sc, wy + 10 * sc);
+        ctx.lineTo(wx, wy - 32 * sc);
+        ctx.lineTo(wx + 12 * sc, wy + 10 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pal.trim;
+        drawFourPointStar(ctx, wx, wy - 36 * sc, 7 * sc, 2.5 * sc, 0);
+        ctx.fill();
+      } else {
+        // Bench
+        ctx.fillStyle = pal.body;
+        ctx.fillRect(wx - 32 * sc, wy - 12 * sc, 64 * sc, 12 * sc);
+        ctx.fillStyle = pal.light;
+        ctx.fillRect(wx - 36 * sc, wy, 72 * sc, 9 * sc);
+        ctx.strokeRect(wx - 36 * sc, wy, 72 * sc, 9 * sc);
+        ctx.fillStyle = pal.trim;
+        ctx.fillRect(wx - 36 * sc, wy - 8 * sc, 5 * sc, 18 * sc);
+        ctx.fillRect(wx + 31 * sc, wy - 8 * sc, 5 * sc, 18 * sc);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------- ground effects
 const scratchMeteorZones: EffectEntity[] = [];
 
 export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+  drawMapLandmarks(ctx, state);
   const { effects, time } = state;
   const n = state.effectCount ?? effects.length;
   let mzCount = 0;

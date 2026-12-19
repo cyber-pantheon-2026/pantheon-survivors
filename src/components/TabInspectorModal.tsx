@@ -1,0 +1,650 @@
+import React from 'react';
+import type {
+  AccountProgress,
+  ActivePassiveSlot,
+  ActiveWeaponSlot,
+  BattlefieldGearSlot,
+  BattlefieldGearStats,
+  CharacterDef,
+  LocalizedText,
+  PlayerStatsSnapshot,
+  SaveData,
+} from '../types/game';
+import {
+  GEAR_RARITY_COLORS,
+  GEAR_RARITY_LABELS,
+  GEAR_SLOT_LABELS,
+  GEAR_SLOT_ORDER,
+} from '../data/battlefieldGear';
+import { PASSIVES, WEAPONS, WEAPON_LIST } from '../data/weapons';
+import { useI18n } from '../i18n/I18nContext';
+import { soundEngine } from '../systems/soundEngine';
+
+export interface TabInspectorModalProps {
+  character: CharacterDef;
+  stats: PlayerStatsSnapshot;
+  weapons: ActiveWeaponSlot[];
+  passives: ActivePassiveSlot[];
+  weaponSlots?: number;
+  passiveSlots?: number;
+  runGold: number;
+  runLevel: number;
+  account: AccountProgress;
+  save: SaveData;
+  onClose: () => void;
+}
+
+const SLOT_PLACEHOLDER_ICONS: Record<BattlefieldGearSlot, string> = {
+  blade: '⚔',
+  charm: '🧿',
+  trinket: '💍',
+  relic: '🏺',
+};
+
+interface GearStatEntry {
+  key: keyof BattlefieldGearStats;
+  label: LocalizedText;
+  format: (value: number) => string;
+}
+
+const GEAR_STAT_ENTRIES: GearStatEntry[] = [
+  {
+    key: 'flatAttack',
+    label: { 'zh-TW': '攻擊', en: 'ATK', ja: '攻撃' },
+    format: (v) => `+${Math.round(v)}`,
+  },
+  {
+    key: 'mightMul',
+    label: { 'zh-TW': '威力', en: 'Might', ja: '威力' },
+    format: (v) => `+${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'maxHp',
+    label: { 'zh-TW': '最大生命', en: 'Max HP', ja: '最大HP' },
+    format: (v) => `+${Math.round(v)}`,
+  },
+  {
+    key: 'moveSpeed',
+    label: { 'zh-TW': '移速', en: 'Speed', ja: '速度' },
+    format: (v) => `+${Math.round(v)}`,
+  },
+  {
+    key: 'critChance',
+    label: { 'zh-TW': '暴擊', en: 'Crit', ja: '会心' },
+    format: (v) => `+${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'armor',
+    label: { 'zh-TW': '護甲', en: 'Armor', ja: '防御' },
+    format: (v) => `+${Math.round(v)}`,
+  },
+  {
+    key: 'cooldownRed',
+    label: { 'zh-TW': '冷卻', en: 'CDR', ja: 'CD短縮' },
+    format: (v) => `-${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'pickupRadius',
+    label: { 'zh-TW': '拾取', en: 'Pickup', ja: '拾取' },
+    format: (v) => `+${Math.round(v)}px`,
+  },
+  {
+    key: 'goldGainMul',
+    label: { 'zh-TW': '金幣', en: 'Gold', ja: '金貨' },
+    format: (v) => `+${Math.round(v * 100)}%`,
+  },
+];
+
+function formatOneDecimal(v: number): string {
+  const rounded = Math.round(v * 10) / 10;
+  return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
+}
+
+export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
+  character,
+  stats,
+  weapons,
+  passives,
+  weaponSlots = 6,
+  passiveSlots = 6,
+  runGold,
+  runLevel,
+  account,
+  save,
+  onClose,
+}) => {
+  const { pick } = useI18n();
+  const baseUrl = import.meta.env.BASE_URL;
+  const ownedShopIds = save.shop?.owned ?? [];
+  const equippedGearCount = GEAR_SLOT_ORDER.reduce(
+    (acc, slot) => acc + (stats.equippedGear[slot] ? 1 : 0),
+    0,
+  );
+
+  const statCards: Array<{
+    id: string;
+    icon: string;
+    label: LocalizedText;
+    value: string;
+    accent?: 'gold' | 'crimson' | 'cyan' | 'emerald';
+  }> = [
+    {
+      id: 'hp',
+      icon: '♥',
+      label: { 'zh-TW': '生命值', en: 'HP', ja: 'HP' },
+      value: `${Math.max(0, Math.ceil(stats.hp))} / ${Math.ceil(stats.maxHp)}`,
+      accent: 'crimson',
+    },
+    {
+      id: 'flatAttack',
+      icon: '⚔',
+      label: { 'zh-TW': '基礎攻擊', en: 'Flat Attack', ja: '基礎攻撃力' },
+      value: `+${Math.round(stats.flatAttack)}`,
+      accent: 'gold',
+    },
+    {
+      id: 'might',
+      icon: '✦',
+      label: { 'zh-TW': '全武器威力', en: 'Might', ja: '全武器威力' },
+      value: `${Math.round(stats.mightPct)}%`,
+      accent: 'gold',
+    },
+    {
+      id: 'moveSpeed',
+      icon: '🪽',
+      label: { 'zh-TW': '移動速度', en: 'Move Speed', ja: '移動速度' },
+      value: `${Math.round(stats.moveSpeed)}`,
+      accent: 'cyan',
+    },
+    {
+      id: 'crit',
+      icon: '💥',
+      label: { 'zh-TW': '暴擊機率', en: 'Crit Chance', ja: 'クリティカル率' },
+      value: `${formatOneDecimal(stats.critPct)}%`,
+      accent: 'crimson',
+    },
+    {
+      id: 'armor',
+      icon: '🛡',
+      label: { 'zh-TW': '護甲減傷', en: 'Armor', ja: '防御力' },
+      value: `${formatOneDecimal(stats.armor)}`,
+    },
+    {
+      id: 'cdr',
+      icon: '⌛',
+      label: { 'zh-TW': '冷卻縮減', en: 'Cooldown Red.', ja: 'CD短縮' },
+      value: `${formatOneDecimal(stats.cooldownRedPct)}%`,
+      accent: 'cyan',
+    },
+    {
+      id: 'area',
+      icon: '◎',
+      label: { 'zh-TW': '攻擊範圍', en: 'Attack Area', ja: '攻撃範囲' },
+      value: `${Math.round(stats.areaPct)}%`,
+    },
+    {
+      id: 'pickup',
+      icon: '🧲',
+      label: { 'zh-TW': '拾取半徑', en: 'Pickup Radius', ja: '拾取範囲' },
+      value: `${Math.round(stats.pickupRadius)} px`,
+    },
+    {
+      id: 'regen',
+      icon: '✚',
+      label: { 'zh-TW': '生命回復', en: 'HP Regen', ja: 'HP自動回復' },
+      value: `${formatOneDecimal(stats.hpRegen)}/s`,
+      accent: 'emerald',
+    },
+    {
+      id: 'goldGain',
+      icon: '💰',
+      label: { 'zh-TW': '金幣獲取', en: 'Gold Gain', ja: 'ゴールド獲得' },
+      value: `${Math.round(stats.goldGainPct)}%`,
+      accent: 'gold',
+    },
+    {
+      id: 'xpGain',
+      icon: '✧',
+      label: { 'zh-TW': '經驗獲取', en: 'XP Gain', ja: '経験値獲得' },
+      value: `${Math.round(stats.xpGainPct)}%`,
+      accent: 'cyan',
+    },
+    {
+      id: 'projectiles',
+      icon: '☄',
+      label: { 'zh-TW': '額外投射物', en: 'Bonus Projectiles', ja: '追加投射物' },
+      value: `+${stats.projectileBonus}`,
+      accent: 'gold',
+    },
+    {
+      id: 'runGold',
+      icon: '🪙',
+      label: { 'zh-TW': '本場金幣', en: 'Run Gold', ja: '所持ゴールド' },
+      value: `${runGold.toLocaleString()} G`,
+      accent: 'gold',
+    },
+    {
+      id: 'accountLv',
+      icon: '♛',
+      label: { 'zh-TW': '帳號等級', en: 'Account LV', ja: 'アカウントLV' },
+      value: `LV ${account.level}`,
+      accent: 'gold',
+    },
+  ];
+
+  const weaponMap = new Map(weapons.map((w) => [w.id, w]));
+  const passiveMap = new Map(passives.map((p) => [p.id, p]));
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={pick({
+        'zh-TW': '戰況屬性・裝備與超限配方',
+        en: 'Battle Stats, Gear & ULTRA Recipes',
+        ja: 'ステータス・装備・ULTRA進化レシピ',
+      })}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          soundEngine.playUiClick();
+          onClose();
+        }
+      }}
+    >
+      <div className="modal-panel modal-panel--wide tab-inspector">
+        <div className="modal-header tab-inspector__header">
+          <div className="tab-inspector__identity">
+            <div className="tab-inspector__avatar">
+              <img src={`${baseUrl}${character.sprites.chibi}`} alt={pick(character.name)} />
+            </div>
+            <div>
+              <h2 className="modal-header__title">
+                📊{' '}
+                {pick({
+                  'zh-TW': '戰況屬性・裝備與超限配方',
+                  en: 'Character Stats, Gear & ULTRA Recipes',
+                  ja: '戦況ステータス・装備・ULTRA進化レシピ',
+                })}
+              </h2>
+              <p className="modal-header__sub">
+                {pick(character.name)} · LV {runLevel} ·{' '}
+                {pick({
+                  'zh-TW': '按 Tab 或 Esc 返回戰鬥',
+                  en: 'Press Tab or Esc to resume battle',
+                  ja: 'Tab または Esc で戦闘に戻る',
+                })}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="modal-close"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onClose();
+            }}
+            aria-label={pick({ 'zh-TW': '關閉', en: 'Close', ja: '閉じる' })}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-body tab-inspector__body">
+          {/* Section 1: Live Character Stats Grid */}
+          <section className="tab-inspector__section">
+            <div className="tab-inspector__section-head">
+              <h3 className="tab-inspector__section-title">
+                ✦{' '}
+                {pick({
+                  'zh-TW': '即時角色屬性總覽',
+                  en: 'Live Character Stats',
+                  ja: 'リアルタイム・ステータス',
+                })}
+              </h3>
+              <span className="tab-inspector__section-meta">
+                {pick({
+                  'zh-TW': '含天賦・遺物・被動・戰地裝備加成',
+                  en: 'Includes Talents, Relics, Passives & Gear',
+                  ja: '天賦・遺物・パッシブ・戦地装備込み',
+                })}
+              </span>
+            </div>
+
+            <div className="inspector-stats-grid">
+              {statCards.map((card) => (
+                <div
+                  key={card.id}
+                  className={`inspector-stat-card ${
+                    card.accent ? `inspector-stat-card--${card.accent}` : ''
+                  }`}
+                >
+                  <span className="inspector-stat-card__label">
+                    <span className="inspector-stat-card__icon" aria-hidden="true">
+                      {card.icon}
+                    </span>
+                    <span>{pick(card.label)}</span>
+                  </span>
+                  <span className="inspector-stat-card__value">{card.value}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Section 2: Equipped Loadout & 4 Temporary Battlefield Gear Slots */}
+          <section className="tab-inspector__section">
+            <div className="tab-inspector__section-head">
+              <h3 className="tab-inspector__section-title">
+                ⚔{' '}
+                {pick({
+                  'zh-TW': '目前配置與戰地臨時裝備',
+                  en: 'Equipped Loadout & Temporary Battlefield Gear',
+                  ja: '装備中ロードアウト＆戦地限定装備',
+                })}
+              </h3>
+              <span className="tab-inspector__section-meta">
+                {pick({
+                  'zh-TW': `已裝備 ${equippedGearCount} / ${GEAR_SLOT_ORDER.length} 件（僅本場生效）`,
+                  en: `${equippedGearCount} / ${GEAR_SLOT_ORDER.length} Equipped (This Run Only)`,
+                  ja: `装備中 ${equippedGearCount} / ${GEAR_SLOT_ORDER.length}（今回限定）`,
+                })}
+              </span>
+            </div>
+
+            <div className="tab-inspector__loadout">
+              <div className="tab-inspector__loadout-group">
+                <span className="build-overview__label">
+                  {pick({ 'zh-TW': '主動武裝', en: 'Active Weapons', ja: '装備中の武装' })} (
+                  {weapons.length}/{weaponSlots})
+                </span>
+                <div className="build-chips">
+                  {weapons.map((slot) => {
+                    const def = WEAPONS[slot.id];
+                    const isUltra = Boolean(slot.isUltra);
+                    return (
+                      <span
+                        key={slot.id}
+                        className={`build-chip ${isUltra ? 'build-chip--ultra' : ''}`}
+                      >
+                        <span>{def?.icon ?? '✦'}</span>
+                        <span>
+                          {def
+                            ? pick(isUltra && def.evolvedName ? def.evolvedName : def.name)
+                            : slot.id}
+                        </span>
+                        <span className="build-chip__lv">
+                          {isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="tab-inspector__loadout-group">
+                <span className="build-overview__label">
+                  {pick({ 'zh-TW': '被動秘寶', en: 'Active Passives', ja: 'パッシブ秘宝' })} (
+                  {passives.length}/{passiveSlots})
+                </span>
+                <div className="build-chips">
+                  {passives.length === 0 ? (
+                    <span className="tab-inspector__empty-inline">
+                      {pick({
+                        'zh-TW': '尚未取得被動秘寶',
+                        en: 'None equipped yet',
+                        ja: 'まだ装備していません',
+                      })}
+                    </span>
+                  ) : (
+                    passives.map((slot) => {
+                      const def = PASSIVES[slot.id];
+                      return (
+                        <span key={slot.id} className="build-chip">
+                          <span>{def?.icon ?? '✧'}</span>
+                          <span>{def ? pick(def.name) : slot.id}</span>
+                          <span className="build-chip__lv">Lv {slot.level}</span>
+                        </span>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="inspector-gear-grid">
+              {GEAR_SLOT_ORDER.map((slot) => {
+                const gear = stats.equippedGear[slot];
+                const slotLabel = pick(GEAR_SLOT_LABELS[slot]);
+
+                if (!gear) {
+                  return (
+                    <div key={slot} className="inspector-gear-card inspector-gear-card--empty">
+                      <div className="inspector-gear-card__head">
+                        <span className="inspector-gear-card__slot">{slotLabel}</span>
+                        <span className="inspector-gear-card__empty-tag">
+                          {pick({ 'zh-TW': '空欄位', en: 'EMPTY', ja: '未装備' })}
+                        </span>
+                      </div>
+                      <div className="inspector-gear-card__empty-body">
+                        <span className="inspector-gear-card__placeholder" aria-hidden="true">
+                          {SLOT_PLACEHOLDER_ICONS[slot]}
+                        </span>
+                        <span className="inspector-gear-card__hint">
+                          {pick({
+                            'zh-TW': '擊敗頭目掉落',
+                            en: 'Drop from Bosses',
+                            ja: 'ボス撃破でドロップ',
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const rarityColor = GEAR_RARITY_COLORS[gear.rarity] ?? gear.color;
+                const activeStats = GEAR_STAT_ENTRIES.filter((entry) => {
+                  const val = gear.stats[entry.key];
+                  return typeof val === 'number' && val !== 0;
+                });
+
+                return (
+                  <div
+                    key={slot}
+                    className={`inspector-gear-card inspector-gear-card--${gear.rarity}`}
+                    style={{ '--gear-rarity': rarityColor } as React.CSSProperties}
+                  >
+                    <div className="inspector-gear-card__head">
+                      <span className="inspector-gear-card__slot">{slotLabel}</span>
+                      <span className="inspector-gear-card__rarity">
+                        {pick(GEAR_RARITY_LABELS[gear.rarity])}
+                      </span>
+                    </div>
+
+                    <div className="inspector-gear-card__main">
+                      <div className="inspector-gear-card__icon" aria-hidden="true">
+                        {gear.icon}
+                      </div>
+                      <div className="inspector-gear-card__info">
+                        <div className="inspector-gear-card__name">{pick(gear.name)}</div>
+                        <div className="inspector-gear-card__flavor">{pick(gear.flavor)}</div>
+                      </div>
+                    </div>
+
+                    <div className="inspector-gear-card__stats">
+                      {activeStats.map((entry) => {
+                        const val = gear.stats[entry.key] as number;
+                        return (
+                          <span key={entry.key} className="inspector-gear-stat-chip">
+                            {pick(entry.label)} {entry.format(val)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Section 3: ULTRA Evolution Recipe Matrix */}
+          <section className="tab-inspector__section">
+            <div className="tab-inspector__section-head">
+              <h3 className="tab-inspector__section-title">
+                ★{' '}
+                {pick({
+                  'zh-TW': 'ULTRA 超限進化合成配方表',
+                  en: 'ULTRA Evolution Recipe Matrix',
+                  ja: 'ULTRA 超限進化レシピ一覧',
+                })}
+              </h3>
+              <span className="tab-inspector__section-meta">
+                {pick({
+                  'zh-TW': '武器 Lv.6 + 對應被動秘寶 + 軍械商店藍圖',
+                  en: 'Weapon Lv.6 + Synergy Passive + Shop Blueprint',
+                  ja: '武器 Lv.6 + 対応パッシブ + ショップ設計図',
+                })}
+              </span>
+            </div>
+
+            <div className="ultra-recipe-grid">
+              {WEAPON_LIST.map((weapon) => {
+                const ownedWeapon = weaponMap.get(weapon.id);
+                const synergyDef = weapon.synergyPassive
+                  ? PASSIVES[weapon.synergyPassive]
+                  : undefined;
+                const ownedPassive = weapon.synergyPassive
+                  ? passiveMap.get(weapon.synergyPassive)
+                  : undefined;
+                const blueprintUnlocked = weapon.ultraBlueprintId
+                  ? ownedShopIds.includes(weapon.ultraBlueprintId)
+                  : true;
+                const isEvolved = Boolean(ownedWeapon?.isUltra);
+                const isReady =
+                  !isEvolved &&
+                  Boolean(ownedWeapon && ownedWeapon.level >= weapon.maxLevel) &&
+                  Boolean(ownedPassive) &&
+                  blueprintUnlocked;
+
+                const rowStateClass = isEvolved
+                  ? 'ultra-recipe-row--evolved'
+                  : isReady
+                    ? 'ultra-recipe-row--ready'
+                    : blueprintUnlocked
+                      ? 'ultra-recipe-row--unlocked'
+                      : 'ultra-recipe-row--locked';
+
+                let statusBadge: string;
+                if (isEvolved) {
+                  statusBadge = pick({
+                    'zh-TW': '★ 已超限',
+                    en: '★ EVOLVED',
+                    ja: '★ 超限済み',
+                  });
+                } else if (isReady) {
+                  statusBadge = pick({
+                    'zh-TW': '✦ 可立即超限！',
+                    en: '✦ READY TO EVOLVE!',
+                    ja: '✦ 超限可能！',
+                  });
+                } else if (blueprintUnlocked) {
+                  statusBadge = pick({
+                    'zh-TW': '🔓 藍圖已解鎖',
+                    en: '🔓 Blueprint Unlocked',
+                    ja: '🔓 設計図解放済',
+                  });
+                } else {
+                  statusBadge = pick({
+                    'zh-TW': '🔒 需於軍械商店購買藍圖',
+                    en: '🔒 Unlock Blueprint in Shop',
+                    ja: '🔒 ショップで設計図購入',
+                  });
+                }
+
+                return (
+                  <div
+                    key={weapon.id}
+                    className={`ultra-recipe-row ${rowStateClass}`}
+                    style={{ '--recipe-accent': weapon.color } as React.CSSProperties}
+                  >
+                    <div className="ultra-recipe-row__formula">
+                      <span
+                        className={`ultra-recipe-node ${
+                          ownedWeapon ? 'ultra-recipe-node--owned' : ''
+                        }`}
+                      >
+                        <span className="ultra-recipe-node__icon" aria-hidden="true">
+                          {weapon.icon}
+                        </span>
+                        <span className="ultra-recipe-node__name">{pick(weapon.name)}</span>
+                        {ownedWeapon && (
+                          <span className="ultra-recipe-node__lv">
+                            {ownedWeapon.isUltra ? '★' : `Lv.${ownedWeapon.level}`}
+                          </span>
+                        )}
+                      </span>
+
+                      <span className="ultra-recipe-row__op" aria-hidden="true">
+                        +
+                      </span>
+
+                      <span
+                        className={`ultra-recipe-node ${
+                          ownedPassive ? 'ultra-recipe-node--owned' : ''
+                        }`}
+                      >
+                        <span className="ultra-recipe-node__icon" aria-hidden="true">
+                          {synergyDef?.icon ?? '✧'}
+                        </span>
+                        <span className="ultra-recipe-node__name">
+                          {synergyDef ? pick(synergyDef.name) : '—'}
+                        </span>
+                        {ownedPassive && (
+                          <span className="ultra-recipe-node__lv">Lv.{ownedPassive.level}</span>
+                        )}
+                      </span>
+
+                      <span className="ultra-recipe-row__op ultra-recipe-row__op--arrow" aria-hidden="true">
+                        →
+                      </span>
+
+                      <span className="ultra-recipe-node ultra-recipe-node--ultra">
+                        <span className="ultra-recipe-node__name">
+                          ★ {weapon.evolvedName ? pick(weapon.evolvedName) : pick(weapon.name)}
+                        </span>
+                      </span>
+                    </div>
+
+                    <span className="ultra-recipe-row__badge">{statusBadge}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <div className="modal-footer">
+          <div className="bshop-footer-hint">
+            <span className="bshop-keycap">TAB</span> / <span className="bshop-keycap">ESC</span>{' '}
+            {pick({
+              'zh-TW': '關閉戰況面板並恢復戰鬥',
+              en: 'Close inspector & resume battle',
+              ja: 'ステータス画面を閉じて戦闘再開',
+            })}
+          </div>
+
+          <button
+            type="button"
+            className="btn-gold"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onClose();
+            }}
+          >
+            ⚔ {pick({ 'zh-TW': '返回戰鬥', en: 'Resume Battle', ja: '戦闘に戻る' })}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

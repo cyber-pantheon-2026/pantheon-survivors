@@ -13,6 +13,7 @@ import type {
   PlayerRenderState,
   ProjectileEntity,
   PropKind,
+  StageTheme,
 } from '../../types/game';
 import { getSprite8Image, isSprite8Ready, type Dir8 } from '../../data/sprites8';
 import { CHEST_TIER_COLOR, drawEnemyBody, drawFourPointStar } from '../renderer';
@@ -106,6 +107,116 @@ export interface BakedGlyphTexture {
   h: number;
 }
 
+export type LandmarkKind = 'pillar' | 'lantern' | 'arch' | 'statue' | 'bench' | 'mosaic';
+
+export const LANDMARK_KINDS: readonly LandmarkKind[] = [
+  'pillar',
+  'lantern',
+  'arch',
+  'statue',
+  'bench',
+  'mosaic',
+];
+
+export interface BakedLandmarkTexture {
+  texture: Texture;
+  w: number;
+  h: number;
+  shadowOffsetY: number;
+  shadowW: number;
+  shadowH: number;
+  glowTint: number;
+  glowOffsetY: number;
+  glowRadius: number;
+  hasGlow: boolean;
+  alpha: number;
+}
+
+interface LandmarkPalette {
+  baseDark: string;
+  baseMid: string;
+  baseLight: string;
+  trim: string;
+  trimBright: string;
+  accent: string;
+  glowCore: string;
+  glowMid: string;
+  glowTint: number;
+}
+
+const LANDMARK_PALETTES: Record<StageTheme['tileStyle'], LandmarkPalette> = {
+  cathedral: {
+    baseDark: '#231c30',
+    baseMid: '#3a304d',
+    baseLight: '#5a4d70',
+    trim: '#c9a65d',
+    trimBright: '#f7dfa4',
+    accent: '#a78bfa',
+    glowCore: '#fffbeb',
+    glowMid: '#fbbf24',
+    glowTint: 0xfbbf24,
+  },
+  circuit: {
+    baseDark: '#0f172a',
+    baseMid: '#1e2942',
+    baseLight: '#33486e',
+    trim: '#38bdf8',
+    trimBright: '#bae6fd',
+    accent: '#f472b6',
+    glowCore: '#f0f9ff',
+    glowMid: '#22d3ee',
+    glowTint: 0x38bdf8,
+  },
+  abyss: {
+    baseDark: '#0d222d',
+    baseMid: '#1a3b4a',
+    baseLight: '#2f5e70',
+    trim: '#2dd4bf',
+    trimBright: '#a7f3d0',
+    accent: '#fb7185',
+    glowCore: '#ecfdf5',
+    glowMid: '#2dd4bf',
+    glowTint: 0x2dd4bf,
+  },
+  lunar: {
+    baseDark: '#1f1e35',
+    baseMid: '#373558',
+    baseLight: '#5e5b88',
+    trim: '#cbd5e1',
+    trimBright: '#fef08a',
+    accent: '#c4b5fd',
+    glowCore: '#fffbeb',
+    glowMid: '#e9d5ff',
+    glowTint: 0xfde68a,
+  },
+  throne: {
+    baseDark: '#2a1d32',
+    baseMid: '#4c3852',
+    baseLight: '#7b6282',
+    trim: '#e6b85c',
+    trimBright: '#fef08a',
+    accent: '#f43f5e',
+    glowCore: '#fffbeb',
+    glowMid: '#fb923c',
+    glowTint: 0xfbbf24,
+  },
+  rift: {
+    baseDark: '#160d26',
+    baseMid: '#2c1b47',
+    baseLight: '#543582',
+    trim: '#c084fc',
+    trimBright: '#f5d0fe',
+    accent: '#38bdf8',
+    glowCore: '#faf5ff',
+    glowMid: '#e879f9',
+    glowTint: 0xc084fc,
+  },
+};
+
+interface BossManifestShape {
+  sprites?: Record<string, string | boolean>;
+}
+
 const GEM_STYLE: Record<'xp_small' | 'xp_mid' | 'xp_large', { main: string; core: string; sz: number }> = {
   xp_small: { main: '#6fb3d9', core: '#e0f2fe', sz: 6.5 },
   xp_mid: { main: '#66c29a', core: '#d1fae5', sz: 8.5 },
@@ -146,6 +257,8 @@ export class PixiTextureBank {
   // Entity caches
   private readonly playerCache = new Map<string, BakedPlayerTexture>();
   private readonly enemyCache = new Map<string, BakedEnemyTexture>();
+  private readonly bossCache = new Map<string, BakedEnemyTexture>();
+  private readonly landmarkCache = new Map<string, BakedLandmarkTexture>();
   private readonly roleCache = new Map<string, BakedPropTexture>();
   private readonly propCache = new Map<PropKind, BakedPropTexture>();
   private readonly pickupCache = new Map<string, { texture: Texture; w: number; h: number }>();
@@ -153,6 +266,13 @@ export class PixiTextureBank {
   private readonly enemyBulletCache = new Map<string, Texture>();
   private readonly orbitalCache = new Map<string, Texture>();
   private readonly glyphCache = new Map<string, BakedGlyphTexture>();
+
+  // Optional custom boss sprite manifest + lazy GPU upload cache (0 failed network requests!)
+  private bossManifestState: 'idle' | 'loading' | 'ready' = 'idle';
+  private readonly bossManifestUrls = new Map<string, string>();
+  private readonly customBossImages = new Map<string, HTMLImageElement | 'missing'>();
+  private readonly customBossTextures = new Map<string, Texture>();
+  private readonly customBossFlashTextures = new Map<string, Texture>();
   // Double-buffered deferred destruction queue for evicted glyph textures
   private pendingDestroyA: Texture[] = [];
   private pendingDestroyB: Texture[] = [];
@@ -178,6 +298,7 @@ export class PixiTextureBank {
     this.fogImg = this.loadImg(`${baseUrl}arena/fog_256.png`);
     this.decalImg = this.loadImg(`${baseUrl}arena/decals_atlas.png`);
     this.preloadStageTile(initialStyle);
+    this.ensureBossManifest();
   }
 
   private loadImg(src: string): HTMLImageElement {
@@ -337,6 +458,703 @@ export class PixiTextureBank {
     };
     this.enemyCache.set(key, entry);
     return entry;
+  }
+
+  // ------------------------------------------------------------------ Custom Boss Sprites & Named Fallbacks
+  private ensureBossManifest(): void {
+    if (this.bossManifestState !== 'idle') return;
+    this.bossManifestState = 'loading';
+    if (typeof window === 'undefined' || typeof fetch !== 'function') {
+      this.bossManifestState = 'ready';
+      return;
+    }
+
+    const manifestUrl = `${this.baseUrl}sprites/bosses/manifest.json`;
+    try {
+      void fetch(manifestUrl, { cache: 'no-cache' })
+        .then(async (res) => {
+          if (!res.ok || this.destroyed) return;
+          const contentType = res.headers.get('content-type') ?? '';
+          const text = await res.text();
+          // Guard against SPA HTML fallbacks returning 200 OK
+          if (!contentType.includes('json') && !text.trim().startsWith('{')) return;
+          const parsed = JSON.parse(text) as BossManifestShape;
+          const sprites = parsed?.sprites;
+          if (sprites && typeof sprites === 'object') {
+            for (const [key, val] of Object.entries(sprites)) {
+              if (!key) continue;
+              if (val === true) {
+                this.bossManifestUrls.set(key, `${this.baseUrl}sprites/bosses/${key}.webp`);
+              } else if (typeof val === 'string' && val.trim().length > 0) {
+                const raw = val.trim();
+                const url =
+                  raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')
+                    ? raw
+                    : raw.startsWith('sprites/')
+                      ? `${this.baseUrl}${raw}`
+                      : `${this.baseUrl}sprites/bosses/${raw}`;
+                this.bossManifestUrls.set(key, url);
+              }
+            }
+          }
+        })
+        .catch(() => {
+          // Silently ignore network/parse errors; fallback procedural bosses remain active
+        })
+        .finally(() => {
+          this.bossManifestState = 'ready';
+        });
+    } catch {
+      this.bossManifestState = 'ready';
+    }
+  }
+
+  /**
+   * Lazily returns a GPU Texture for a custom boss sprite listed in
+   * `public/sprites/bosses/manifest.json`. Never fires a network request for
+   * unlisted keys (0 failed 404s) and silently falls back if an image fails.
+   */
+  getCustomBossTexture(spriteKey: string): Texture | null {
+    if (!spriteKey || this.destroyed) return null;
+    this.ensureBossManifest();
+
+    const cached = this.customBossTextures.get(spriteKey);
+    if (cached) {
+      if (!cached.destroyed) return cached;
+      this.customBossTextures.delete(spriteKey);
+    }
+
+    const url = this.bossManifestUrls.get(spriteKey);
+    if (!url) return null;
+
+    const existing = this.customBossImages.get(spriteKey);
+    if (existing === 'missing') return null;
+
+    if (!existing) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onerror = () => {
+        this.customBossImages.set(spriteKey, 'missing');
+      };
+      img.src = url;
+      this.customBossImages.set(spriteKey, img);
+      return null;
+    }
+
+    if (!existing.complete) return null;
+    if (existing.naturalWidth === 0 || existing.naturalHeight === 0) {
+      this.customBossImages.set(spriteKey, 'missing');
+      return null;
+    }
+
+    const tex = this.fromImage(existing, false);
+    this.customBossTextures.set(spriteKey, tex);
+    return tex;
+  }
+
+  /** Optional pure-white silhouette flash texture for loaded custom boss sprites. */
+  getCustomBossFlashTexture(spriteKey: string): Texture | null {
+    if (!spriteKey || this.destroyed) return null;
+    const cached = this.customBossFlashTextures.get(spriteKey);
+    if (cached) {
+      if (!cached.destroyed) return cached;
+      this.customBossFlashTextures.delete(spriteKey);
+    }
+    const img = this.customBossImages.get(spriteKey);
+    if (!img || img === 'missing' || !img.complete || img.naturalWidth === 0) return null;
+    const sil = getSilhouette(img, '#ffffff');
+    const tex = this.fromCanvas(sil, false);
+    this.customBossFlashTextures.set(spriteKey, tex);
+    return tex;
+  }
+
+  /**
+   * Enhanced bespoke procedural boss texture cache. Each named character boss
+   * (`giant_cockroach`, `asmongold`, `elon_musk`, `jensen_huang`,
+   * `mark_zuckerberg`, `sam_altman`, `dario_amodei`) receives an unmistakable
+   * stylized silhouette & emblem badge when no custom `.webp` is listed yet.
+   */
+  getBossTexture(
+    arch: EnemyArchetypeDef,
+    rq: number,
+    frame: number,
+    bossSpriteKey?: string
+  ): BakedEnemyTexture {
+    if (!bossSpriteKey) {
+      return this.getEnemyTexture(arch, rq, frame);
+    }
+    const f = ((frame % BAKE_FRAMES) + BAKE_FRAMES) % BAKE_FRAMES;
+    const key = `boss|${bossSpriteKey}|${arch.id}|${rq}|${f}`;
+    const hit = this.bossCache.get(key);
+    if (hit && !hit.texture.destroyed && !hit.flashTexture.destroyed) return hit;
+    if (hit) this.bossCache.delete(key);
+
+    const half = Math.ceil(rq * 1.95) + 6;
+    const S = BAKE_SCALE;
+    const c = makeCanvas(half * 2 * S, half * 2 * S);
+    const g = ctx2d(c);
+    g.scale(S, S);
+    g.translate(half, half);
+    this.drawNamedBossBody(g, bossSpriteKey, rq, arch.color, arch.coreColor, (f / BAKE_FRAMES) * TAU, arch.shape);
+
+    const { canvas: outlined, pad } = getOutlined(c, 1.8 * S, OUTLINE_COLOR);
+    const sil = getSilhouette(outlined, '#ffffff');
+    const entry: BakedEnemyTexture = {
+      texture: this.fromCanvas(outlined),
+      flashTexture: this.fromCanvas(sil),
+      ext: half + pad / S,
+      rq,
+    };
+    this.bossCache.set(key, entry);
+    return entry;
+  }
+
+  private drawNamedBossBody(
+    g: CanvasRenderingContext2D,
+    spriteKey: string,
+    r: number,
+    mainCol: string,
+    coreCol: string,
+    ph: number,
+    fallbackShape: EnemyArchetypeDef['shape']
+  ): void {
+    const pulse = 1 + 0.04 * Math.sin(ph);
+    const wobble = Math.sin(ph);
+
+    if (spriteKey === 'giant_cockroach') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // 6 twitching jointed chitin legs
+      g.strokeStyle = '#3b1507';
+      g.lineWidth = Math.max(2.2, r * 0.11);
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      for (let side = -1; side <= 1; side += 2) {
+        for (let l = 0; l < 3; l++) {
+          const ly = (l - 1) * r * 0.48;
+          const twitch = Math.sin(ph * 2 + l * 1.4 + side) * r * 0.12;
+          g.beginPath();
+          g.moveTo(side * r * 0.48, ly);
+          g.lineTo(side * r * 1.05, ly - r * 0.18 + twitch);
+          g.lineTo(side * r * 1.38, ly + r * 0.25 + twitch);
+          g.stroke();
+        }
+      }
+
+      // Twin long curved glossy antennae sweeping upward
+      g.strokeStyle = '#9a3412';
+      g.lineWidth = Math.max(1.8, r * 0.075);
+      for (let side = -1; side <= 1; side += 2) {
+        const sway = Math.sin(ph + side * 0.6) * r * 0.16;
+        g.beginPath();
+        g.moveTo(side * r * 0.24, -r * 0.82);
+        g.quadraticCurveTo(side * r * 0.95 + sway, -r * 1.45, side * r * 1.42 + sway, -r * 1.08);
+        g.stroke();
+      }
+
+      // Glossy segmented mahogany carapace
+      const bodyGrad = g.createLinearGradient(0, -r * 1.05, 0, r * 1.15);
+      bodyGrad.addColorStop(0, '#7c2d12');
+      bodyGrad.addColorStop(0.5, '#451a03');
+      bodyGrad.addColorStop(1, '#270e02');
+      g.fillStyle = bodyGrad;
+      g.strokeStyle = '#c2410c';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(0, r * 0.08, r * 0.78, r * 1.08, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+
+      // Thoracic shield plate (pronotum)
+      g.fillStyle = '#5c2109';
+      g.strokeStyle = '#fb923c';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(0, -r * 0.56, r * 0.64, r * 0.42, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+
+      // Carapace segment ribs & glossy specular highlight
+      g.strokeStyle = 'rgba(253, 186, 116, 0.35)';
+      g.lineWidth = 1.4;
+      for (let s = 0; s < 3; s++) {
+        const sy = -r * 0.05 + s * r * 0.34;
+        g.beginPath();
+        g.arc(0, sy - r * 0.3, r * 0.62, Math.PI * 0.22, Math.PI * 0.78);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(254, 243, 199, 0.28)';
+      g.beginPath();
+      g.ellipse(-r * 0.22, r * 0.05, r * 0.16, r * 0.52, -0.15, 0, TAU);
+      g.fill();
+
+      // Wing-case center seam
+      g.strokeStyle = '#1c0a02';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(0, -r * 0.2);
+      g.lineTo(0, r * 1.12);
+      g.stroke();
+
+      // Glowing toxic-amber compound eyes & mandibles
+      g.fillStyle = '#a3e635';
+      g.beginPath();
+      g.ellipse(-r * 0.28, -r * 0.84, r * 0.14, r * 0.1, -0.35, 0, TAU);
+      g.ellipse(r * 0.28, -r * 0.84, r * 0.14, r * 0.1, 0.35, 0, TAU);
+      g.fill();
+      g.fillStyle = '#fef08a';
+      g.beginPath();
+      g.arc(-r * 0.28, -r * 0.85, r * 0.05, 0, TAU);
+      g.arc(r * 0.28, -r * 0.85, r * 0.05, 0, TAU);
+      g.fill();
+      g.restore();
+      return;
+    }
+
+    if (spriteKey === 'jensen_huang') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // Emerald compute-blade aura wings
+      g.fillStyle = 'rgba(118, 185, 0, 0.28)';
+      g.strokeStyle = '#4ade80';
+      g.lineWidth = 1.8;
+      for (let side = -1; side <= 1; side += 2) {
+        g.beginPath();
+        g.moveTo(side * r * 0.45, -r * 0.35);
+        g.lineTo(side * r * 1.42, -r * 0.72 + wobble * 3);
+        g.lineTo(side * r * 1.18, r * 0.2);
+        g.lineTo(side * r * 0.5, r * 0.42);
+        g.closePath();
+        g.fill();
+        g.stroke();
+      }
+
+      // Iconic black biker leather jacket broad-shouldered torso
+      const jacketGrad = g.createLinearGradient(-r, -r, r, r);
+      jacketGrad.addColorStop(0, '#27272a');
+      jacketGrad.addColorStop(0.5, '#111115');
+      jacketGrad.addColorStop(1, '#27272a');
+      g.fillStyle = jacketGrad;
+      g.strokeStyle = '#a1a1aa';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(-r * 0.92, -r * 0.42);
+      g.lineTo(-r * 0.42, -r * 0.92);
+      g.lineTo(r * 0.42, -r * 0.92);
+      g.lineTo(r * 0.92, -r * 0.42);
+      g.lineTo(r * 0.72, r * 0.92);
+      g.lineTo(-r * 0.72, r * 0.92);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Popped leather jacket lapels & silver zipper
+      g.fillStyle = '#3f3f46';
+      g.strokeStyle = '#d4d4d8';
+      g.lineWidth = 1.6;
+      for (let side = -1; side <= 1; side += 2) {
+        g.beginPath();
+        g.moveTo(side * r * 0.14, -r * 0.78);
+        g.lineTo(side * r * 0.68, -r * 0.64);
+        g.lineTo(side * r * 0.46, -r * 0.14);
+        g.lineTo(side * r * 0.1, -r * 0.38);
+        g.closePath();
+        g.fill();
+        g.stroke();
+      }
+      // Center metallic zipper
+      g.strokeStyle = '#e4e4e7';
+      g.lineWidth = 1.6;
+      g.setLineDash([3, 3]);
+      g.beginPath();
+      g.moveTo(0, -r * 0.45);
+      g.lineTo(0, r * 0.88);
+      g.stroke();
+      g.setLineDash([]);
+
+      // Silver-white swept hair crest
+      g.fillStyle = '#e4e4e7';
+      g.strokeStyle = '#18181b';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(0, -r * 0.95, r * 0.42, Math.PI, 0);
+      g.quadraticCurveTo(r * 0.35, -r * 0.72, 0, -r * 0.76);
+      g.quadraticCurveTo(-r * 0.35, -r * 0.72, -r * 0.42, -r * 0.95);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Glowing NVIDIA-emerald GPU Tensor Core die at chest
+      const die = r * 0.44;
+      g.fillStyle = '#052e16';
+      g.strokeStyle = '#4ade80';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(-die, -die * 0.35, die * 2, die * 1.45, 4);
+      g.fill();
+      g.stroke();
+
+      // Gold GPU pins
+      g.strokeStyle = '#fde047';
+      g.lineWidth = 1.5;
+      for (let p = -1; p <= 1; p++) {
+        g.beginPath();
+        g.moveTo(-die - 5, die * 0.38 + p * die * 0.38);
+        g.lineTo(-die, die * 0.38 + p * die * 0.38);
+        g.moveTo(die, die * 0.38 + p * die * 0.38);
+        g.lineTo(die + 5, die * 0.38 + p * die * 0.38);
+        g.stroke();
+      }
+      g.fillStyle = '#86efac';
+      g.beginPath();
+      g.roundRect(-die * 0.56, die * 0.04, die * 1.12, die * 0.68, 2);
+      g.fill();
+      g.fillStyle = '#ffffff';
+      drawFourPointStar(g, 0, die * 0.38, die * 0.42, die * 0.14, ph * 0.5);
+      g.fill();
+      g.restore();
+      return;
+    }
+
+    if (spriteKey === 'elon_musk') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // Twin swept stainless-steel Starship dorsal fins
+      for (let side = -1; side <= 1; side += 2) {
+        const finGrad = g.createLinearGradient(0, -r, side * r * 1.5, r * 0.6);
+        finGrad.addColorStop(0, '#f1f5f9');
+        finGrad.addColorStop(0.55, '#94a3b8');
+        finGrad.addColorStop(1, '#334155');
+        g.fillStyle = finGrad;
+        g.strokeStyle = '#e2e8f0';
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(side * r * 0.42, -r * 0.72);
+        g.lineTo(side * r * 1.48, -r * 0.25);
+        g.lineTo(side * r * 1.32, r * 0.78);
+        g.lineTo(side * r * 0.48, r * 0.42);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Raptor thruster flare tips
+        g.fillStyle = '#38bdf8';
+        g.beginPath();
+        g.ellipse(side * r * 1.24, r * 0.88, r * 0.14, r * 0.22 * (0.85 + 0.15 * wobble), 0, 0, TAU);
+        g.fill();
+      }
+
+      // Orbital ring halo
+      g.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(0, -r * 0.1, r * 1.28, r * 0.32, -0.22 + wobble * 0.06, 0, TAU);
+      g.stroke();
+
+      // Matte obsidian cyber-armor body
+      g.fillStyle = '#0f172a';
+      g.strokeStyle = '#cbd5e1';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(0, -r * 1.18);
+      g.lineTo(r * 0.78, -r * 0.52);
+      g.lineTo(r * 0.64, r * 0.85);
+      g.lineTo(0, r * 1.05);
+      g.lineTo(-r * 0.64, r * 0.85);
+      g.lineTo(-r * 0.78, -r * 0.52);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Glowing X-visor emblem across upper faceplate & chest
+      g.strokeStyle = '#38bdf8';
+      g.lineWidth = Math.max(5.5, r * 0.22);
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(-r * 0.46, -r * 0.56);
+      g.lineTo(r * 0.46, r * 0.36);
+      g.moveTo(r * 0.46, -r * 0.56);
+      g.lineTo(-r * 0.46, r * 0.36);
+      g.stroke();
+
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = Math.max(2.4, r * 0.09);
+      g.beginPath();
+      g.moveTo(-r * 0.44, -r * 0.54);
+      g.lineTo(r * 0.44, r * 0.34);
+      g.moveTo(r * 0.44, -r * 0.54);
+      g.lineTo(-r * 0.44, r * 0.34);
+      g.stroke();
+      g.restore();
+      return;
+    }
+
+    if (spriteKey === 'asmongold') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // Crossed iron-throne greatsword blades behind shoulders
+      g.strokeStyle = '#cbd5e1';
+      g.fillStyle = '#475569';
+      g.lineWidth = 2;
+      for (let side = -1; side <= 1; side += 2) {
+        g.save();
+        g.rotate(side * 0.62);
+        g.beginPath();
+        g.moveTo(-r * 0.11, -r * 1.48);
+        g.lineTo(0, -r * 1.66);
+        g.lineTo(r * 0.11, -r * 1.48);
+        g.lineTo(r * 0.08, r * 1.05);
+        g.lineTo(-r * 0.08, r * 1.05);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        // Crossguard
+        g.fillStyle = '#d97706';
+        g.fillRect(-r * 0.28, -r * 0.92, r * 0.56, r * 0.11);
+        g.restore();
+      }
+
+      // Regal crimson-and-obsidian throne mantle
+      const cloakGrad = g.createLinearGradient(0, -r, 0, r);
+      cloakGrad.addColorStop(0, '#450a0a');
+      cloakGrad.addColorStop(0.55, '#1c1917');
+      cloakGrad.addColorStop(1, '#292524');
+      g.fillStyle = cloakGrad;
+      g.strokeStyle = '#fbbf24';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(0, -r * 0.88);
+      g.lineTo(r * 0.92, -r * 0.35);
+      g.lineTo(r * 0.78, r * 0.96);
+      g.lineTo(0, r * 1.08);
+      g.lineTo(-r * 0.78, r * 0.96);
+      g.lineTo(-r * 0.92, -r * 0.35);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Ornate gold shoulder pauldrons & chest sigil
+      g.fillStyle = '#f59e0b';
+      drawFourPointStar(g, 0, r * 0.14, r * 0.44, r * 0.16, ph * 0.25);
+      g.fill();
+      g.fillStyle = '#fef08a';
+      g.beginPath();
+      g.arc(0, r * 0.14, r * 0.14, 0, TAU);
+      g.fill();
+
+      // Iconic jagged golden throne crown perched prominently atop
+      const crownGrad = g.createLinearGradient(0, -r * 1.52, 0, -r * 0.72);
+      crownGrad.addColorStop(0, '#fef08a');
+      crownGrad.addColorStop(0.5, '#fbbf24');
+      crownGrad.addColorStop(1, '#b45309');
+      g.fillStyle = crownGrad;
+      g.strokeStyle = '#fffbeb';
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.moveTo(-r * 0.68, -r * 0.74);
+      g.lineTo(-r * 0.78, -r * 1.38);
+      g.lineTo(-r * 0.34, -r * 1.04);
+      g.lineTo(0, -r * 1.54);
+      g.lineTo(r * 0.34, -r * 1.04);
+      g.lineTo(r * 0.78, -r * 1.38);
+      g.lineTo(r * 0.68, -r * 0.74);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Ruby jewel in crown center
+      g.fillStyle = '#f43f5e';
+      g.beginPath();
+      g.arc(0, -r * 0.96, r * 0.12, 0, TAU);
+      g.fill();
+      g.restore();
+      return;
+    }
+
+    if (spriteKey === 'mark_zuckerberg') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // Floating cyan-violet holographic infinity emblem above crown
+      g.strokeStyle = '#38bdf8';
+      g.lineWidth = Math.max(2.6, r * 0.11);
+      g.beginPath();
+      g.ellipse(-r * 0.24, -r * 1.24 + wobble * 2, r * 0.24, r * 0.14, 0.2, 0, TAU);
+      g.stroke();
+      g.strokeStyle = '#a855f7';
+      g.beginPath();
+      g.ellipse(r * 0.24, -r * 1.24 + wobble * 2, r * 0.24, r * 0.14, -0.2, 0, TAU);
+      g.stroke();
+
+      // Sleek matte cyber-hoodie silhouette
+      const hoodGrad = g.createLinearGradient(0, -r, 0, r);
+      hoodGrad.addColorStop(0, '#1e293b');
+      hoodGrad.addColorStop(0.5, '#0f172a');
+      hoodGrad.addColorStop(1, '#1e1b4b');
+      g.fillStyle = hoodGrad;
+      g.strokeStyle = '#60a5fa';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(0, -r * 0.96);
+      g.quadraticCurveTo(r * 0.82, -r * 0.82, r * 0.86, r * 0.12);
+      g.lineTo(r * 0.7, r * 0.95);
+      g.lineTo(-r * 0.7, r * 0.95);
+      g.lineTo(-r * 0.86, r * 0.12);
+      g.quadraticCurveTo(-r * 0.82, -r * 0.82, 0, -r * 0.96);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Wide wraparound neon VR visor
+      const visorGrad = g.createLinearGradient(-r * 0.78, -r * 0.34, r * 0.78, -r * 0.04);
+      visorGrad.addColorStop(0, '#22d3ee');
+      visorGrad.addColorStop(0.5, '#3b82f6');
+      visorGrad.addColorStop(1, '#a855f7');
+      g.fillStyle = visorGrad;
+      g.strokeStyle = '#e0f2fe';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(-r * 0.76, -r * 0.44, r * 1.52, r * 0.44, r * 0.18);
+      g.fill();
+      g.stroke();
+
+      // Visor holographic scanline glint
+      g.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      g.fillRect(-r * 0.56, -r * 0.32, r * 1.12, r * 0.07);
+      g.fillStyle = '#06b6d4';
+      g.beginPath();
+      g.arc(0, r * 0.36, r * 0.22, 0, TAU);
+      g.fill();
+      g.strokeStyle = '#bae6fd';
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.restore();
+      return;
+    }
+
+    if (spriteKey === 'sam_altman') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // Luminous rotating 6-loop white braided knot halo behind head/shoulders
+      g.save();
+      g.rotate(ph * 0.35);
+      g.strokeStyle = '#e0f2fe';
+      g.lineWidth = Math.max(2.6, r * 0.11);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU;
+        const cx = Math.cos(a) * r * 0.52;
+        const cy = Math.sin(a) * r * 0.52;
+        g.beginPath();
+        g.ellipse(cx, cy, r * 0.58, r * 0.28, a + Math.PI / 3, 0, TAU);
+        g.stroke();
+      }
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = Math.max(1.4, r * 0.05);
+      g.beginPath();
+      g.arc(0, 0, r * 1.08, 0, TAU);
+      g.stroke();
+      g.restore();
+
+      // Minimalist ivory-and-slate geometric archon core
+      const coreGrad = g.createRadialGradient(0, -r * 0.15, r * 0.08, 0, 0, r * 0.85);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.55, '#cbd5e1');
+      coreGrad.addColorStop(1, '#334155');
+      g.fillStyle = coreGrad;
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 3;
+        const px = Math.cos(a) * r * 0.72;
+        const py = Math.sin(a) * r * 0.72;
+        if (k === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Inner serene cyan-white node
+      g.fillStyle = '#0f172a';
+      g.beginPath();
+      g.arc(0, 0, r * 0.28, 0, TAU);
+      g.fill();
+      g.fillStyle = '#38bdf8';
+      g.beginPath();
+      g.arc(0, 0, r * 0.14, 0, TAU);
+      g.fill();
+      g.restore();
+      return;
+    }
+
+    if (spriteKey === 'dario_amodei') {
+      g.save();
+      g.scale(pulse, pulse);
+
+      // Blazing terracotta-amber asymmetric starburst crest radiating behind silhouette
+      g.save();
+      g.rotate(ph * 0.2);
+      const rays = 10;
+      for (let k = 0; k < rays; k++) {
+        const a = (k / rays) * TAU;
+        const longRay = k % 2 === 0;
+        const len = r * (longRay ? 1.42 : 1.06);
+        const w = r * (longRay ? 0.14 : 0.09);
+        g.fillStyle = longRay ? '#d97757' : '#f59e0b';
+        g.beginPath();
+        g.moveTo(Math.cos(a) * len, Math.sin(a) * len);
+        g.lineTo(Math.cos(a + 0.35) * w * 2.4, Math.sin(a + 0.35) * w * 2.4);
+        g.lineTo(Math.cos(a - 0.35) * w * 2.4, Math.sin(a - 0.35) * w * 2.4);
+        g.closePath();
+        g.fill();
+      }
+      g.restore();
+
+      // Scholarly obsidian-parchment mantle with warm terracotta trim
+      const robeGrad = g.createLinearGradient(0, -r, 0, r);
+      robeGrad.addColorStop(0, '#431407');
+      robeGrad.addColorStop(0.5, '#1c1917');
+      robeGrad.addColorStop(1, '#292524');
+      g.fillStyle = robeGrad;
+      g.strokeStyle = '#f59e0b';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(0, -r * 0.96);
+      g.lineTo(r * 0.74, -r * 0.34);
+      g.lineTo(r * 0.62, r * 0.94);
+      g.lineTo(0, r * 1.06);
+      g.lineTo(-r * 0.62, r * 0.94);
+      g.lineTo(-r * 0.74, -r * 0.34);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Warm cream-gold starburst crest badge inlaid on chest & brow
+      g.fillStyle = '#fef3c7';
+      drawFourPointStar(g, 0, -r * 0.06, r * 0.56, r * 0.18, 0);
+      g.fill();
+      g.fillStyle = '#d97757';
+      drawFourPointStar(g, 0, -r * 0.06, r * 0.4, r * 0.13, Math.PI / 4);
+      g.fill();
+      g.fillStyle = '#fffbeb';
+      g.beginPath();
+      g.arc(0, -r * 0.06, r * 0.12, 0, TAU);
+      g.fill();
+      g.restore();
+      return;
+    }
+
+    // Fallback for any other custom boss spriteKey: base body + gilded crest
+    drawEnemyBody(g, fallbackShape, r, mainCol, coreCol, ph);
+    g.fillStyle = '#fde68a';
+    drawFourPointStar(g, 0, -r * 1.12, r * 0.32, r * 0.12, ph * 0.4);
+    g.fill();
   }
 
   getRoleEnemyTexture(role: 'treasure_runner' | 'curse_totem' | 'rift_portal'): BakedPropTexture {
@@ -649,6 +1467,644 @@ export class PixiTextureBank {
     };
     this.propCache.set(kind, entry);
     return entry;
+  }
+
+  // ------------------------------------------------------------------ Architectural Map Landmarks
+  /**
+   * Cached HiDPI procedural landmark texture generator themed per `tileStyle`.
+   * Baked ONCE per `(tileStyle, kind)` (at most 36 GPU textures total).
+   */
+  getLandmarkTexture(tileStyle: StageTheme['tileStyle'], kind: LandmarkKind): BakedLandmarkTexture {
+    const key = `${tileStyle}|${kind}`;
+    const hit = this.landmarkCache.get(key);
+    if (hit && !hit.texture.destroyed) return hit;
+    if (hit) this.landmarkCache.delete(key);
+
+    const pal = LANDMARK_PALETTES[tileStyle] ?? LANDMARK_PALETTES.cathedral;
+    const S = 2;
+
+    let w = 68;
+    let h = 96;
+    let shadowOffsetY = 34;
+    let shadowW = 54;
+    let shadowH = 20;
+    let hasGlow = false;
+    let glowOffsetY = -18;
+    let glowRadius = 96;
+    let alpha = 0.9;
+
+    if (kind === 'pillar') {
+      w = 68;
+      h = 100;
+      shadowOffsetY = 38;
+      shadowW = 56;
+      shadowH = 20;
+    } else if (kind === 'lantern') {
+      w = 56;
+      h = 96;
+      shadowOffsetY = 38;
+      shadowW = 38;
+      shadowH = 14;
+      hasGlow = true;
+      glowOffsetY = -20;
+      glowRadius = 115;
+      alpha = 0.94;
+    } else if (kind === 'arch') {
+      w = 118;
+      h = 104;
+      shadowOffsetY = 40;
+      shadowW = 102;
+      shadowH = 24;
+      alpha = 0.88;
+    } else if (kind === 'statue') {
+      w = 80;
+      h = 108;
+      shadowOffsetY = 42;
+      shadowW = 64;
+      shadowH = 22;
+      alpha = 0.9;
+    } else if (kind === 'bench') {
+      w = 88;
+      h = 56;
+      shadowOffsetY = 18;
+      shadowW = 78;
+      shadowH = 18;
+      alpha = 0.88;
+    } else {
+      // mosaic floor inlay
+      w = 128;
+      h = 128;
+      shadowOffsetY = 0;
+      shadowW = 0;
+      shadowH = 0;
+      alpha = 0.62;
+    }
+
+    const c = makeCanvas(w * S, h * S);
+    const g = ctx2d(c);
+    g.scale(S, S);
+    g.translate(w * 0.5, h * 0.5);
+    this.drawLandmarkArt(g, tileStyle, kind, pal);
+
+    const entry: BakedLandmarkTexture = {
+      texture: this.fromCanvas(c),
+      w,
+      h,
+      shadowOffsetY,
+      shadowW,
+      shadowH,
+      glowTint: pal.glowTint,
+      glowOffsetY,
+      glowRadius,
+      hasGlow,
+      alpha,
+    };
+    this.landmarkCache.set(key, entry);
+    return entry;
+  }
+
+  private drawLandmarkArt(
+    g: CanvasRenderingContext2D,
+    style: StageTheme['tileStyle'],
+    kind: LandmarkKind,
+    pal: LandmarkPalette
+  ): void {
+    const strokeDark = '#0d0716';
+
+    if (kind === 'pillar') {
+      // Stepped stone/metallic plinth base
+      g.fillStyle = pal.baseDark;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(-24, 24, 48, 16, 3);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.baseMid;
+      g.beginPath();
+      g.roundRect(-20, 18, 40, 10, 2);
+      g.fill();
+      g.stroke();
+
+      if (style === 'rift') {
+        // Floating fractured obsidian obelisk with hovering crystal shards
+        const obGrad = g.createLinearGradient(-14, -40, 14, 16);
+        obGrad.addColorStop(0, pal.baseLight);
+        obGrad.addColorStop(0.5, pal.baseMid);
+        obGrad.addColorStop(1, pal.baseDark);
+        g.fillStyle = obGrad;
+        g.beginPath();
+        g.moveTo(0, -44);
+        g.lineTo(15, -24);
+        g.lineTo(12, 10);
+        g.lineTo(0, 16);
+        g.lineTo(-12, 10);
+        g.lineTo(-15, -24);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        // Glowing astral fissure
+        g.strokeStyle = pal.trimBright;
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(0, -34);
+        g.lineTo(0, 4);
+        g.stroke();
+        g.fillStyle = pal.accent;
+        drawFourPointStar(g, 0, -14, 6.5, 2.2, 0);
+        g.fill();
+        // Orbiting shard
+        g.fillStyle = pal.trim;
+        g.beginPath();
+        g.moveTo(-22, -20);
+        g.lineTo(-18, -28);
+        g.lineTo(-15, -18);
+        g.closePath();
+        g.fill();
+        g.beginPath();
+        g.moveTo(22, -10);
+        g.lineTo(18, -18);
+        g.lineTo(15, -8);
+        g.closePath();
+        g.fill();
+      } else if (style === 'circuit') {
+        // Neon server monolith rack
+        g.fillStyle = pal.baseMid;
+        g.beginPath();
+        g.roundRect(-16, -38, 32, 60, 3);
+        g.fill();
+        g.stroke();
+        // Side bevels & server blades
+        g.fillStyle = pal.baseDark;
+        g.fillRect(-12, -32, 24, 48);
+        for (let row = 0; row < 6; row++) {
+          const ry = -28 + row * 8;
+          g.fillStyle = row % 2 === 0 ? pal.trim : pal.accent;
+          g.fillRect(-9, ry, 11, 2.6);
+          g.fillStyle = pal.glowCore;
+          g.fillRect(5, ry, 4, 2.6);
+        }
+        // Top antenna fin
+        g.strokeStyle = pal.trimBright;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(0, -38);
+        g.lineTo(0, -46);
+        g.stroke();
+        g.fillStyle = pal.trimBright;
+        g.beginPath();
+        g.arc(0, -46, 2.5, 0, TAU);
+        g.fill();
+      } else if (style === 'lunar') {
+        // Cryo stasis-pod pylon
+        g.fillStyle = pal.baseMid;
+        g.beginPath();
+        g.roundRect(-16, -36, 32, 58, 6);
+        g.fill();
+        g.stroke();
+        // Translucent cryo glass core
+        const glass = g.createLinearGradient(-9, -28, 9, 12);
+        glass.addColorStop(0, pal.glowCore);
+        glass.addColorStop(0.5, pal.accent);
+        glass.addColorStop(1, pal.baseDark);
+        g.fillStyle = glass;
+        g.beginPath();
+        g.roundRect(-9, -26, 18, 36, 4);
+        g.fill();
+        // Silver ribbed bands
+        g.fillStyle = pal.trim;
+        g.fillRect(-18, -32, 36, 4);
+        g.fillRect(-18, -8, 36, 3);
+        g.fillRect(-18, 12, 36, 4);
+      } else {
+        // Cathedral / Abyss / Throne classical fluted column
+        const colGrad = g.createLinearGradient(-15, 0, 15, 0);
+        colGrad.addColorStop(0, pal.baseDark);
+        colGrad.addColorStop(0.32, pal.baseLight);
+        colGrad.addColorStop(0.7, pal.baseMid);
+        colGrad.addColorStop(1, pal.baseDark);
+        g.fillStyle = colGrad;
+        g.beginPath();
+        g.rect(-14, -32, 28, 52);
+        g.fill();
+        g.stroke();
+
+        // Vertical stone fluting lines
+        g.strokeStyle = 'rgba(13, 7, 22, 0.55)';
+        g.lineWidth = 1.4;
+        for (const fx of [-7, 0, 7]) {
+          g.beginPath();
+          g.moveTo(fx, -28);
+          g.lineTo(fx, 18);
+          g.stroke();
+        }
+
+        // Capital crown
+        g.fillStyle = pal.baseLight;
+        g.strokeStyle = strokeDark;
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(-21, -38);
+        g.lineTo(21, -38);
+        g.lineTo(16, -28);
+        g.lineTo(-16, -28);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Brass/coral filigree trim bands
+        g.fillStyle = pal.trim;
+        g.fillRect(-17, -34, 34, 3);
+        g.fillRect(-16, 15, 32, 3);
+        g.fillStyle = pal.trimBright;
+        drawFourPointStar(g, 0, -10, 5.5, 2, 0);
+        g.fill();
+
+        if (style === 'abyss') {
+          // Coral fans sprouting on ruin
+          g.strokeStyle = pal.accent;
+          g.lineWidth = 2.2;
+          g.lineCap = 'round';
+          g.beginPath();
+          g.moveTo(12, 8);
+          g.quadraticCurveTo(22, 2, 24, -8);
+          g.moveTo(16, 4);
+          g.lineTo(24, 4);
+          g.stroke();
+        }
+      }
+      return;
+    }
+
+    if (kind === 'lantern') {
+      // Base pedestal
+      g.fillStyle = pal.baseDark;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.roundRect(-14, 28, 28, 12, 3);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.trim;
+      g.fillRect(-10, 24, 20, 4);
+
+      // Post / stalk
+      g.fillStyle = pal.baseMid;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.roundRect(-4.5, -16, 9, 42, 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.trim;
+      g.fillRect(-6, 4, 12, 3);
+
+      // Lantern glow halo
+      const halo = g.createRadialGradient(0, -22, 2, 0, -22, 24);
+      halo.addColorStop(0, pal.glowCore);
+      halo.addColorStop(0.42, pal.glowMid);
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = halo;
+      g.globalAlpha = 0.65;
+      g.beginPath();
+      g.arc(0, -22, 24, 0, TAU);
+      g.fill();
+      g.globalAlpha = 1;
+
+      if (style === 'throne') {
+        // Imperial brazier cup with flame
+        g.fillStyle = pal.trim;
+        g.strokeStyle = strokeDark;
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(-16, -14);
+        g.quadraticCurveTo(-12, -2, 0, -2);
+        g.quadraticCurveTo(12, -2, 16, -14);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = pal.glowMid;
+        g.beginPath();
+        g.moveTo(-10, -14);
+        g.quadraticCurveTo(-11, -28, 0, -38);
+        g.quadraticCurveTo(11, -28, 10, -14);
+        g.closePath();
+        g.fill();
+        g.fillStyle = pal.glowCore;
+        g.beginPath();
+        g.arc(0, -20, 4.5, 0, TAU);
+        g.fill();
+      } else if (style === 'circuit' || style === 'rift') {
+        // Floating holo/astrolabe beacon rings
+        g.strokeStyle = pal.trim;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(0, -22, 16, 8, style === 'rift' ? 0.35 : 0, 0, TAU);
+        g.stroke();
+        g.fillStyle = pal.glowMid;
+        g.strokeStyle = pal.glowCore;
+        g.lineWidth = 1.4;
+        drawFourPointStar(g, 0, -22, 11, 4.5, 0);
+        g.fill();
+        g.stroke();
+      } else {
+        // Hexagonal cathedral brass lamp / abyssal buoy / lunar solar orb
+        g.fillStyle = pal.glowMid;
+        g.strokeStyle = pal.trim;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(-10, -32);
+        g.lineTo(10, -32);
+        g.lineTo(13, -18);
+        g.lineTo(8, -10);
+        g.lineTo(-8, -10);
+        g.lineTo(-13, -18);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Warm core pane
+        g.fillStyle = pal.glowCore;
+        g.beginPath();
+        g.arc(0, -22, 5.2, 0, TAU);
+        g.fill();
+
+        // Pointed gothic cap finial
+        g.fillStyle = pal.baseDark;
+        g.strokeStyle = pal.trimBright;
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.moveTo(-14, -31);
+        g.lineTo(0, -44);
+        g.lineTo(14, -31);
+        g.closePath();
+        g.fill();
+        g.stroke();
+      }
+      return;
+    }
+
+    if (kind === 'arch') {
+      // Twin flanking piers
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        const px = side * 38;
+        g.fillStyle = pal.baseMid;
+        g.beginPath();
+        g.roundRect(px - 12, -18, 24, 58, 2);
+        g.fill();
+        g.stroke();
+        // Plinth footing
+        g.fillStyle = pal.baseDark;
+        g.beginPath();
+        g.roundRect(px - 15, 32, 30, 12, 2);
+        g.fill();
+        g.stroke();
+        // Trim band
+        g.fillStyle = pal.trim;
+        g.fillRect(px - 13, -14, 26, 3.2);
+        g.fillRect(px - 13, 28, 26, 3);
+      }
+
+      // Archway span
+      g.fillStyle = pal.baseLight;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 2;
+      if (style === 'circuit') {
+        // Cyber gantry bridge arch
+        g.beginPath();
+        g.moveTo(-50, -14);
+        g.lineTo(-34, -40);
+        g.lineTo(34, -40);
+        g.lineTo(50, -14);
+        g.lineTo(34, -14);
+        g.lineTo(24, -28);
+        g.lineTo(-24, -28);
+        g.lineTo(-34, -14);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.strokeStyle = pal.trimBright;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(-30, -34);
+        g.lineTo(30, -34);
+        g.stroke();
+      } else {
+        // Pointed gothic / triumphal / star-gate arch crown
+        g.beginPath();
+        g.moveTo(-50, -14);
+        g.quadraticCurveTo(-44, -44, 0, -48);
+        g.quadraticCurveTo(44, -44, 50, -14);
+        g.lineTo(30, -14);
+        g.quadraticCurveTo(26, -32, 0, -34);
+        g.quadraticCurveTo(-26, -32, -30, -14);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Brass keystone & inner filigree arc
+        g.strokeStyle = pal.trim;
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.moveTo(-36, -16);
+        g.quadraticCurveTo(-32, -38, 0, -41);
+        g.quadraticCurveTo(32, -38, 36, -16);
+        g.stroke();
+      }
+
+      // Keystone crest medallion
+      g.fillStyle = pal.trim;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(0, -48);
+      g.lineTo(7, -38);
+      g.lineTo(0, -29);
+      g.lineTo(-7, -38);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.glowCore;
+      g.beginPath();
+      g.arc(0, -38, 2.4, 0, TAU);
+      g.fill();
+      return;
+    }
+
+    if (kind === 'statue') {
+      // Stepped monument pedestal
+      g.fillStyle = pal.baseDark;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(-28, 26, 56, 18, 3);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.baseMid;
+      g.beginPath();
+      g.roundRect(-22, 10, 44, 18, 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.trim;
+      g.fillRect(-20, 14, 40, 2.5);
+      g.fillRect(-24, 30, 48, 2.5);
+
+      if (style === 'lunar' || style === 'rift') {
+        // Armillary sphere / floating prism monument
+        g.strokeStyle = pal.trim;
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.arc(0, -16, 22, 0, TAU);
+        g.stroke();
+        g.strokeStyle = pal.trimBright;
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.ellipse(0, -16, 22, 9, 0.45, 0, TAU);
+        g.stroke();
+        g.beginPath();
+        g.ellipse(0, -16, 22, 9, -0.45, 0, TAU);
+        g.stroke();
+        g.fillStyle = pal.accent;
+        drawFourPointStar(g, 0, -16, 11, 4, 0);
+        g.fill();
+      } else {
+        // Stylized winged reliquary saintess / guardian bust
+        // Folded stone wings
+        g.fillStyle = pal.baseMid;
+        g.strokeStyle = strokeDark;
+        g.lineWidth = 1.8;
+        for (const side of [-1, 1]) {
+          g.beginPath();
+          g.moveTo(side * 6, -12);
+          g.quadraticCurveTo(side * 30, -34, side * 26, 4);
+          g.lineTo(side * 12, 10);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+        // Draped torso & head
+        g.fillStyle = pal.baseLight;
+        g.beginPath();
+        g.moveTo(-14, 12);
+        g.lineTo(-10, -18);
+        g.lineTo(10, -18);
+        g.lineTo(14, 12);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        g.arc(0, -28, 9.5, 0, TAU);
+        g.fill();
+        g.stroke();
+
+        // Gilded halo / crest star behind head
+        g.strokeStyle = pal.trimBright;
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.arc(0, -30, 15, Math.PI * 1.1, Math.PI * 1.9);
+        g.stroke();
+        g.fillStyle = pal.trimBright;
+        drawFourPointStar(g, 0, -45, 6, 2, 0);
+        g.fill();
+      }
+      return;
+    }
+
+    if (kind === 'bench') {
+      // Decorative stone/iron courtyard bench or console ledge
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 1.8;
+      // Legs
+      g.fillStyle = pal.baseDark;
+      g.fillRect(-32, 4, 10, 16);
+      g.strokeRect(-32, 4, 10, 16);
+      g.fillRect(22, 4, 10, 16);
+      g.strokeRect(22, 4, 10, 16);
+
+      // Backrest
+      g.fillStyle = pal.baseMid;
+      g.beginPath();
+      g.roundRect(-36, -18, 72, 14, 4);
+      g.fill();
+      g.stroke();
+
+      // Seat slab with bevel highlight
+      g.fillStyle = pal.baseLight;
+      g.beginPath();
+      g.roundRect(-40, -4, 80, 11, 3);
+      g.fill();
+      g.stroke();
+      g.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      g.fillRect(-36, -2, 72, 3);
+
+      // Filigree armrests & center crest
+      g.fillStyle = pal.trim;
+      g.fillRect(-38, -12, 6, 14);
+      g.fillRect(32, -12, 6, 14);
+      g.fillRect(-26, -13, 52, 2.2);
+      g.fillStyle = pal.trimBright;
+      drawFourPointStar(g, 0, -11, 5, 1.8, 0);
+      g.fill();
+      return;
+    }
+
+    // 'mosaic' — flat low-contrast ornamental floor medallion (super readable under combat!)
+    const R = 56;
+    g.fillStyle = pal.baseDark;
+    g.globalAlpha = 0.48;
+    g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU + Math.PI / 8;
+      const px = Math.cos(a) * R;
+      const py = Math.sin(a) * R;
+      if (k === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+
+    g.globalAlpha = 0.72;
+    g.strokeStyle = pal.trim;
+    g.lineWidth = 2;
+    g.stroke();
+
+    // Inner concentric geometric rings
+    g.strokeStyle = pal.baseLight;
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.arc(0, 0, R * 0.78, 0, TAU);
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 0, R * 0.44, 0, TAU);
+    g.stroke();
+
+    // 8 radial mosaic spokes
+    g.strokeStyle = pal.trim;
+    g.globalAlpha = 0.52;
+    g.lineWidth = 1.2;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * R * 0.24, Math.sin(a) * R * 0.24);
+      g.lineTo(Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88);
+      g.stroke();
+    }
+
+    // Inlaid diamond/star compass centerpiece
+    g.globalAlpha = 0.65;
+    g.fillStyle = pal.baseMid;
+    g.strokeStyle = pal.trimBright;
+    g.lineWidth = 1.4;
+    drawFourPointStar(g, 0, 0, R * 0.42, R * 0.16, 0);
+    g.fill();
+    g.stroke();
+    g.fillStyle = pal.accent;
+    g.globalAlpha = 0.55;
+    drawFourPointStar(g, 0, 0, R * 0.26, R * 0.1, Math.PI / 4);
+    g.fill();
+    g.globalAlpha = 1;
   }
 
   // ------------------------------------------------------------------ Pickups
@@ -1553,6 +3009,8 @@ export class PixiTextureBank {
     this.stageImages.clear();
     this.playerCache.clear();
     this.enemyCache.clear();
+    this.bossCache.clear();
+    this.landmarkCache.clear();
     this.roleCache.clear();
     this.propCache.clear();
     this.pickupCache.clear();
@@ -1560,6 +3018,10 @@ export class PixiTextureBank {
     this.enemyBulletCache.clear();
     this.orbitalCache.clear();
     this.glyphCache.clear();
+    this.bossManifestUrls.clear();
+    this.customBossImages.clear();
+    this.customBossTextures.clear();
+    this.customBossFlashTextures.clear();
     this.decalTextures = null;
     this.fogTexture = null;
   }

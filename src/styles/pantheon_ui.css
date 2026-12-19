@@ -3765,7 +3765,819 @@ input[type='range']::-moz-range-thumb {
   .hud-speed-btn--boosted,
   .hud-speed-btn--boosted::after,
   .hud-shrine-prompt,
-  .ult-cutin__speedlines::before {
+  .ult-cutin__speedlines::before,
+  .ultra-recipe-row--ready,
+  .boss-loot-modal--legendary {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   HUD Top-Right [TAB] Stats & Recipe Inspector Button
+   ========================================================================== */
+.hud-tab-btn {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 0;
+  clip-path: var(--chamfer-8);
+  background: var(--velvet-surface);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--brass-500), var(--bevel-out);
+  color: var(--brass-200);
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  font-variant-numeric: lining-nums tabular-nums;
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast);
+}
+.hud-tab-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--brass-300), var(--bevel-out);
+  filter: brightness(1.1);
+}
+.hud-tab-btn:active {
+  transform: translateY(0);
+}
+.hud-tab-btn--geared {
+  box-shadow:
+    inset 0 0 0 1px var(--brass-300),
+    0 0 12px rgba(246, 227, 173, 0.24),
+    var(--bevel-out);
+}
+.hud-tab-btn__key {
+  display: inline-grid;
+  place-items: center;
+  height: 18px;
+  padding: 0 5px;
+  background: var(--plate-brass);
+  color: var(--vellum-ink);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  box-shadow: var(--bevel-out);
+}
+.hud-tab-btn__icon {
+  font-size: 0.86rem;
+  line-height: 1;
+}
+.hud-tab-btn__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  background: linear-gradient(180deg, #fff2c2 0%, #d9a94e 100%);
+  color: var(--vellum-ink);
+  font-size: 0.64rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(60, 36, 8, 0.55);
+}
+
+/* ==========================================================================
+   [TAB] Stats, Equipment & ULTRA Recipe Inspector Modal
+   ========================================================================== */
+.tab-inspector {
+  max-width: 1120px;
+  width: min(1120px, calc(100vw - 24px));
+}
+.tab-inspector__header {
+  align-items: center;
+}
+.tab-inspector__identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.tab-inspector__avatar {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: url('./svg/slot_frame.svg') center / 100% 100% no-repeat;
+  overflow: hidden;
+  border-bottom: 2px solid var(--brass-400);
+}
+.tab-inspector__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tab-inspector__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: min(72vh, 680px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.tab-inspector__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: rgba(11, 7, 18, 0.72);
+  box-shadow: inset 0 0 0 1px var(--ui-rule), var(--bevel-in);
+}
+.tab-inspector__section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(217, 181, 106, 0.22);
+}
+.tab-inspector__section-title {
+  margin: 0;
+  font-family: var(--font-engraved);
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass-200);
+}
+.tab-inspector__section-meta {
+  font-size: 0.76rem;
+  color: var(--ui-text-dim);
+}
+
+/* Section 1: Live Stats Grid */
+.inspector-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.inspector-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 10px;
+  background: rgba(20, 11, 30, 0.86);
+  border-left: 2px solid var(--brass-600);
+  box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.2), var(--bevel-in);
+}
+.inspector-stat-card--gold {
+  border-left-color: var(--brass-300);
+}
+.inspector-stat-card--crimson {
+  border-left-color: #e2626c;
+}
+.inspector-stat-card--cyan {
+  border-left-color: #67e8f9;
+}
+.inspector-stat-card--emerald {
+  border-left-color: #4ade80;
+}
+.inspector-stat-card__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--ui-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inspector-stat-card__icon {
+  font-size: 0.8rem;
+  line-height: 1;
+  color: var(--brass-300);
+}
+.inspector-stat-card__value {
+  font-family: var(--font-engraved);
+  font-size: 0.96rem;
+  font-weight: 800;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--vellum-100);
+  letter-spacing: 0.02em;
+}
+.inspector-stat-card--gold .inspector-stat-card__value {
+  color: var(--brass-200);
+}
+
+/* Section 2: Loadout + 4 Temporary Battlefield Gear Slots */
+.tab-inspector__loadout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tab-inspector__loadout-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tab-inspector__empty-inline {
+  font-size: 0.78rem;
+  color: var(--ui-text-faint);
+}
+
+.inspector-gear-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+.inspector-gear-card {
+  --gear-rarity: var(--brass-400);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 11px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gear-rarity) 14%, rgba(22, 12, 32, 0.94)),
+    rgba(11, 7, 18, 0.96)
+  );
+  border-top: 2px solid var(--gear-rarity);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--gear-rarity) 48%, rgba(217, 181, 106, 0.25)),
+    0 0 14px color-mix(in srgb, var(--gear-rarity) 20%, transparent),
+    var(--bevel-in);
+}
+.inspector-gear-card--empty {
+  background: rgba(13, 8, 20, 0.56);
+  border-top: 2px dashed rgba(217, 181, 106, 0.26);
+  box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.16);
+}
+.inspector-gear-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.inspector-gear-card__slot {
+  font-family: var(--font-engraved);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass-300);
+}
+.inspector-gear-card__rarity {
+  padding: 1px 6px;
+  background: color-mix(in srgb, var(--gear-rarity) 22%, rgba(9, 5, 16, 0.9));
+  border: 1px solid var(--gear-rarity);
+  font-family: var(--font-engraved);
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--gear-rarity);
+  letter-spacing: 0.05em;
+}
+.inspector-gear-card__empty-tag {
+  font-family: var(--font-engraved);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: var(--ui-text-faint);
+}
+.inspector-gear-card__empty-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 14px 6px;
+  text-align: center;
+}
+.inspector-gear-card__placeholder {
+  font-size: 1.35rem;
+  opacity: 0.34;
+}
+.inspector-gear-card__hint {
+  font-size: 0.74rem;
+  color: var(--ui-text-faint);
+}
+.inspector-gear-card__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.inspector-gear-card__icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+  background: url('./svg/slot_frame.svg') center / 100% 100% no-repeat;
+  border-bottom: 2px solid var(--gear-rarity);
+}
+.inspector-gear-card__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.inspector-gear-card__name {
+  font-family: var(--font-engraved);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--vellum-100);
+  line-height: 1.25;
+}
+.inspector-gear-card__flavor {
+  font-family: var(--font-flavour);
+  font-style: italic;
+  font-size: 0.74rem;
+  color: var(--ui-text-dim);
+  line-height: 1.25;
+}
+.inspector-gear-card__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(217, 181, 106, 0.16);
+}
+.inspector-gear-stat-chip {
+  padding: 2px 6px;
+  background: rgba(13, 8, 22, 0.88);
+  border: 1px solid rgba(217, 181, 106, 0.28);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: #bbf7d0;
+}
+
+/* Section 3: ULTRA Evolution Recipe Matrix */
+.ultra-recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ultra-recipe-row {
+  --recipe-accent: var(--brass-400);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(16, 10, 26, 0.86);
+  border-left: 3px solid rgba(217, 181, 106, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.2);
+}
+.ultra-recipe-row--unlocked {
+  border-left-color: var(--recipe-accent);
+  box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.32);
+}
+.ultra-recipe-row--locked {
+  opacity: 0.74;
+  background: rgba(11, 7, 18, 0.72);
+  border-left-color: rgba(154, 126, 76, 0.32);
+}
+.ultra-recipe-row--ready {
+  border-left-color: #67e8f9;
+  background: linear-gradient(90deg, rgba(14, 72, 92, 0.5), rgba(36, 20, 52, 0.92));
+  box-shadow:
+    inset 0 0 0 1px rgba(103, 232, 249, 0.75),
+    0 0 14px rgba(56, 189, 248, 0.28);
+  animation: recipeReadyPulse 1.6s ease-in-out infinite alternate;
+}
+@keyframes recipeReadyPulse {
+  from {
+    box-shadow:
+      inset 0 0 0 1px rgba(103, 232, 249, 0.55),
+      0 0 8px rgba(56, 189, 248, 0.18);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 1px rgba(246, 227, 173, 0.9),
+      0 0 18px rgba(103, 232, 249, 0.38);
+  }
+}
+.ultra-recipe-row--evolved {
+  border-left-color: var(--brass-200);
+  background: linear-gradient(90deg, rgba(184, 144, 74, 0.28), rgba(28, 16, 40, 0.92));
+  box-shadow:
+    inset 0 0 0 1px var(--brass-300),
+    0 0 14px rgba(246, 227, 173, 0.3);
+}
+.ultra-recipe-row__formula {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.ultra-recipe-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: rgba(9, 5, 16, 0.78);
+  border: 1px solid rgba(217, 181, 106, 0.22);
+  font-size: 0.74rem;
+  color: var(--ui-text-dim);
+}
+.ultra-recipe-node--owned {
+  border-color: var(--brass-400);
+  background: rgba(48, 26, 62, 0.84);
+  color: var(--vellum-100);
+}
+.ultra-recipe-node--ultra {
+  border-color: rgba(246, 227, 173, 0.45);
+  background: rgba(70, 44, 14, 0.42);
+  color: var(--brass-200);
+  font-family: var(--font-engraved);
+  font-weight: 700;
+}
+.ultra-recipe-node__icon {
+  font-size: 0.82rem;
+  line-height: 1;
+}
+.ultra-recipe-node__name {
+  white-space: nowrap;
+}
+.ultra-recipe-node__lv {
+  padding: 0 4px;
+  background: rgba(246, 227, 173, 0.16);
+  color: var(--brass-200);
+  font-family: var(--font-engraved);
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+.ultra-recipe-row__op {
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: var(--brass-500);
+}
+.ultra-recipe-row__op--arrow {
+  color: var(--brass-300);
+}
+.ultra-recipe-row__badge {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  clip-path: var(--chamfer-8);
+  font-family: var(--font-engraved);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: rgba(14, 9, 24, 0.9);
+  border: 1px solid rgba(217, 181, 106, 0.32);
+  color: var(--ui-text-dim);
+}
+.ultra-recipe-row--evolved .ultra-recipe-row__badge {
+  background: var(--plate-brass);
+  border: none;
+  color: var(--vellum-ink);
+  box-shadow: var(--bevel-out);
+}
+.ultra-recipe-row--ready .ultra-recipe-row__badge {
+  background: linear-gradient(180deg, #e0f2fe 0%, #38bdf8 100%);
+  border: none;
+  color: #062133;
+  box-shadow: var(--bevel-out);
+}
+.ultra-recipe-row--unlocked .ultra-recipe-row__badge {
+  border-color: rgba(79, 143, 128, 0.65);
+  color: #bbf7d0;
+  background: rgba(20, 56, 48, 0.55);
+}
+
+/* ==========================================================================
+   Boss Loot Modal (Temporary Battlefield Gear: Equip vs Sell)
+   ========================================================================== */
+.boss-loot-modal {
+  --loot-rarity: var(--brass-400);
+  max-width: 640px;
+  width: min(640px, calc(100vw - 24px));
+  box-shadow:
+    0 0 36px color-mix(in srgb, var(--loot-rarity) 30%, transparent),
+    var(--drop);
+}
+.boss-loot-modal--legendary {
+  animation: bossLootLegendGlow 1.8s ease-in-out infinite alternate;
+}
+@keyframes bossLootLegendGlow {
+  from {
+    box-shadow:
+      0 0 28px color-mix(in srgb, var(--loot-rarity) 32%, transparent),
+      var(--drop);
+  }
+  to {
+    box-shadow:
+      0 0 46px color-mix(in srgb, var(--loot-rarity) 54%, transparent),
+      var(--drop);
+  }
+}
+.boss-loot-modal__header {
+  border-bottom: 1px solid color-mix(in srgb, var(--loot-rarity) 48%, rgba(217, 181, 106, 0.25));
+}
+.boss-loot-modal__title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.boss-loot-modal__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.boss-loot-tier-badge {
+  padding: 2px 9px;
+  clip-path: var(--chamfer-8);
+  background: color-mix(in srgb, var(--loot-rarity) 24%, rgba(12, 7, 20, 0.94));
+  box-shadow: inset 0 0 0 1px var(--loot-rarity);
+  color: var(--loot-rarity);
+  font-family: var(--font-engraved);
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.boss-loot-slot-badge,
+.boss-loot-temp-badge {
+  padding: 2px 8px;
+  background: rgba(16, 10, 26, 0.88);
+  border: 1px solid rgba(217, 181, 106, 0.34);
+  font-family: var(--font-engraved);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-200);
+}
+.boss-loot-temp-badge {
+  border-color: rgba(103, 232, 249, 0.45);
+  color: #bae6fd;
+}
+.boss-loot-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.boss-loot-bonus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 12px;
+  background: linear-gradient(90deg, rgba(184, 144, 74, 0.22), rgba(74, 48, 16, 0.35), rgba(184, 144, 74, 0.22));
+  border: 1px solid rgba(246, 227, 173, 0.55);
+  font-family: var(--font-engraved);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--brass-200);
+}
+.boss-loot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--loot-rarity) 16%, rgba(24, 13, 36, 0.95)),
+    rgba(11, 7, 18, 0.96)
+  );
+  border-top: 3px solid var(--loot-rarity);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--loot-rarity) 58%, rgba(217, 181, 106, 0.3)),
+    var(--bevel-in);
+}
+.boss-loot-card__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.boss-loot-card__icon {
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.75rem;
+  background: url('./svg/slot_frame.svg') center / 100% 100% no-repeat;
+  border-bottom: 2px solid var(--loot-rarity);
+}
+.boss-loot-card__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.boss-loot-card__name {
+  font-family: var(--font-engraved);
+  font-size: 1.08rem;
+  font-weight: 900;
+  color: var(--vellum-100);
+  letter-spacing: 0.04em;
+}
+.boss-loot-card__flavor {
+  margin: 0;
+  font-family: var(--font-flavour);
+  font-style: italic;
+  font-size: 0.88rem;
+  color: var(--ui-text-dim);
+  line-height: 1.35;
+}
+.boss-loot-card__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(217, 181, 106, 0.22);
+}
+.boss-loot-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(12, 7, 20, 0.82);
+  border: 1px solid rgba(217, 181, 106, 0.22);
+}
+.boss-loot-stat-row__label {
+  font-size: 0.78rem;
+  color: var(--ui-text-dim);
+}
+.boss-loot-stat-row__val {
+  font-family: var(--font-engraved);
+  font-size: 0.86rem;
+  font-weight: 800;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: #bbf7d0;
+}
+
+/* Comparison panel */
+.boss-loot-compare {
+  --equipped-rarity: var(--brass-400);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  background: rgba(12, 7, 20, 0.84);
+  border-left: 3px solid var(--equipped-rarity);
+  box-shadow: inset 0 0 0 1px rgba(217, 181, 106, 0.28), var(--bevel-in);
+}
+.boss-loot-compare__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(217, 181, 106, 0.18);
+}
+.boss-loot-compare__title {
+  font-family: var(--font-engraved);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--brass-300);
+}
+.boss-loot-compare__current {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--vellum-100);
+}
+.boss-loot-compare__rarity {
+  padding: 1px 6px;
+  border: 1px solid var(--equipped-rarity);
+  color: var(--equipped-rarity);
+  font-family: var(--font-engraved);
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+.boss-loot-compare__deltas {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.boss-loot-compare__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 76px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.boss-loot-compare__label {
+  color: var(--ui-text-dim);
+}
+.boss-loot-compare__values {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.boss-loot-compare__old {
+  color: var(--ui-text-faint);
+}
+.boss-loot-compare__arrow {
+  color: var(--brass-500);
+  font-size: 0.72rem;
+}
+.boss-loot-compare__new {
+  color: var(--vellum-100);
+  font-weight: 700;
+}
+.boss-loot-delta {
+  text-align: right;
+  font-family: var(--font-engraved);
+  font-size: 0.78rem;
+  font-weight: 900;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.boss-loot-delta--up {
+  color: #4ade80;
+}
+.boss-loot-delta--down {
+  color: #fb7185;
+}
+.boss-loot-delta--flat {
+  color: var(--ui-text-faint);
+}
+.boss-loot-compare__refund {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(217, 181, 106, 0.16);
+  font-size: 0.76rem;
+  color: var(--brass-200);
+}
+.boss-loot-modal__footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.boss-loot-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  font-size: 0.82rem;
+}
+.boss-loot-action-btn__keys {
+  padding: 2px 6px;
+  background: rgba(13, 8, 22, 0.78);
+  border: 1px solid rgba(246, 227, 173, 0.42);
+  color: var(--brass-200);
+  font-family: var(--font-engraved);
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.boss-loot-action-btn--equip .boss-loot-action-btn__keys {
+  background: rgba(46, 32, 20, 0.85);
+  border-color: rgba(46, 32, 20, 0.5);
+  color: #fff2c2;
+}
+
+.fx-reduced .ultra-recipe-row--ready,
+.fx-reduced .boss-loot-modal--legendary {
+  animation: none;
+}
+
+@media (max-width: 960px) {
+  .inspector-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .inspector-gear-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ultra-recipe-grid {
+    grid-template-columns: 1fr;
+  }
+  .tab-inspector__loadout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .hud-tab-btn {
+    padding: 0 7px;
+    gap: 4px;
+  }
+  .inspector-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inspector-gear-grid {
+    grid-template-columns: 1fr;
+  }
+  .boss-loot-card__stats,
+  .boss-loot-modal__footer {
+    grid-template-columns: 1fr;
+  }
+  .ultra-recipe-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

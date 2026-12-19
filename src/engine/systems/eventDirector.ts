@@ -57,6 +57,8 @@ export class EventDirector {
   private queue: ScheduledEvent[] = [];
   private qi = 0;
   private seq = 0;
+  private randomCooldownSec = 70;
+  private lastRandomEventId = '';
   private readonly events: Map<string, GameEventDef>;
   private readonly telegraphs: TelegraphSystem;
   private readonly hazards: HazardDirector;
@@ -105,6 +107,29 @@ export class EventDirector {
       const nextBossAt = (Math.floor(t / BOSS_INTERVAL_SEC) + 1) * BOSS_INTERVAL_SEC;
       if (t + def.durationSec > nextBossAt - 5) continue;
       this.start(def, host);
+      this.lastRandomEventId = def.id;
+      this.randomCooldownSec = Math.max(this.randomCooldownSec, 60 + host.rng() * 60);
+    }
+
+    // ---- dynamic random battlefield events (every 60-120s) ----
+    if (allowNew && this.active.length === 0) {
+      this.randomCooldownSec -= dt;
+      if (this.randomCooldownSec <= 0 && !isNearBossMoment(t, this.clearance)) {
+        const nextScheduled = this.qi < this.queue.length ? this.queue[this.qi] : null;
+        const scheduledSoon = nextScheduled !== null && nextScheduled.atSec - t < 35;
+        if (!scheduledSoon) {
+          const nextBossAt = (Math.floor(t / BOSS_INTERVAL_SEC) + 1) * BOSS_INTERVAL_SEC;
+          const picked = this.pickRandomEvent(t, nextBossAt, host, true);
+          if (picked) {
+            this.start(picked, host);
+            this.lastRandomEventId = picked.id;
+            this.randomCooldownSec = 60 + host.rng() * 60;
+          } else {
+            // Re-check cleanly after a short interval if nothing fits before the next boss
+            this.randomCooldownSec = 5;
+          }
+        }
+      }
     }
 
     // ---- run active events ----
@@ -556,10 +581,56 @@ export class EventDirector {
     ev.shrine = null;
   }
 
+  /** Immediately triggers a weighted random battlefield event (for QA / debug testing). */
+  triggerRandomNow(host: EventHost): GameEventDef | null {
+    const t = host.elapsed();
+    let picked = this.pickRandomEvent(t, Infinity, host, true);
+    if (!picked) {
+      picked = this.pickRandomEvent(Infinity, Infinity, host, false);
+    }
+    if (!picked) return null;
+    this.start(picked, host);
+    this.lastRandomEventId = picked.id;
+    this.randomCooldownSec = 60 + host.rng() * 60;
+    return picked;
+  }
+
+  private pickRandomEvent(
+    t: number,
+    nextBossAt: number,
+    host: EventHost,
+    respectTiming: boolean
+  ): GameEventDef | null {
+    const candidates: GameEventDef[] = [];
+    for (const def of this.events.values()) {
+      if (respectTiming) {
+        if ((def.minElapsedSec ?? 0) > t) continue;
+        if (Number.isFinite(nextBossAt) && t + def.durationSec > nextBossAt - 6) continue;
+      }
+      candidates.push(def);
+    }
+    if (candidates.length === 0) return null;
+    const pool =
+      candidates.length > 1
+        ? candidates.filter((d) => d.id !== this.lastRandomEventId)
+        : candidates;
+    const finalPool = pool.length > 0 ? pool : candidates;
+    let total = 0;
+    for (const d of finalPool) total += Math.max(0.01, d.weight ?? 1);
+    let r = host.rng() * total;
+    for (const d of finalPool) {
+      r -= Math.max(0.01, d.weight ?? 1);
+      if (r <= 0) return d;
+    }
+    return finalPool[finalPool.length - 1];
+  }
+
   clear(): void {
     this.active.length = 0;
     this.hud.length = 0;
     this.objects.length = 0;
     this.latest = null;
+    this.randomCooldownSec = 70;
+    this.lastRandomEventId = '';
   }
 }

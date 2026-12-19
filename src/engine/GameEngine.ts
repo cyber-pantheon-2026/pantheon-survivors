@@ -1,4 +1,5 @@
 import { getStageGoldScale } from '../data/account';
+import { rollBattlefieldGear } from '../data/battlefieldGear';
 import { computeShopBonuses, type ShopBonuses } from '../data/shop';
 import { ENEMY_ARCHETYPES } from '../data/stages';
 import { computeTalentBonuses, type ComputedTalentBonuses } from '../data/talents';
@@ -11,13 +12,17 @@ import {
   GAME_SPEED_TIERS,
   type ActivePassiveSlot,
   type ActiveWeaponSlot,
+  type BattlefieldGearItem,
+  type BattlefieldGearSlot,
   type BattlefieldShopItem,
   type BattlefieldShopItemId,
   type BossDef,
+  type BossLootOffer,
   type BossWarningInfo,
   type CharacterDef,
   type ChestReward,
   type ChestRewardItem,
+  type ChestTier,
   type DamageOriginInfo,
   type DestructiblePropEntity,
   type DifficultyRampDef,
@@ -38,6 +43,7 @@ import {
   type PerfStats,
   type PickupEntity,
   type PickupKind,
+  type PlayerStatsSnapshot,
   type ProjectileEntity,
   type PropKind,
   type RewardChestDef,
@@ -86,10 +92,13 @@ export interface GameEngineCallbacks {
   onRunEnd: (result: RunResult) => void;
   /** Reward chest opened: engine pauses until acknowledgeChest(). Absent = auto-continue. */
   onChestOpen?: (reward: ChestReward) => void;
+  /** Boss chest gear drop offer: engine pauses until resolveBossLoot(). */
+  onBossLootOffer?: (offer: BossLootOffer | null) => void;
 }
 
 interface EffectiveStats {
   maxHp: number;
+  flatAttack: number;
   moveSpeed: number;
   mightMul: number;
   armor: number;
@@ -446,6 +455,11 @@ export class GameEngine {
   private awaitingUpgrade = false;
   private awaitingChest = false;
   private battlefieldShopOpen = false;
+  private inspectorOpen = false;
+  private pendingBossLoot: BossLootOffer | null = null;
+  private equippedGear: Partial<Record<BattlefieldGearSlot, BattlefieldGearItem>> = {};
+  private gearUidSeq = 1;
+  private lastDefeatedBossName?: LocalizedText;
   private ended = false;
   private destroyed = false;
   private speedMultiplier: GameSpeedMultiplier = 1;
@@ -933,7 +947,102 @@ export class GameEngine {
   }
 
   public isPaused(): boolean {
-    return this.userPaused || this.awaitingUpgrade || this.awaitingChest || this.battlefieldShopOpen;
+    return (
+      this.userPaused ||
+      this.awaitingUpgrade ||
+      this.awaitingChest ||
+      this.battlefieldShopOpen ||
+      this.inspectorOpen ||
+      Boolean(this.pendingBossLoot)
+    );
+  }
+
+  public setInspectorOpen(open: boolean): void {
+    this.inspectorOpen = Boolean(open);
+    if (this.inspectorOpen) {
+      this.clearInputs();
+    } else {
+      this.lastFrameMs = performance.now();
+    }
+    this.emitHud();
+  }
+
+  public getPlayerStatsSnapshot(): PlayerStatsSnapshot {
+    const stats = this.computeStats();
+    const gearClone: Partial<Record<BattlefieldGearSlot, BattlefieldGearItem>> = {};
+    for (const slotKey in this.equippedGear) {
+      const item = this.equippedGear[slotKey as BattlefieldGearSlot];
+      if (item) {
+        gearClone[slotKey as BattlefieldGearSlot] = { ...item, stats: { ...item.stats } };
+      }
+    }
+    return {
+      hp: Math.max(0, Math.round(this.hp)),
+      maxHp: stats.maxHp,
+      flatAttack: Math.round(stats.flatAttack),
+      mightPct: Math.round(stats.mightMul * 100),
+      moveSpeed: Math.round(stats.moveSpeed),
+      critPct: Math.round(stats.critChance * 100),
+      armor: Math.round(stats.armor),
+      cooldownRedPct: Math.max(0, Math.round((1 - stats.cooldownMul) * 100)),
+      areaPct: Math.round(stats.areaMul * 100),
+      pickupRadius: Math.round(stats.pickupRadius),
+      hpRegen: Math.round(stats.hpRegen * 10) / 10,
+      goldGainPct: Math.round(stats.goldGainMul * 100),
+      xpGainPct: Math.round(stats.xpGainMul * 100),
+      projectileBonus: stats.projectileBonus,
+      equippedGear: gearClone,
+    };
+  }
+
+  public resolveBossLoot(action: 'equip' | 'sell'): void {
+    const offer = this.pendingBossLoot;
+    if (!offer) return;
+    const prevMaxHp = this.maxHp;
+    let totalGoldAdded = Math.max(0, Math.round(offer.bonusGold));
+    this.goldCollected += totalGoldAdded;
+
+    if (action === 'equip' && offer.gear) {
+      const prev = this.equippedGear[offer.gear.slot];
+      if (prev) {
+        const refund = Math.round(prev.sellGold * 0.5);
+        this.goldCollected += refund;
+        totalGoldAdded += refund;
+      }
+      this.equippedGear[offer.gear.slot] = offer.gear;
+      this.statsCache = null;
+      const stats = this.computeStats();
+      this.maxHp = stats.maxHp;
+      if (this.maxHp > prevMaxHp) {
+        const diff = this.maxHp - prevMaxHp;
+        this.hp = Math.min(this.maxHp, this.hp + diff);
+        this.fx.damage.spawn(this.playerX, this.playerY - 26, diff, {
+          tier: 'heal',
+          prefix: '+',
+          suffix: ' HP',
+        });
+      }
+      soundEngine.playChest();
+    } else if (action === 'sell' && offer.gear) {
+      const sellAmt = Math.max(0, Math.round(offer.gear.sellGold));
+      this.goldCollected += sellAmt;
+      totalGoldAdded += sellAmt;
+      soundEngine.playGold();
+    }
+
+    if (totalGoldAdded > 0) {
+      this.fx.damage.spawn(this.playerX, this.playerY - 40, totalGoldAdded, {
+        tier: 'gold',
+        prefix: '+',
+        suffix: ' G',
+      });
+    }
+
+    this.pendingBossLoot = null;
+    this.callbacks.onBossLootOffer?.(null);
+    this.lastFrameMs = performance.now();
+    this.continueDrafts();
+    this.emitHud();
   }
 
   public getGameSpeed(): GameSpeedMultiplier {
@@ -1115,7 +1224,7 @@ export class GameEngine {
 
     if (ult.id === 'twin_star_supernova') {
       const radius = 520;
-      const blastDmg = Math.max(40, Math.round((220 + this.flatAttack * 4) * powerScale));
+      const blastDmg = Math.max(40, Math.round((220 + stats.flatAttack * 4) * powerScale));
       this.pushEffect('ult_supernova', this.playerX, this.playerY, 0, radius, Math.PI * 2, 0.95, ult.color, ult.accentColor);
       const out = this.scratchB;
       const n = this.hash.query(this.playerX, this.playerY, radius, out);
@@ -1133,7 +1242,7 @@ export class GameEngine {
 
       // Radial homing star bolts burst
       const boltCount = 12;
-      const boltDmg = Math.max(20, Math.round((72 + this.flatAttack * 2) * powerScale));
+      const boltDmg = Math.max(20, Math.round((72 + stats.flatAttack * 2) * powerScale));
       const nT = this.findNearestEnemies(boltCount, 640);
       const targets = this.targetsOut;
       for (let i = 0; i < boltCount; i++) {
@@ -1189,8 +1298,8 @@ export class GameEngine {
     } else if (ult.id === 'white_dragon_judgment') {
       const radius = 560;
       const facingAngle = Math.atan2(this.faceY, this.faceX);
-      const blastDmg = Math.max(50, Math.round((260 + this.flatAttack * 4) * powerScale));
-      const burnDps = Math.max(18, Math.round((62 + this.flatAttack * 1.5) * powerScale));
+      const blastDmg = Math.max(50, Math.round((260 + stats.flatAttack * 4) * powerScale));
+      const burnDps = Math.max(18, Math.round((62 + stats.flatAttack * 1.5) * powerScale));
 
       this.pushEffect(
         'ult_dragon_judgment',
@@ -1220,7 +1329,7 @@ export class GameEngine {
       this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
 
       // 8 piercing dragon_waves in a radial starburst
-      const waveDmg = Math.max(35, Math.round((145 + this.flatAttack * 2.5) * powerScale));
+      const waveDmg = Math.max(35, Math.round((145 + stats.flatAttack * 2.5) * powerScale));
       for (let i = 0; i < 8; i++) {
         const a = facingAngle + (i * Math.PI * 2) / 8;
         this.pushProjectile(
@@ -1264,7 +1373,7 @@ export class GameEngine {
       );
     } else if (ult.id === 'sacred_codex_sanctuary') {
       const radius = 460;
-      const smiteDmg = Math.max(40, Math.round((210 + this.flatAttack * 3.5) * powerScale));
+      const smiteDmg = Math.max(40, Math.round((210 + stats.flatAttack * 3.5) * powerScale));
 
       this.pushEffect(
         'ult_codex_sanctuary',
@@ -1348,7 +1457,7 @@ export class GameEngine {
         ult.accentColor
       );
       if (ef) {
-        ef.damage = Math.max(40, Math.round((195 + this.flatAttack * 3.5) * powerScale));
+        ef.damage = Math.max(40, Math.round((195 + stats.flatAttack * 3.5) * powerScale));
         ef.tickTimer = 0.2;
       }
 
@@ -1798,7 +1907,32 @@ export class GameEngine {
       if (b.areaMul) passiveAreaMul += b.areaMul * lv;
     }
 
-    const totalCooldownRed = clamp(this.talentBonuses.cooldownRed + passiveCooldownRed, 0, 0.65);
+    let gearFlatAttack = 0;
+    let gearMightMul = 0;
+    let gearMaxHp = 0;
+    let gearMoveSpeed = 0;
+    let gearCritChance = 0;
+    let gearArmor = 0;
+    let gearCooldownRed = 0;
+    let gearPickupRadius = 0;
+    let gearGoldGainMul = 0;
+
+    for (const slotKey in this.equippedGear) {
+      const item = this.equippedGear[slotKey as BattlefieldGearSlot];
+      if (!item) continue;
+      const gs = item.stats;
+      if (gs.flatAttack) gearFlatAttack += gs.flatAttack;
+      if (gs.mightMul) gearMightMul += gs.mightMul;
+      if (gs.maxHp) gearMaxHp += gs.maxHp;
+      if (gs.moveSpeed) gearMoveSpeed += gs.moveSpeed;
+      if (gs.critChance) gearCritChance += gs.critChance;
+      if (gs.armor) gearArmor += gs.armor;
+      if (gs.cooldownRed) gearCooldownRed += gs.cooldownRed;
+      if (gs.pickupRadius) gearPickupRadius += gs.pickupRadius;
+      if (gs.goldGainMul) gearGoldGainMul += gs.goldGainMul;
+    }
+
+    const totalCooldownRed = clamp(this.talentBonuses.cooldownRed + passiveCooldownRed + gearCooldownRed, 0, 0.65);
     const frenzyMoveMul = this.frenzyTimer > 0 ? 1.35 : 1;
     const frenzyCdMul = this.frenzyTimer > 0 ? 1 / 1.35 : 1;
     const overdriveCdMul = this.overdriveTimer > 0 ? 1 / 1.45 : 1;
@@ -1806,25 +1940,35 @@ export class GameEngine {
     const magnetMul = this.magnetBoostTimer > 0 ? 2 : 1;
 
     this.statsCache = {
-      maxHp: Math.round((base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) * (1 + passiveMaxHpMul)) + this.flatMaxHp,
-      moveSpeed: base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul + this.flatSpeed,
-      mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight,
-      armor: base.armor + this.talentBonuses.armor + this.flatArmor,
+      maxHp:
+        Math.round((base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) * (1 + passiveMaxHpMul)) +
+        this.flatMaxHp +
+        gearMaxHp,
+      flatAttack: this.flatAttack + gearFlatAttack,
+      moveSpeed:
+        base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul +
+        this.flatSpeed +
+        gearMoveSpeed,
+      mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight + gearMightMul,
+      armor: base.armor + this.talentBonuses.armor + this.flatArmor + gearArmor,
       cooldownMul: Math.max(0.2, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul),
       areaMul: base.areaMul + passiveAreaMul,
-      pickupRadius: base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul + this.flatPickup,
+      pickupRadius:
+        base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul +
+        this.flatPickup +
+        gearPickupRadius,
       hpRegen: base.hpRegen + passiveHpRegen,
-      goldGainMul: (1 + this.talentBonuses.goldGainMul + passiveGoldGain) * this.shopBonuses.goldRunMul,
+      goldGainMul: (1 + this.talentBonuses.goldGainMul + passiveGoldGain + gearGoldGainMul) * this.shopBonuses.goldRunMul,
       xpGainMul: (1 + passiveXpGain + this.shopBonuses.startingXpBonus) * this.shopBonuses.xpRunMul,
       projectileBonus: base.projectileBonus + overdriveProj,
-      critChance: clamp(passiveCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus, 0, 0.85),
+      critChance: clamp(passiveCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus + gearCritChance, 0, 0.85),
     };
     return this.statsCache;
   }
 
   /** Opens the next queued draft if nothing else is blocking. */
   private continueDrafts(): void {
-    if (this.ended || this.awaitingChest || this.awaitingUpgrade) return;
+    if (this.ended || this.awaitingChest || this.awaitingUpgrade || this.pendingBossLoot) return;
     if (this.pendingDrafts > 0) {
       this.pendingDrafts -= 1;
       this.triggerUpgradeDraft();
@@ -2610,6 +2754,7 @@ export class GameEngine {
     const e = rt.enemy;
     const isFinal = rt.kind === 'final';
     this.bossesDefeated += 1;
+    this.lastDefeatedBossName = rt.def.name;
     this.addCameraShake(isFinal ? 16 : 10);
     this.triggerScreenFlash('#f7dfa4', isFinal ? 0.5 : 0.35);
     this.fx.onBossKilled(e.x, e.y, isFinal, rt.def.color);
@@ -2704,6 +2849,7 @@ export class GameEngine {
     e.role = undefined;
     e.bossKind = undefined;
     e.bossId = undefined;
+    (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey = undefined;
     e.phase = undefined;
     e.phaseCount = undefined;
     e.phaseFlash = undefined;
@@ -3223,7 +3369,7 @@ export class GameEngine {
       }
     }
 
-    const orbDamage = Math.max(1, Math.round((spec.damage + this.flatAttack) * 0.72 * this.getWeaponDamageMul(def, stats)));
+    const orbDamage = Math.max(1, Math.round((spec.damage + stats.flatAttack) * 0.72 * this.getWeaponDamageMul(def, stats)));
     const out = this.scratchA;
     for (let i = 0; i < this.orbitals.length; i++) {
       const o = this.orbitals[i];
@@ -3276,7 +3422,7 @@ export class GameEngine {
     this.sanctuaryTickTimer -= dt;
     const tick = this.sanctuaryTickTimer <= 0;
     if (tick) this.sanctuaryTickTimer = isUltra ? 0.3 : 0.38;
-    const tickDmg = Math.max(1, Math.round((spec.damage + this.flatAttack) * 0.62 * this.getWeaponDamageMul(def, stats)));
+    const tickDmg = Math.max(1, Math.round((spec.damage + stats.flatAttack) * 0.62 * this.getWeaponDamageMul(def, stats)));
     for (let i = 0; i < n; i++) {
       const e = out[i];
       if (e.hp <= 0) continue;
@@ -3395,7 +3541,7 @@ export class GameEngine {
     stats: EffectiveStats,
     isUltra = false
   ): void {
-    const dmg = Math.max(1, Math.round((spec.damage + this.flatAttack) * this.getWeaponDamageMul(def, stats)));
+    const dmg = Math.max(1, Math.round((spec.damage + stats.flatAttack) * this.getWeaponDamageMul(def, stats)));
     const count = Math.max(1, spec.count + stats.projectileBonus);
     const areaScale = spec.area * stats.areaMul * (isUltra ? 1.1 : 1);
     const accent = isUltra ? '#fde047' : def.accentColor;
@@ -4564,7 +4710,7 @@ export class GameEngine {
       const reflectR = 175 * stats.areaMul;
       const reflectDmg = Math.max(
         15,
-        Math.round((aegisSpec.damage + this.flatAttack) * 1.65 * this.getWeaponDamageMul(aegisDef, stats))
+        Math.round((aegisSpec.damage + stats.flatAttack) * 1.65 * this.getWeaponDamageMul(aegisDef, stats))
       );
       this.shieldRechargeTimer = Math.max(this.shieldRechargeTimer, Math.max(4.0, 8.5 - aegisLv * 0.7));
 
@@ -4968,6 +5114,36 @@ export class GameEngine {
     if (!def) return;
     this.chestsOpened += 1;
     const stats = this.computeStats();
+
+    // Boss chests: ~72% Temporary Battlefield Gear offer (Equip vs Sell), ~28% Direct Skill Upgrade chest
+    if (
+      (chestId.startsWith('chest_boss_') || def.id.startsWith('chest_boss_')) &&
+      this.callbacks.onBossLootOffer &&
+      !this.stress &&
+      this.rng() < 0.72
+    ) {
+      const gear = rollBattlefieldGear(def.tier, this.rng, `gear_${this.gearUidSeq++}`);
+      const bonusGold = Math.round((45 + this.stage.index * 15) * stats.goldGainMul);
+      this.pendingBossLoot = {
+        id: gear.uid,
+        tier: def.tier,
+        sourceBossName: this.lastDefeatedBossName,
+        kind: 'gear',
+        gear,
+        currentlyEquipped: this.equippedGear[gear.slot] ?? null,
+        bonusGold,
+      };
+      soundEngine.playChest();
+      this.triggerScreenFlash(gear.color || def.color, 0.35);
+      this.addCameraShake(6);
+      this.pushEffect('chest_burst', this.playerX, this.playerY, 0, 210, Math.PI * 2, 0.55, gear.color || def.color, '#fbbf24');
+      this.fx.onChestOpen(x, y, def.tier);
+      this.clearInputs();
+      this.callbacks.onBossLootOffer(this.pendingBossLoot);
+      this.emitHud();
+      return;
+    }
+
     const items: ChestRewardItem[] = [];
     const prevMaxHp = this.maxHp;
 
@@ -5303,6 +5479,7 @@ export class GameEngine {
       gameSpeed: this.speedMultiplier,
       unlockedSpeeds: [...this.unlockedSpeeds],
       lastDamageOrigin: this.damageOriginTimer > 0 && this.lastDamageOrigin ? { ...this.lastDamageOrigin } : null,
+      equippedGearCount: Object.keys(this.equippedGear).length,
     });
   }
 
@@ -5540,6 +5717,53 @@ export class GameEngine {
         return this.getDraftState();
       },
       getDraftState: () => this.getDraftState(),
+      triggerBossLoot: (tier?: ChestTier) => {
+        if (this.ended) return null;
+        const resolvedTier: ChestTier = tier ?? 'epic';
+        const stats = this.computeStats();
+        const gear = rollBattlefieldGear(resolvedTier, this.rng, `gear_${this.gearUidSeq++}`);
+        const bonusGold = Math.round((45 + this.stage.index * 15) * stats.goldGainMul);
+        this.pendingBossLoot = {
+          id: gear.uid,
+          tier: resolvedTier,
+          sourceBossName: this.lastDefeatedBossName,
+          kind: 'gear',
+          gear,
+          currentlyEquipped: this.equippedGear[gear.slot] ?? null,
+          bonusGold,
+        };
+        this.clearInputs();
+        this.callbacks.onBossLootOffer?.(this.pendingBossLoot);
+        this.emitHud();
+        return this.pendingBossLoot;
+      },
+      triggerRandomEvent: () => {
+        const def = this.eventDirector.triggerRandomNow(this.host);
+        this.emitHud();
+        return def ? { id: def.id, kind: def.kind, name: def.name, durationSec: def.durationSec } : null;
+      },
+      getPlayerStatsSnapshot: () => this.getPlayerStatsSnapshot(),
+      spawnStageBoss: () => {
+        const firstMidId = this.content.campaign.midBossIds[0];
+        const def = firstMidId ? this.content.bosses.get(firstMidId) : undefined;
+        if (!def) return null;
+        const rt = this.bossDirector.spawn(this.host, def, 1, 1);
+        if (!rt) return null;
+        rt.enemy.x = this.playerX + 220;
+        rt.enemy.y = this.playerY;
+        this.lastDefeatedBossName = def.name;
+        this.fx.onBossSpawn(rt.enemy.x, rt.enemy.y, false, def.color);
+        this.emitHud();
+        return {
+          bossId: def.id,
+          name: def.name,
+          spriteKey: def.spriteKey,
+          damage: rt.enemy.damage,
+          hp: rt.enemy.hp,
+          x: rt.enemy.x,
+          y: rt.enemy.y,
+        };
+      },
       setGameSpeed: (s: GameSpeedMultiplier) => this.setGameSpeed(s),
       cycleGameSpeed: () => this.cycleGameSpeed(),
       setBackgroundRun: (enabled: boolean) => this.setBackgroundRun(enabled),
@@ -5576,11 +5800,14 @@ export class GameEngine {
         ultimateCd: this.ultimateCd,
         ultimateTriggerSeq: this.ultimateTriggerSeq,
         merchantNearby: this.isPlayerNearMerchant(),
-        flatAttack: this.flatAttack,
+        flatAttack: this.computeStats().flatAttack,
         runGold: this.goldCollected,
         props: this.props.length,
         gameSpeed: this.speedMultiplier,
         unlockedSpeeds: [...this.unlockedSpeeds],
+        equippedGearCount: Object.keys(this.equippedGear).length,
+        inspectorOpen: this.inspectorOpen,
+        hasPendingBossLoot: Boolean(this.pendingBossLoot),
         elapsedSec: this.elapsedSec,
         hp: this.hp,
         maxHp: this.maxHp,
@@ -5618,6 +5845,7 @@ export class GameEngine {
   public debugAdvance(seconds: number): void {
     let left = seconds;
     while (left > 0 && !this.ended) {
+      if (this.pendingBossLoot) this.resolveBossLoot('equip');
       if (this.awaitingChest) this.acknowledgeChest();
       if (this.awaitingUpgrade) {
         const nextChoice = this.currentDraftChoices[0] ?? this.buildUpgradeChoices()[0];

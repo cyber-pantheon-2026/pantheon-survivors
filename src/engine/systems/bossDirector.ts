@@ -82,13 +82,14 @@ export class BossDirector {
     const ang = host.rng() * TAU;
     const dist = Math.max(host.viewW(), host.viewH()) * 0.58 + def.radius;
     const hp = Math.max(1, Math.round(def.hp * hpMul));
+    const contactDamage = Math.max(1, Math.round(def.contactDamage * damageMul));
     const e = host.spawnSpecial({
       archetype,
       x: host.playerX() + Math.cos(ang) * dist,
       y: host.playerY() + Math.sin(ang) * dist,
       hp,
       speed: def.speed,
-      damage: Math.round(def.contactDamage * damageMul),
+      damage: contactDamage,
       radius: def.radius,
       xpValue: def.xpValue,
       goldValue: def.goldValue,
@@ -97,9 +98,11 @@ export class BossDirector {
       ignoreCap: true,
     });
     if (!e) return null;
+    e.damage = contactDamage;
     e.isFinalBoss = kind === 'final';
     e.bossKind = kind;
     e.bossId = def.id;
+    (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey = def.spriteKey;
     e.phase = 1;
     e.phaseCount = Math.max(1, def.phases.length);
     e.phaseFlash = 0;

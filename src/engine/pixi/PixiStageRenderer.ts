@@ -37,7 +37,7 @@ import { renderQuality } from '../fx/quality';
 import { STAGE_ART } from '../fx/stageArt';
 import { PixiAtmosphere } from './PixiAtmosphere';
 import { PixiParticles } from './PixiParticles';
-import { parseHexColor, PixiTextureBank } from './PixiTextures';
+import { parseHexColor, PixiTextureBank, type LandmarkKind } from './PixiTextures';
 
 const TAU = Math.PI * 2;
 const DECAL_TILE = 256;
@@ -51,8 +51,11 @@ const ENEMY_PROJ_POOL_CAP = 350;
 const ORBITAL_POOL_CAP = 32;
 const PROP_POOL_CAP = 80;
 const DECAL_POOL_CAP = 40;
+const LANDMARK_POOL_CAP = 96;
+const LANDMARK_CELL = 440;
+const LANDMARK_PLAZA_RADIUS_SQ = 260 * 260;
 const SHADOW_POOL_CAP = 260;
-const GROUND_GLOW_POOL_CAP = 64;
+const GROUND_GLOW_POOL_CAP = 96;
 const SPECTACLE_GLOW_POOL_CAP = 24;
 const DAMAGE_POOL_CAP = 96;
 
@@ -208,7 +211,10 @@ export class PixiGameRenderer {
   private floorTile!: TilingSprite;
   private macroTile!: TilingSprite;
   private worldLayer!: Container;
+  private groundLayer!: Container;
   private decalLayer!: Container;
+  private landmarkShadowLayer!: Container;
+  private landmarkLayer!: Container;
   private groundFxGfx!: Graphics;
   private groundGlowLayer!: Container;
   private pickupLayer!: Container;
@@ -239,6 +245,8 @@ export class PixiGameRenderer {
   private orbitalPool: Sprite[] = [];
   private propPool: Sprite[] = [];
   private decalPool: Sprite[] = [];
+  private landmarkShadowPool: Sprite[] = [];
+  private landmarkPool: Sprite[] = [];
   private shadowPool: Sprite[] = [];
   private groundGlowPool: Sprite[] = [];
   private spectacleGlowPool: Sprite[] = [];
@@ -431,7 +439,11 @@ export class PixiGameRenderer {
 
     // 2) World layer (translated by halfW - camX, halfH - camY)
     this.worldLayer = new Container();
+    this.groundLayer = new Container();
     this.decalLayer = new Container();
+    this.landmarkShadowLayer = new Container();
+    this.landmarkLayer = new Container();
+    this.groundLayer.addChild(this.decalLayer, this.landmarkShadowLayer, this.landmarkLayer);
     this.groundFxGfx = new Graphics();
     this.groundGlowLayer = new Container();
     this.pickupLayer = new Container();
@@ -456,7 +468,7 @@ export class PixiGameRenderer {
     this.worldFxGfx = new Graphics();
 
     this.worldLayer.addChild(
-      this.decalLayer,
+      this.groundLayer,
       this.groundFxGfx,
       this.groundGlowLayer,
       this.pickupLayer,
@@ -476,6 +488,8 @@ export class PixiGameRenderer {
 
     // Pre-allocate Sprite pools ONCE
     this.decalPool = this.makeSpritePool(this.decalLayer, DECAL_POOL_CAP, false);
+    this.landmarkShadowPool = this.makeSpritePool(this.landmarkShadowLayer, LANDMARK_POOL_CAP, false);
+    this.landmarkPool = this.makeSpritePool(this.landmarkLayer, LANDMARK_POOL_CAP, false);
     this.groundGlowPool = this.makeSpritePool(this.groundGlowLayer, GROUND_GLOW_POOL_CAP, true);
     this.pickupPool = this.makeSpritePool(this.pickupLayer, PICKUP_POOL_CAP, false);
     this.shadowPool = this.makeSpritePool(this.shadowLayer, SHADOW_POOL_CAP, false);
@@ -816,8 +830,19 @@ export class PixiGameRenderer {
       const nextShadow = (): Sprite | null =>
         shadowIdx < SHADOW_POOL_CAP ? this.shadowPool[shadowIdx++] : null;
 
-      // 2) World-anchored decals (pooled Sprites)
+      // 2) World-anchored decals & architectural landmarks (pooled Sprites)
       this.renderDecals(textures, art, minX, maxX, minY, maxY);
+      this.renderLandmarks(
+        textures,
+        state.theme.tileStyle,
+        time,
+        state.world?.merchantShrine,
+        minX,
+        maxX,
+        minY,
+        maxY,
+        nextGroundGlow
+      );
 
       // 3) Ground hazards, telegraphs, event objects & Merchant Shrine
       const world = state.world;
@@ -956,6 +981,110 @@ export class PixiGameRenderer {
       }
     }
     for (let i = used; i < DECAL_POOL_CAP; i++) this.decalPool[i].visible = false;
+  }
+
+  // ------------------------------------------------------------------ Architectural Landmarks
+  private renderLandmarks(
+    textures: PixiTextureBank,
+    tileStyle: StageTheme['tileStyle'],
+    time: number,
+    shrine: MerchantShrineState | null | undefined,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    nextGlow: () => Sprite | null
+  ): void {
+    let used = 0;
+    let shadowUsed = 0;
+
+    const c0 = Math.floor((minX - 160) / LANDMARK_CELL);
+    const c1 = Math.floor((maxX + 160) / LANDMARK_CELL);
+    const r0 = Math.floor((minY - 160) / LANDMARK_CELL);
+    const r1 = Math.floor((maxY + 160) / LANDMARK_CELL);
+
+    const hasShrine = !!shrine && validPoint(shrine.x, shrine.y);
+    const sx = hasShrine ? shrine!.x : 0;
+    const sy = hasShrine ? shrine!.y : 0;
+
+    for (let cy = r0; cy <= r1 && used < LANDMARK_POOL_CAP; cy++) {
+      for (let cx = c0; cx <= c1 && used < LANDMARK_POOL_CAP; cx++) {
+        const h0 = hash2D(cx, cy);
+        if (h0 > 0.72) continue;
+
+        const h1 = hash2D(cx * 37 + 101, cy * 13 + 53);
+        const h2 = hash2D(cx * 17 - 89, cy * 41 + 29);
+        const wx = (cx + 0.16 + h1 * 0.68) * LANDMARK_CELL;
+        const wy = (cy + 0.16 + h2 * 0.68) * LANDMARK_CELL;
+
+        // Keep a clean 260px plaza around world origin (0, 0)
+        if (wx * wx + wy * wy < LANDMARK_PLAZA_RADIUS_SQ) continue;
+        // Keep a clean 260px plaza around the Merchant Shrine
+        if (hasShrine) {
+          const dx = wx - sx;
+          const dy = wy - sy;
+          if (dx * dx + dy * dy < LANDMARK_PLAZA_RADIUS_SQ) continue;
+        }
+
+        if (wx < minX - 140 || wx > maxX + 140 || wy < minY - 140 || wy > maxY + 140) continue;
+
+        const hKind = hash2D(cx * 53 + 11, cy * 29 - 67);
+        let kind: LandmarkKind;
+        if (hKind < 0.24) kind = 'pillar';
+        else if (hKind < 0.44) kind = 'lantern';
+        else if (hKind < 0.58) kind = 'arch';
+        else if (hKind < 0.72) kind = 'statue';
+        else if (hKind < 0.85) kind = 'bench';
+        else kind = 'mosaic';
+
+        const baked = textures.getLandmarkTexture(tileStyle, kind);
+        if (!baked.texture || baked.texture.destroyed) continue;
+
+        const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
+        const sp = this.landmarkPool[used++];
+        sp.visible = true;
+        sp.texture = baked.texture;
+        sp.x = wx;
+        sp.y = wy;
+        sp.width = baked.w * sc;
+        sp.height = baked.h * sc;
+        sp.rotation = kind === 'mosaic' ? Math.floor(h1 * 4) * (Math.PI * 0.25) : 0;
+        sp.alpha = baked.alpha;
+        sp.tint = 0xffffff;
+
+        if (baked.shadowW > 0 && shadowUsed < LANDMARK_POOL_CAP) {
+          const sh = this.landmarkShadowPool[shadowUsed++];
+          sh.visible = true;
+          sh.texture = textures.contactShadow;
+          sh.x = wx;
+          sh.y = wy + baked.shadowOffsetY * sc;
+          sh.width = baked.shadowW * sc;
+          sh.height = baked.shadowH * sc;
+          sh.alpha = 0.36;
+          sh.rotation = 0;
+        }
+
+        if (baked.hasGlow) {
+          const gl = nextGlow();
+          if (gl) {
+            const flick = 0.88 + 0.12 * Math.sin(time * 4.2 + cx * 3.1 + cy * 5.7);
+            const gr = baked.glowRadius * sc * flick;
+            gl.visible = true;
+            gl.texture = textures.whiteGlow64;
+            gl.x = wx;
+            gl.y = wy + baked.glowOffsetY * sc;
+            gl.width = gr * 2;
+            gl.height = gr * 2;
+            gl.tint = baked.glowTint;
+            gl.alpha = 0.34 * flick;
+            gl.rotation = 0;
+          }
+        }
+      }
+    }
+
+    for (let i = used; i < LANDMARK_POOL_CAP; i++) this.landmarkPool[i].visible = false;
+    for (let i = shadowUsed; i < LANDMARK_POOL_CAP; i++) this.landmarkShadowPool[i].visible = false;
   }
 
   // ------------------------------------------------------------------ Sanctuary & Ground FX
@@ -2310,11 +2439,9 @@ export class PixiGameRenderer {
         });
       } else {
         const final = e.bossKind === 'final' || (!e.bossKind && !!e.archetype.isBoss);
-        const rq = Math.max(16, Math.min(44, Math.round(r / 4) * 4));
-        const frame = enemyFrameIndex(e.archetype.shape, time, e.animPhase);
-        const baked = textures.getEnemyTexture(e.archetype, rq, frame);
-        const k = r / rq;
-        const drawSize = baked.ext * 2 * k;
+        const bossSpriteKey = (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey;
+        const customTex = bossSpriteKey ? textures.getCustomBossTexture(bossSpriteKey) : null;
+        const isFlash = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35;
 
         // Boss presence rune ring + glow
         const ring = nextGlow();
@@ -2344,20 +2471,44 @@ export class PixiGameRenderer {
           gl.rotation = 0;
         }
 
-        let tex = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35 ? baked.flashTexture : baked.texture;
-        if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
-          tex = textures.fallbackEnemyTex;
+        if (customTex && !customTex.destroyed && customTex.width > 0 && customTex.height > 0) {
+          const aspect = customTex.width / Math.max(1, customTex.height);
+          const drawH = r * (final ? 3.1 : 2.75);
+          const drawW = drawH * aspect;
+          const flashTex = isFlash && bossSpriteKey ? textures.getCustomBossFlashTexture(bossSpriteKey) : null;
+          const tex = isFlash && flashTex && !flashTex.destroyed ? flashTex : customTex;
+          sp.visible = true;
+          sp.texture = tex;
+          sp.x = e.x;
+          sp.y = e.y;
+          const bsx = Math.max(0.05, (drawW / Math.max(1, tex.width)) * sx);
+          const bsy = Math.max(0.05, (drawH / Math.max(1, tex.height)) * sy);
+          sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
+          sp.rotation = 0;
+          sp.alpha = 1;
+          sp.tint = isFlash && !flashTex ? 0xffe4e6 : this.resolveEnemyTint(e);
+        } else {
+          const rq = Math.max(16, Math.min(44, Math.round(r / 4) * 4));
+          const frame = enemyFrameIndex(e.archetype.shape, time, e.animPhase);
+          const baked = textures.getBossTexture(e.archetype, rq, frame, bossSpriteKey);
+          const k = r / rq;
+          const drawSize = baked.ext * 2 * k;
+
+          let tex = isFlash ? baked.flashTexture : baked.texture;
+          if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
+            tex = textures.fallbackEnemyTex;
+          }
+          sp.visible = true;
+          sp.texture = tex;
+          sp.x = e.x;
+          sp.y = e.y;
+          const bsx = Math.max(0.05, (drawSize / Math.max(1, tex.width)) * sx);
+          const bsy = Math.max(0.05, (drawSize / Math.max(1, tex.height)) * sy);
+          sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
+          sp.rotation = 0;
+          sp.alpha = 1;
+          sp.tint = this.resolveEnemyTint(e);
         }
-        sp.visible = true;
-        sp.texture = tex;
-        sp.x = e.x;
-        sp.y = e.y;
-        const bsx = Math.max(0.05, (drawSize / Math.max(1, tex.width)) * sx);
-        const bsy = Math.max(0.05, (drawSize / Math.max(1, tex.height)) * sy);
-        sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
-        sp.rotation = 0;
-        sp.alpha = 1;
-        sp.tint = this.resolveEnemyTint(e);
 
         // Boss HP bar with phase pips
         const bw = r * (final ? 2.6 : 2.1);
@@ -3542,6 +3693,8 @@ export class PixiGameRenderer {
     this.orbitalPool.length = 0;
     this.propPool.length = 0;
     this.decalPool.length = 0;
+    this.landmarkShadowPool.length = 0;
+    this.landmarkPool.length = 0;
     this.shadowPool.length = 0;
     this.groundGlowPool.length = 0;
     this.spectacleGlowPool.length = 0;

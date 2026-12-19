@@ -499,6 +499,62 @@ export interface DamageOriginInfo {
   atSec: number;
 }
 
+export type BattlefieldGearSlot = 'blade' | 'charm' | 'trinket' | 'relic';
+export type BattlefieldGearRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface BattlefieldGearStats {
+  flatAttack?: number;
+  mightMul?: number;
+  maxHp?: number;
+  moveSpeed?: number;
+  critChance?: number;
+  armor?: number;
+  cooldownRed?: number;
+  pickupRadius?: number;
+  goldGainMul?: number;
+}
+
+export interface BattlefieldGearItem {
+  uid: string;
+  templateId: string;
+  slot: BattlefieldGearSlot;
+  rarity: BattlefieldGearRarity;
+  name: LocalizedText;
+  flavor: LocalizedText;
+  icon: string;
+  color: string;
+  stats: BattlefieldGearStats;
+  sellGold: number;
+}
+
+export interface BossLootOffer {
+  id: string;
+  tier: ChestTier;
+  sourceBossName?: LocalizedText;
+  kind: 'gear' | 'skill_upgrade';
+  gear?: BattlefieldGearItem;
+  currentlyEquipped?: BattlefieldGearItem | null;
+  bonusGold: number;
+}
+
+export interface PlayerStatsSnapshot {
+  hp: number;
+  maxHp: number;
+  flatAttack: number;
+  mightPct: number;
+  moveSpeed: number;
+  critPct: number;
+  armor: number;
+  cooldownRedPct: number;
+  areaPct: number;
+  pickupRadius: number;
+  hpRegen: number;
+  goldGainPct: number;
+  xpGainPct: number;
+  projectileBonus: number;
+  equippedGear: Partial<Record<BattlefieldGearSlot, BattlefieldGearItem>>;
+}
+
 export interface HudSnapshot {
   hp: number;
   maxHp: number;
@@ -545,6 +601,7 @@ export interface HudSnapshot {
   gameSpeed?: GameSpeedMultiplier;
   unlockedSpeeds?: GameSpeedMultiplier[];
   lastDamageOrigin?: DamageOriginInfo | null;
+  equippedGearCount?: number;
 }
 
 export interface RunResult {
@@ -707,6 +764,8 @@ export interface BossDef {
   baseArchetype: EnemyArchetypeId;
   /** Optional shape override (default: the base archetype's shape). */
   shape?: EnemyArchetypeDef['shape'];
+  /** Optional custom sprite key under public/sprites/bosses/<key>.webp (auto-fallback if absent). */
+  spriteKey?: string;
   /** Base HP at spawn time (engine multiplies by player power estimate / endless loop). */
   hp: number;
   radius: number;

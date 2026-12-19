@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AccountProgress,
   BattlefieldShopItemId,
+  BossLootOffer,
   CharacterDef,
   ChestReward,
   DraftState,
@@ -20,10 +21,12 @@ import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import type { ProgressUnlock } from '../systems/saveManager';
 import { BattlefieldShopModal } from './BattlefieldShopModal';
+import { BossLootModal } from './BossLootModal';
 import { LevelUpModal } from './LevelUpModal';
 import { PauseModal } from './PauseModal';
 import { ResultModal } from './ResultModal';
 import { ChestRewardModal } from './ChestRewardModal';
+import { TabInspectorModal } from './TabInspectorModal';
 import { UltimateCutIn } from './UltimateCutIn';
 import { GameHud } from './hud/GameHud';
 import { HudStore } from './hud/hudStore';
@@ -157,6 +160,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
   const [draftState, setDraftState] = useState<DraftState | null>(null);
   const [chest, setChest] = useState<ChestReward | null>(null);
+  const [bossLootOffer, setBossLootOffer] = useState<BossLootOffer | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [bshopOpen, setBshopOpen] = useState(false);
   const [bshopVersion, setBshopVersion] = useState(0);
@@ -175,6 +180,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
     setDraftState(null);
     setChest(null);
+    setBossLootOffer(null);
+    setInspectorOpen(false);
     setPaused(false);
     setBshopOpen(false);
     setSpeedLockedHintSeq(0);
@@ -191,8 +198,16 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           (snapshot.gameSpeed ?? 1) !== (prev.gameSpeed ?? 1);
         const damageOriginChanged =
           (snapshot.lastDamageOrigin?.seq ?? 0) !== (prev.lastDamageOrigin?.seq ?? 0);
+        const gearCountChanged =
+          (snapshot.equippedGearCount ?? 0) !== (prev.equippedGearCount ?? 0);
         store.push(snapshot);
-        if (ultChanged || shrineChanged || speedChanged || damageOriginChanged) {
+        if (
+          ultChanged ||
+          shrineChanged ||
+          speedChanged ||
+          damageOriginChanged ||
+          gearCountChanged
+        ) {
           store.flushNow();
         }
       },
@@ -200,6 +215,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         store.flushNow();
         setBshopOpen(false);
         engineRef.current?.setBattlefieldShopOpen(false);
+        setInspectorOpen(false);
+        engineRef.current?.setInspectorOpen(false);
         const engineDraft = engineRef.current?.getDraftState();
         if (engineDraft && engineDraft.choices.length > 0) {
           setDraftState(engineDraft);
@@ -218,13 +235,27 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         store.flushNow();
         setBshopOpen(false);
         engineRef.current?.setBattlefieldShopOpen(false);
+        setInspectorOpen(false);
+        engineRef.current?.setInspectorOpen(false);
         setChest(reward);
+      },
+      onBossLootOffer: (offer: BossLootOffer | null) => {
+        store.flushNow();
+        if (offer) {
+          setBshopOpen(false);
+          engineRef.current?.setBattlefieldShopOpen(false);
+          setInspectorOpen(false);
+          engineRef.current?.setInspectorOpen(false);
+        }
+        setBossLootOffer(offer);
       },
       onRunEnd: (result: RunResult) => {
         store.flushNow();
         const outcome = onRunCompleteRef.current(result);
         setDraftState(null);
         setChest(null);
+        setBossLootOffer(null);
+        setInspectorOpen(false);
         setPaused(false);
         setBshopOpen(false);
         setResultState({
@@ -279,14 +310,36 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current?.setBackgroundRun(backgroundRun);
   }, [backgroundRun]);
 
-  const blockingOverlay = Boolean(draftState || chest || resultState);
+  const blockingOverlay = Boolean(draftState || chest || bossLootOffer || resultState);
+
+  const setInspector = useCallback(
+    (open: boolean) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      if (open) {
+        if (blockingOverlay || paused || bshopOpen) return;
+        engine.setInspectorOpen(true);
+        store.flushNow();
+        setInspectorOpen(true);
+      } else {
+        engine.setInspectorOpen(false);
+        store.flushNow();
+        setInspectorOpen(false);
+      }
+    },
+    [blockingOverlay, paused, bshopOpen, store],
+  );
+
+  const toggleInspector = useCallback(() => {
+    setInspector(!inspectorOpen);
+  }, [inspectorOpen, setInspector]);
 
   const setBattlefieldShop = useCallback(
     (open: boolean) => {
       const engine = engineRef.current;
       if (!engine) return;
       if (open) {
-        if (blockingOverlay || paused) return;
+        if (blockingOverlay || paused || inspectorOpen) return;
         if (!engine.isPlayerNearMerchant()) return;
         const opened = engine.setBattlefieldShopOpen(true);
         if (!opened) return;
@@ -299,7 +352,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         setBshopOpen(false);
       }
     },
-    [blockingOverlay, paused, store],
+    [blockingOverlay, paused, inspectorOpen, store],
   );
 
   const toggleBattlefieldShop = useCallback(() => {
@@ -312,6 +365,10 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
   const togglePause = useCallback(() => {
     if (blockingOverlay) return;
+    if (inspectorOpen) {
+      setInspector(false);
+      return;
+    }
     if (bshopOpen) {
       setBattlefieldShop(false);
       return;
@@ -322,10 +379,10 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engine.setPaused(next);
     store.flushNow();
     setPaused(next);
-  }, [blockingOverlay, bshopOpen, paused, setBattlefieldShop, store]);
+  }, [blockingOverlay, inspectorOpen, bshopOpen, paused, setInspector, setBattlefieldShop, store]);
 
   const handleCycleSpeed = useCallback(() => {
-    if (blockingOverlay || paused || bshopOpen) return;
+    if (blockingOverlay || paused || bshopOpen || inspectorOpen) return;
     const engine = engineRef.current;
     if (!engine) return;
     soundEngine.unlock();
@@ -337,20 +394,28 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     }
     engine.cycleGameSpeed();
     store.flushNow();
-  }, [blockingOverlay, paused, bshopOpen, store]);
+  }, [blockingOverlay, paused, bshopOpen, inspectorOpen, store]);
 
-  // Esc / P pause, B Battlefield Shop & V Game Speed keyboard shortcuts
+  // Tab Inspector, Esc / P pause, B Battlefield Shop & V Game Speed keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'v' || e.key === 'V') {
+      if (e.key === 'Tab') {
+        e.preventDefault();
         if (e.repeat || blockingOverlay || paused || bshopOpen) return;
+        soundEngine.unlock();
+        soundEngine.playUiClick();
+        toggleInspector();
+        return;
+      }
+      if (e.key === 'v' || e.key === 'V') {
+        if (e.repeat || blockingOverlay || paused || bshopOpen || inspectorOpen) return;
         e.preventDefault();
         handleCycleSpeed();
         return;
       }
       if (e.key === 'b' || e.key === 'B') {
-        if (blockingOverlay || paused) return;
+        if (blockingOverlay || paused || inspectorOpen) return;
         e.preventDefault();
         toggleBattlefieldShop();
         return;
@@ -358,7 +423,9 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       if (e.key === 'Escape') {
         if (blockingOverlay) return;
         e.preventDefault();
-        if (bshopOpen) {
+        if (inspectorOpen) {
+          setInspector(false);
+        } else if (bshopOpen) {
           setBattlefieldShop(false);
         } else {
           togglePause();
@@ -366,7 +433,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         return;
       }
       if (e.key === 'p' || e.key === 'P') {
-        if (blockingOverlay || bshopOpen) return;
+        if (blockingOverlay || bshopOpen || inspectorOpen) return;
         e.preventDefault();
         togglePause();
       }
@@ -376,17 +443,20 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   }, [
     handleCycleSpeed,
     togglePause,
+    toggleInspector,
+    setInspector,
     toggleBattlefieldShop,
     setBattlefieldShop,
     blockingOverlay,
     paused,
     bshopOpen,
+    inspectorOpen,
   ]);
 
   const handleTriggerUltimate = useCallback(() => {
-    if (blockingOverlay || paused || bshopOpen) return;
+    if (blockingOverlay || paused || bshopOpen || inspectorOpen) return;
     engineRef.current?.triggerUltimate();
-  }, [blockingOverlay, paused, bshopOpen]);
+  }, [blockingOverlay, paused, bshopOpen, inspectorOpen]);
 
   const handleBuyBattlefieldItem = useCallback(
     (id: BattlefieldShopItemId) => {
@@ -423,6 +493,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current?.acknowledgeChest();
   }, []);
 
+  const handleResolveBossLoot = useCallback(
+    (action: 'equip' | 'sell') => {
+      setBossLootOffer(null);
+      engineRef.current?.resolveBossLoot(action);
+      store.flushNow();
+    },
+    [store],
+  );
+
   const handleResume = useCallback(() => {
     engineRef.current?.setPaused(false);
     setPaused(false);
@@ -431,7 +510,10 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const handleRetreat = useCallback(() => {
     setPaused(false);
     setBshopOpen(false);
+    setInspectorOpen(false);
+    setBossLootOffer(null);
     engineRef.current?.setBattlefieldShopOpen(false);
+    engineRef.current?.setInspectorOpen(false);
     engineRef.current?.abandonRun();
   }, []);
 
@@ -439,6 +521,10 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   void bshopVersion;
   const bshopRunGold = bshopOpen ? (engineRef.current?.getRunGold() ?? snap.gold) : snap.gold;
   const bshopItems = bshopOpen ? (engineRef.current?.getBattlefieldShopItems() ?? []) : [];
+  const statsSnapshot = inspectorOpen
+    ? (engineRef.current?.getPlayerStatsSnapshot() ?? null)
+    : null;
+  const inspectorRunGold = inspectorOpen ? (engineRef.current?.getRunGold() ?? snap.gold) : snap.gold;
 
   return (
     <div className={`game-screen ${reduceEffects ? 'fx-reduced' : ''}`}>
@@ -452,6 +538,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         muted={muted}
         onToggleMute={onToggleMute}
         onTogglePause={togglePause}
+        onToggleInspector={toggleInspector}
         onCycleSpeed={handleCycleSpeed}
         speedLockedHintSeq={speedLockedHintSeq}
         onTriggerUltimate={handleTriggerUltimate}
@@ -466,7 +553,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <ChestRewardModal reward={chest} reduceEffects={reduceEffects} onClaim={handleClaimChest} />
       )}
 
-      {draftState && draftState.choices.length > 0 && !chest && !resultState && (
+      {bossLootOffer && !chest && !resultState && (
+        <BossLootModal offer={bossLootOffer} onResolve={handleResolveBossLoot} />
+      )}
+
+      {draftState && draftState.choices.length > 0 && !chest && !bossLootOffer && !resultState && (
         <LevelUpModal
           level={snap.level}
           draftState={draftState}
@@ -476,7 +567,23 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         />
       )}
 
-      {bshopOpen && !paused && !draftState && !chest && !resultState && (
+      {inspectorOpen && statsSnapshot && !paused && !bshopOpen && !blockingOverlay && (
+        <TabInspectorModal
+          character={character}
+          stats={statsSnapshot}
+          weapons={snap.weapons}
+          passives={snap.passives}
+          weaponSlots={snap.weaponSlots}
+          passiveSlots={snap.passiveSlots}
+          runGold={inspectorRunGold}
+          runLevel={snap.level}
+          account={account}
+          save={save}
+          onClose={() => setInspector(false)}
+        />
+      )}
+
+      {bshopOpen && !paused && !inspectorOpen && !blockingOverlay && (
         <BattlefieldShopModal
           runGold={bshopRunGold}
           items={bshopItems}
@@ -486,7 +593,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         />
       )}
 
-      {paused && !draftState && !chest && !resultState && (
+      {paused && !blockingOverlay && (
         <PauseModal
           muted={muted}
           volume={volume}

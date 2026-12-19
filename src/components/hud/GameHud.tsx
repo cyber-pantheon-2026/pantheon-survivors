@@ -651,6 +651,53 @@ const PerfOverlay = memo(function PerfOverlay({ store }: { store: HudStore }) {
   );
 });
 
+const HudTabBtn = memo(function HudTabBtn({
+  store,
+  onToggleInspector,
+}: {
+  store: HudStore;
+  onToggleInspector: () => void;
+}) {
+  const { pick } = useI18n();
+  const equippedGearCount = useHudSelector(store, (s) => s.equippedGearCount ?? 0);
+  const tooltip = pick({
+    'zh-TW': '開啟屬性、戰地裝備與 ULTRA 超限配方表 [Tab]',
+    en: 'Inspect Live Stats, Battlefield Gear & ULTRA Recipes [Tab]',
+    ja: 'ステータス・戦地装備・ULTRA進化レシピを表示 [Tab]',
+  });
+
+  return (
+    <button
+      type="button"
+      className={`hud-tab-btn ${equippedGearCount > 0 ? 'hud-tab-btn--geared' : ''}`}
+      onClick={() => {
+        soundEngine.unlock();
+        soundEngine.playUiClick();
+        onToggleInspector();
+      }}
+      title={tooltip}
+      aria-label={tooltip}
+    >
+      <span className="hud-tab-btn__key">TAB</span>
+      <span className="hud-tab-btn__icon" aria-hidden="true">
+        📊
+      </span>
+      {equippedGearCount > 0 && (
+        <span
+          className="hud-tab-btn__badge"
+          title={pick({
+            'zh-TW': `已裝備 ${equippedGearCount} 件戰地裝備`,
+            en: `${equippedGearCount} Battlefield Gear Equipped`,
+            ja: `戦地装備 ${equippedGearCount} 件装備中`,
+          })}
+        >
+          {equippedGearCount}
+        </span>
+      )}
+    </button>
+  );
+});
+
 const HudSpeedBtn = memo(function HudSpeedBtn({
   store,
   onCycleSpeed,
@@ -980,6 +1027,7 @@ export interface GameHudProps {
   muted: boolean;
   onToggleMute: () => void;
   onTogglePause: () => void;
+  onToggleInspector: () => void;
   onCycleSpeed: () => void;
   speedLockedHintSeq?: number;
   onTriggerUltimate?: () => void;
@@ -993,6 +1041,7 @@ export const GameHud = memo(function GameHud({
   muted,
   onToggleMute,
   onTogglePause,
+  onToggleInspector,
   onCycleSpeed,
   speedLockedHintSeq = 0,
   onTriggerUltimate,
@@ -1033,6 +1082,7 @@ export const GameHud = memo(function GameHud({
               store={store}
               onOpenBattlefieldShop={onOpenBattlefieldShop}
             />
+            <HudTabBtn store={store} onToggleInspector={onToggleInspector} />
             <HudSpeedBtn store={store} onCycleSpeed={onCycleSpeed} />
             <button
               type="button"
@@ -1068,9 +1118,9 @@ export const GameHud = memo(function GameHud({
 
       <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
         {pick({
-          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · V 倍速 · 祭壇旁按 B 開啟商店 · Esc 暫停',
-          en: 'WASD / Arrows / Drag to Move · Space Ultimate · V Speed · B at Shrine for Shop · Esc Pause',
-          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · V 倍速 · 祭壇で B 戦地商店 · Esc ポーズ',
+          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · Tab 屬性/配方 · V 倍速 · 祭壇旁按 B 開啟商店 · Esc 暫停',
+          en: 'WASD / Arrows / Drag to Move · Space Ultimate · Tab Stats · V Speed · B at Shrine for Shop · Esc Pause',
+          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · Tab ステータス · V 倍速 · 祭壇で B 戦地商店 · Esc ポーズ',
         })}
       </div>
 

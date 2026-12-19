@@ -49,12 +49,12 @@ export const GLOBAL_BOSS_HP_MUL = 1.0;
 export const MID_BOSS_HP_BY_SLOT = [12000, 58000, 64000, 84000, 88000] as const;
 export const FINAL_BOSS_HP = 310000;
 /** Base hit damage of a boss attack per mid slot (before stage multiplier). */
-export const MID_BOSS_DAMAGE_BY_SLOT = [16, 22, 28, 34, 40] as const;
-export const FINAL_BOSS_DAMAGE = 44;
+export const MID_BOSS_DAMAGE_BY_SLOT = [28, 38, 48, 60, 74] as const;
+export const FINAL_BOSS_DAMAGE = 86;
 
 /** Index 0 = Stage 1 … index 5 = Stage 6 (Astral Rift). */
 export const STAGE_BOSS_HP_MUL = [0.9, 1.0, 1.06, 1.12, 1.18, 1.24] as const;
-export const STAGE_BOSS_DAMAGE_MUL = [0.9, 1.0, 1.1, 1.2, 1.32, 1.45] as const;
+export const STAGE_BOSS_DAMAGE_MUL = [1.0, 1.15, 1.32, 1.5, 1.72, 1.95] as const;
 
 const STAGE_IDS: StageId[] = [
   'stage_1_twilight_cathedral',
@@ -221,12 +221,23 @@ interface PhaseSpec {
   banner?: LocalizedText;
 }
 
+export type BossSpriteKey =
+  | 'giant_cockroach'
+  | 'asmongold'
+  | 'elon_musk'
+  | 'jensen_huang'
+  | 'mark_zuckerberg'
+  | 'sam_altman'
+  | 'dario_amodei';
+
 interface BossSeed {
   id: BossId;
   name: LocalizedText;
   title: LocalizedText;
   /** Bespoke look key for render (falls back to baseArchetype/shape). */
   visual: string;
+  /** Custom sprite key under public/sprites/bosses/<key>.webp (auto-fallback if absent). */
+  spriteKey: BossSpriteKey;
   baseArchetype: EnemyArchetypeId;
   shape?: EnemyArchetypeDef['shape'];
   color: string;
@@ -382,10 +393,11 @@ function buildBoss(seed: BossSeed, kind: 'mid' | 'final', stageIdx: number, slot
     title: seed.title,
     baseArchetype: seed.baseArchetype,
     shape: seed.shape ?? (kind === 'final' ? 'boss' : undefined),
+    spriteKey: seed.spriteKey,
     hp,
     radius: seed.radius,
     speed: seed.speed,
-    contactDamage: damage,
+    contactDamage: Math.round(damage * 1.15),
     color: seed.color,
     coreColor: seed.coreColor,
     xpValue: kind === 'final' ? 1200 : 120 + slot * 90,
@@ -428,9 +440,10 @@ function midPhases(p1: AttackSpec[], p2extra: AttackSpec[], summon?: PhaseSpec['
 const S1_MID: BossSeed[] = [
   {
     id: 'mb_s1_belfry_gargoyle',
-    name: { 'zh-TW': '鐘樓石像鬼・葛利恩', en: 'Grion, Belfry Gargoyle', ja: '鐘楼のガーゴイル・グリオン' },
-    title: { 'zh-TW': '第一守門者', en: 'First Gatekeeper', ja: '第一の門番' },
+    name: { 'zh-TW': '巨型蟑螂・油光突襲者', en: 'Giant Cockroach, Glossy Raider', ja: '巨大ゴキブリ・油光襲撃者' },
+    title: { 'zh-TW': '第一守門蟲', en: 'First Gatekeeper Roach', ja: '第一の門番' },
     visual: 'gargoyle',
+    spriteKey: 'giant_cockroach',
     baseArchetype: 'shadow_bat',
     color: '#6b6584',
     coreColor: '#e9d9ff',
@@ -446,9 +459,10 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_rosewindow_weaver',
-    name: { 'zh-TW': '玫瑰窗織光者・薇特菈', en: 'Vitra, Rose-Window Weaver', ja: '薔薇窓の織光者・ヴィトラ' },
-    title: { 'zh-TW': '碎彩玻璃之主', en: 'Mistress of Shattered Glass', ja: '砕けし彩硝子の主' },
+    name: { 'zh-TW': '阿斯蒙・禿頂審判者', en: 'Asmongold, Bald Arbiter', ja: 'アスモンゴールド・禿頭の審判者' },
+    title: { 'zh-TW': '實況垃圾山之王', en: 'King of the Stream Hoard', ja: '配信ゴミ山の王' },
     visual: 'glass_weaver',
+    spriteKey: 'asmongold',
     baseArchetype: 'glitch_wisp',
     color: '#b14d8c',
     coreColor: '#ffe1f1',
@@ -464,9 +478,10 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_penitent_choir',
-    name: { 'zh-TW': '懺悔詠唱團・聖詠者', en: 'The Penitent Choir', ja: '懺悔の聖歌隊' },
-    title: { 'zh-TW': '亡魂合唱', en: 'Requiem of Echoes', ja: '亡霊の合唱' },
+    name: { 'zh-TW': '馬斯克分身・星鏈先鋒', en: 'Elon Musk Clone, Starlink Vanguard', ja: 'イーロン・マスク分身・スターリンク先鋒' },
+    title: { 'zh-TW': '第一性原理投影', en: 'First-Principles Projection', ja: '第一原理の投影' },
     visual: 'choir',
+    spriteKey: 'elon_musk',
     baseArchetype: 'void_seraph',
     color: '#8d7ac2',
     coreColor: '#f6efff',
@@ -482,9 +497,10 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_reliquary_knight',
-    name: { 'zh-TW': '聖骸騎士・巴爾德隆', en: 'Baldron, Reliquary Knight', ja: '聖骸騎士・バルドロン' },
-    title: { 'zh-TW': '誓約之盾', en: 'Shield of the Oath', ja: '誓約の盾' },
+    name: { 'zh-TW': '黃仁勳投影・顯卡騎士', en: 'Jensen Huang Hologram, GPU Knight', ja: 'ジェンスン・フアン投影・GPU騎士' },
+    title: { 'zh-TW': '買越多省越多', en: 'The More You Buy, The More You Save', ja: '買うほどお得' },
     visual: 'reliquary_knight',
+    spriteKey: 'jensen_huang',
     baseArchetype: 'clockwork_knight',
     color: '#b0802c',
     coreColor: '#fff0c2',
@@ -501,9 +517,10 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_organ_colossus',
-    name: { 'zh-TW': '管風琴魔像・康塔塔', en: 'Cantata, Pipe-Organ Colossus', ja: 'パイプオルガン魔像・カンタータ' },
-    title: { 'zh-TW': '暮鐘交響', en: 'Vesper Symphony', ja: '晩鐘の交響' },
+    name: { 'zh-TW': '祖克柏投影・演算法門衛', en: 'Mark Zuckerberg Hologram, Feed Gatekeeper', ja: 'マーク・ザッカーバーグ投影・アルゴリズム門衛' },
+    title: { 'zh-TW': '烤肉醬與隱私條款', en: 'Sweet Baby Rays & ToS', ja: 'BBQソースと利用規約' },
     visual: 'organ_colossus',
+    spriteKey: 'mark_zuckerberg',
     baseArchetype: 'lunar_golem',
     color: '#9a6a34',
     coreColor: '#ffe9b8',
@@ -521,9 +538,10 @@ const S1_MID: BossSeed[] = [
 
 const S1_FINAL: BossSeed = {
   id: 'fb_s1_arcana_bellkeeper',
-  name: { 'zh-TW': '黃昏守鐘者・阿爾卡納', en: 'Arcana, Twilight Bellkeeper', ja: '黄昏の鐘守・アルカナ' },
-  title: { 'zh-TW': '聖堂終焉之鐘', en: 'The Cathedral’s Last Bell', ja: '聖堂終焉の鐘' },
+  name: { 'zh-TW': '巨型蟑螂王・喀拉克斯', en: 'Giant Cockroach King, Karax', ja: '巨大ゴキブリ王・カラックス' },
+  title: { 'zh-TW': '聖堂終焉油光霸主', en: 'Chitin Sovereign of the Cathedral', ja: '聖堂終焉の甲殻覇王' },
   visual: 'bellkeeper',
+  spriteKey: 'giant_cockroach',
   baseArchetype: 'boss_bellkeeper',
   color: '#c98a2e',
   coreColor: '#fffbeb',
@@ -576,9 +594,10 @@ const S1_FINAL: BossSeed = {
 const S2_MID: BossSeed[] = [
   {
     id: 'mb_s2_claw_crusher',
-    name: { 'zh-TW': '夾娃娃巨爪・克勞', en: 'Klaw, the Crane Crusher', ja: 'クレーンゲーム巨爪・クロウ' },
-    title: { 'zh-TW': '獎品回收機', en: 'Prize Reclaimer', ja: '景品回収機' },
+    name: { 'zh-TW': '機台蟑螂・電競油蟲', en: 'Arcade Roach, RGB Scuttler', ja: '筐体ゴキブリ・RGB這い虫' },
+    title: { 'zh-TW': '主機板寄生者', en: 'Motherboard Parasite', ja: '基板の寄生虫' },
     visual: 'claw_machine',
+    spriteKey: 'giant_cockroach',
     baseArchetype: 'neon_drone',
     color: '#ec4899',
     coreColor: '#fde7f3',
@@ -594,9 +613,10 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_pixel_phantom',
-    name: { 'zh-TW': '8 位元幽靈・比特', en: 'Bit, the 8-Bit Phantom', ja: '8ビット幽霊・ビット' },
-    title: { 'zh-TW': '迷宮遊魂', en: 'Maze Wanderer', ja: '迷宮の亡霊' },
+    name: { 'zh-TW': '阿斯蒙・8 位元死靈法師', en: 'Asmongold, 8-Bit React Necromancer', ja: 'アスモンゴールド・8ビット反応死霊術師' },
+    title: { 'zh-TW': '零洗頭耐久實況', en: 'Unwashed Marathon Stream', ja: '不眠耐久配信' },
     visual: 'pixel_ghost',
+    spriteKey: 'asmongold',
     baseArchetype: 'glitch_wisp',
     color: '#22d3ee',
     coreColor: '#ecfeff',
@@ -612,9 +632,10 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_bullet_cabinet',
-    name: { 'zh-TW': '彈幕機台・STG-99', en: 'STG-99, Bullet-Hell Cabinet', ja: '弾幕筐体・STG-99' },
-    title: { 'zh-TW': '最終關卡', en: 'Final Stage Boss', ja: 'ラスボス筐体' },
+    name: { 'zh-TW': '奧特曼分身・算力彈幕機', en: 'Sam Altman Proxy, Token Bullet Cabinet', ja: 'サム・アルトマン分身・トークン弾幕筐体' },
+    title: { 'zh-TW': '高階方案限速器', en: 'Pro-Tier Rate Limiter', ja: 'プロプラン制限機' },
     visual: 'arcade_cabinet',
+    spriteKey: 'sam_altman',
     baseArchetype: 'neon_drone',
     color: '#8b5cf6',
     coreColor: '#f3e8ff',
@@ -630,9 +651,10 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_rhythm_dj',
-    name: { 'zh-TW': '節奏 DJ 無人機・BPM', en: 'BPM, Rhythm DJ Drone', ja: 'リズムDJドローン・BPM' },
-    title: { 'zh-TW': '重低音支配者', en: 'Lord of the Drop', ja: '重低音の支配者' },
+    name: { 'zh-TW': '祖克柏・VR 節奏狂人', en: 'Mark Zuckerberg, VR Rhythm Phantom', ja: 'マーク・ザッカーバーグ・VRリズム狂' },
+    title: { 'zh-TW': '無腿虛擬化身', en: 'Legless Avatar Drop', ja: '脚なしアバター重低音' },
     visual: 'dj_drone',
+    spriteKey: 'mark_zuckerberg',
     baseArchetype: 'neon_drone',
     color: '#f59e0b',
     coreColor: '#fff7d6',
@@ -649,9 +671,10 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_neon_racer',
-    name: { 'zh-TW': '霓虹賽車手・尼特羅', en: 'Nitro, Neon Racer', ja: 'ネオンレーサー・ニトロ' },
-    title: { 'zh-TW': '光速漂移', en: 'Light-Speed Drift', ja: '光速ドリフト' },
+    name: { 'zh-TW': '馬斯克・賽博卡車漂移手', en: 'Elon Musk, Cybertruck Drift Racer', ja: 'イーロン・マスク・サイバートラック走者' },
+    title: { 'zh-TW': '不鏽鋼防彈衝刺', en: 'Bulletproof Steel Overdrive', ja: '防弾ステンレス突進' },
     visual: 'neon_racer',
+    spriteKey: 'elon_musk',
     baseArchetype: 'shadow_bat',
     color: '#10b981',
     coreColor: '#d1fae5',
@@ -669,9 +692,10 @@ const S2_MID: BossSeed[] = [
 
 const S2_FINAL: BossSeed = {
   id: 'fb_s2_omega_sentinel',
-  name: { 'zh-TW': '星光中樞哨衛・歐米茄', en: 'Omega, Starlight Sentinel', ja: '星光中枢哨衛・オメガ' },
-  title: { 'zh-TW': '街機核心防火牆', en: 'Arcade Core Firewall', ja: 'アーケード中枢ファイアウォール' },
+  name: { 'zh-TW': '黃仁勳・黑皮衣算力暴君', en: 'Jensen Huang, Leather-Jacket Tyrant', ja: 'ジェンスン・フアン・黒革の演算暴君' },
+  title: { 'zh-TW': '千億算力核心防火牆', en: 'Blackwell Compute Firewall', ja: '演算クラスタ中枢暴君' },
   visual: 'sentinel',
+  spriteKey: 'jensen_huang',
   baseArchetype: 'boss_sentinel',
   color: '#3a9db0',
   coreColor: '#ecfeff',
@@ -723,9 +747,10 @@ const S2_FINAL: BossSeed = {
 const S3_MID: BossSeed[] = [
   {
     id: 'mb_s3_lantern_angler',
-    name: { 'zh-TW': '燈籠鮟鱇・盧米娜', en: 'Lumina, Lantern Angler', ja: '提灯アンコウ・ルミナ' },
-    title: { 'zh-TW': '深海誘光', en: 'Lure of the Deep', ja: '深海の誘い灯' },
+    name: { 'zh-TW': '深海巨蟑・螢光觸鬚怪', en: 'Abyssal Giant Roach, Biolume Scuttler', ja: '深海巨大ゴキブリ・発光触角' },
+    title: { 'zh-TW': '高壓不滅甲殼', en: 'Crush-Proof Carapace', ja: '水圧不滅の甲殻' },
     visual: 'angler',
+    spriteKey: 'giant_cockroach',
     baseArchetype: 'abyssal_jelly',
     color: '#0ea5e9',
     coreColor: '#fef9c3',
@@ -741,9 +766,10 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_coral_crab',
-    name: { 'zh-TW': '珊瑚數據蟹・卡拉帕斯', en: 'Carapace, Coral Data Crab', ja: '珊瑚データ蟹・カラパス' },
-    title: { 'zh-TW': '礁石堡壘', en: 'Reef Fortress', ja: '岩礁の要塞' },
+    name: { 'zh-TW': '阿莫代伊投影・護欄重蟹', en: 'Dario Amodei Proxy, Guardrail Crab', ja: 'ダリオ・アモデイ投影・安全柵の巨蟹' },
+    title: { 'zh-TW': '紅隊測試堡壘', en: 'Red-Team Reef Fortress', ja: 'レッドチーム岩礁要塞' },
     visual: 'coral_crab',
+    spriteKey: 'dario_amodei',
     baseArchetype: 'syntax_slime',
     color: '#f97316',
     coreColor: '#ffedd5',
@@ -759,9 +785,10 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_kraken_sprawl',
-    name: { 'zh-TW': '墨淵章魚・克拉肯', en: 'Kraken of the Ink Abyss', ja: '墨淵の大蛸・クラーケン' },
-    title: { 'zh-TW': '八腕監獄', en: 'Eight-Armed Prison', ja: '八腕の牢獄' },
+    name: { 'zh-TW': '阿斯蒙・深淵蟑螂召喚師', en: 'Asmongold, Abyssal Roach Summoner', ja: 'アスモンゴールド・深淵ゴキブリ召喚師' },
+    title: { 'zh-TW': '沉沒桌面的怨念巢穴', en: 'Lair of the Sunken Desk', ja: '沈没部屋の呪縛' },
     visual: 'kraken',
+    spriteKey: 'asmongold',
     baseArchetype: 'abyssal_jelly',
     color: '#7c3aed',
     coreColor: '#ede9fe',
@@ -777,9 +804,10 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_voltaic_eel',
-    name: { 'zh-TW': '雷鳴電鰻・沃爾塔', en: 'Volta, Thunder Eel', ja: '雷鳴電鰻・ヴォルタ' },
-    title: { 'zh-TW': '高壓暗流', en: 'High-Voltage Undertow', ja: '高圧の暗流' },
+    name: { 'zh-TW': '黃仁勳・液冷高壓超頻影', en: 'Jensen Huang, Liquid-Cooled Overclocker', ja: 'ジェンスン・フアン・液冷高圧オーバークロッカー' },
+    title: { 'zh-TW': '千瓦級深海散熱流', en: 'Megawatt Trench Coolant', ja: 'メガワット深海冷却流' },
     visual: 'eel',
+    spriteKey: 'jensen_huang',
     baseArchetype: 'shadow_bat',
     color: '#facc15',
     coreColor: '#fefce8',
@@ -795,9 +823,10 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_sunken_mainframe',
-    name: { 'zh-TW': '沉沒主機守護者・諾德', en: 'Node, Sunken Mainframe Guardian', ja: '沈没メインフレームの守護者・ノード' },
-    title: { 'zh-TW': '海溝伺服器之心', en: 'Heart of the Trench Servers', ja: '海溝サーバーの心臓' },
+    name: { 'zh-TW': '奧特曼・沉沒資料中心核', en: 'Sam Altman, Sunken Datacenter Core', ja: 'サム・アルトマン・沈没データセンター核' },
+    title: { 'zh-TW': '海底七兆美元機房', en: 'Seven-Trillion Trench Server', ja: '海底七兆ドルサーバー' },
     visual: 'mainframe',
+    spriteKey: 'sam_altman',
     baseArchetype: 'neon_drone',
     color: '#14b8a6',
     coreColor: '#ccfbf1',
@@ -816,9 +845,10 @@ const S3_MID: BossSeed[] = [
 
 const S3_FINAL: BossSeed = {
   id: 'fb_s3_leviathan_core',
-  name: { 'zh-TW': '深淵古鯨・利維坦核心', en: 'Leviathan, Abyssal Core', ja: '深淵の古鯨・リヴァイアサン' },
-  title: { 'zh-TW': '資料海的沉睡王', en: 'Sleeping King of the Data Sea', ja: 'データ海の眠れる王' },
+  name: { 'zh-TW': '祖克柏・蜥蜴元宇宙領主', en: 'Mark Zuckerberg, Metaverse Overlord', ja: 'マーク・ザッカーバーグ・メタバース爬虫類領主' },
+  title: { 'zh-TW': '深淵資料海的冷血統治者', en: 'Cold-Blooded Lord of the Data Sea', ja: 'データ深海の冷血支配者' },
   visual: 'leviathan',
+  spriteKey: 'mark_zuckerberg',
   baseArchetype: 'boss_leviathan',
   color: '#4d78c4',
   coreColor: '#e0f2fe',
@@ -871,9 +901,10 @@ const S3_FINAL: BossSeed = {
 const S4_MID: BossSeed[] = [
   {
     id: 'mb_s4_moon_rabbit_mech',
-    name: { 'zh-TW': '月兔機甲・玉兔號', en: 'Jade Hare Mech', ja: '月兎メカ・玉兎号' },
-    title: { 'zh-TW': '搗藥重錘', en: 'The Mortar Hammer', ja: '搗薬の重槌' },
+    name: { 'zh-TW': '阿斯蒙・月面生鏽機甲', en: 'Asmongold, Lunar Scrap Mech', ja: 'アスモンゴールド・月面廃材メカ' },
+    title: { 'zh-TW': '低重力評論重錘', en: 'Low-Gravity Hot-Take Hammer', ja: '低重力ツッコミ重槌' },
     visual: 'rabbit_mech',
+    spriteKey: 'asmongold',
     baseArchetype: 'clockwork_knight',
     color: '#e5e7eb',
     coreColor: '#fda4af',
@@ -889,9 +920,10 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_meteor_harvester',
-    name: { 'zh-TW': '隕石收割者・哈維斯特', en: 'Harvester of Falling Stars', ja: '流星の刈り手・ハーヴェスター' },
-    title: { 'zh-TW': '天外重擊', en: 'Strike from Beyond', ja: '天外の一撃' },
+    name: { 'zh-TW': '黃仁勳・軌道晶圓收割機', en: 'Jensen Huang, Orbital Wafer Harvester', ja: 'ジェンスン・フアン・軌道ウェハー刈り手' },
+    title: { 'zh-TW': '滿天飛舞的算力晶片', en: 'Rain of Silicon Dies', ja: '降り注ぐシリコン隕石' },
     visual: 'meteor_harvester',
+    spriteKey: 'jensen_huang',
     baseArchetype: 'lunar_golem',
     color: '#f97316',
     coreColor: '#fff7ed',
@@ -907,9 +939,10 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_drift_satellite',
-    name: { 'zh-TW': '漂流衛星陣列・阿爾忒彌斯', en: 'Artemis Drift Array', ja: '漂流衛星アレイ・アルテミス' },
-    title: { 'zh-TW': '軌道聚光', en: 'Orbital Spotlight', ja: '軌道集光' },
+    name: { 'zh-TW': '祖克柏・軌道社群衛星陣', en: 'Mark Zuckerberg, Orbital Social Array', ja: 'マーク・ザッカーバーグ・軌道SNS衛星陣' },
+    title: { 'zh-TW': '全軌道精準廣告雷射', en: 'Targeted Ad Spotlight', ja: '軌道ターゲティング集光' },
     visual: 'satellite',
+    spriteKey: 'mark_zuckerberg',
     baseArchetype: 'neon_drone',
     color: '#a5b4fc',
     coreColor: '#eef2ff',
@@ -925,9 +958,10 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_regolith_phantom',
-    name: { 'zh-TW': '月塵幻影・雷戈利斯', en: 'Regolith Phantom', ja: '月塵の幻影・レゴリス' },
-    title: { 'zh-TW': '靜海之影', en: 'Shade of the Tranquil Sea', ja: '静かの海の影' },
+    name: { 'zh-TW': '阿莫代伊・月塵對齊幽影', en: 'Dario Amodei, Regolith Alignment Shade', ja: 'ダリオ・アモデイ・月塵アライメント影' },
+    title: { 'zh-TW': '靜海安全邊界', en: 'Boundary of the Tranquil Sea', ja: '静かの海の安全境界' },
     visual: 'regolith_phantom',
+    spriteKey: 'dario_amodei',
     baseArchetype: 'void_seraph',
     color: '#94a3b8',
     coreColor: '#f8fafc',
@@ -943,9 +977,10 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_silver_ring_colossus',
-    name: { 'zh-TW': '銀環巨像・塞勒涅之盾', en: 'Silver-Ring Colossus', ja: '銀環の巨像' },
-    title: { 'zh-TW': '方舟守衛者', en: 'Warden of the Ark', ja: '方舟の守衛' },
+    name: { 'zh-TW': '奧特曼・銀環星門巨像', en: 'Sam Altman, Silver Stargate Colossus', ja: 'サム・アルトマン・銀環スターゲート巨像' },
+    title: { 'zh-TW': '軌道方舟資金庫', en: 'Warden of the Stargate Ark', ja: 'スターゲート方舟の守衛' },
     visual: 'ring_colossus',
+    spriteKey: 'sam_altman',
     baseArchetype: 'lunar_golem',
     color: '#8a8aa3',
     coreColor: '#f4f1ff',
@@ -964,9 +999,10 @@ const S4_MID: BossSeed[] = [
 
 const S4_FINAL: BossSeed = {
   id: 'fb_s4_selene_eclipse',
-  name: { 'zh-TW': '月蝕觀測神・瑟琳娜', en: 'Selene, Eclipse Watcher', ja: '月蝕観測神・セレネ' },
-  title: { 'zh-TW': '銀月方舟的看守', en: 'Keeper of the Silver Ark', ja: '銀月方舟の番人' },
+  name: { 'zh-TW': '馬斯克・星艦火星統帥', en: 'Elon Musk, Starship Marshal', ja: 'イーロン・マスク・スターシップ火星統帥' },
+  title: { 'zh-TW': '銀月軌道星艦總指揮', en: 'Supreme Commander of Mars Orbit', ja: '銀月軌道スターシップ総司令' },
   visual: 'eclipse',
+  spriteKey: 'elon_musk',
   baseArchetype: 'boss_eclipse',
   color: '#9a6cc8',
   coreColor: '#faf5ff',
@@ -1019,9 +1055,10 @@ const S4_FINAL: BossSeed = {
 const S5_MID: BossSeed[] = [
   {
     id: 'mb_s5_twin_arbiter',
-    name: { 'zh-TW': '雙生仲裁者・朱斯緹亞', en: 'Justitia, Twin Arbiter', ja: '双生の仲裁者・ユスティティア' },
-    title: { 'zh-TW': '神殿第一審', en: 'First Hearing of the Pantheon', ja: '神殿の第一審' },
+    name: { 'zh-TW': '阿莫代伊・憲法雙生仲裁官', en: 'Dario Amodei, Constitutional Arbiter Proxy', ja: 'ダリオ・アモデイ・憲法双生仲裁官' },
+    title: { 'zh-TW': '萬神殿第一對齊審', en: 'First Alignment Hearing', ja: '万神殿の第一整合審' },
     visual: 'arbiter',
+    spriteKey: 'dario_amodei',
     baseArchetype: 'clockwork_knight',
     color: '#e2b553',
     coreColor: '#fffbeb',
@@ -1037,9 +1074,10 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_scale_of_verdict',
-    name: { 'zh-TW': '裁決天秤・利布拉', en: 'Libra, Scale of Verdict', ja: '裁決の天秤・リブラ' },
-    title: { 'zh-TW': '罪與罰的砝碼', en: 'Weight of Sin and Penance', ja: '罪と罰の分銅' },
+    name: { 'zh-TW': '黃仁勳・市值裁決天秤', en: 'Jensen Huang, Market-Cap Scales', ja: 'ジェンスン・フアン・時価総額の天秤' },
+    title: { 'zh-TW': '三兆美元的砝碼', en: 'Weight of Three Trillion', ja: '三兆ドルの分銅' },
     visual: 'scales',
+    spriteKey: 'jensen_huang',
     baseArchetype: 'lunar_golem',
     color: '#c9a14a',
     coreColor: '#fef3c7',
@@ -1055,9 +1093,10 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_seraphic_archangel',
-    name: { 'zh-TW': '熾翼大天使・烏列爾', en: 'Uriel, Seraphic Archangel', ja: '熾翼の大天使・ウリエル' },
-    title: { 'zh-TW': '聖焰之劍', en: 'Sword of Holy Flame', ja: '聖焔の剣' },
+    name: { 'zh-TW': '馬斯克・X 熾翼先鋒官', en: 'Elon Musk, X-Winged Seraph', ja: 'イーロン・マスク・X熾翼の大天使' },
+    title: { 'zh-TW': '藍勾勾聖焰之劍', en: 'Blade of the Verified Flame', ja: '認証バッジの聖焔剣' },
     visual: 'archangel',
+    spriteKey: 'elon_musk',
     baseArchetype: 'void_seraph',
     color: '#fb923c',
     coreColor: '#fff7ed',
@@ -1073,9 +1112,10 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_constellation_hunter',
-    name: { 'zh-TW': '星座獵手・俄里翁', en: 'Orion, Constellation Hunter', ja: '星座の狩人・オリオン' },
-    title: { 'zh-TW': '獵戶之弓', en: 'Bow of the Hunter', ja: '狩人の弓' },
+    name: { 'zh-TW': '祖克柏・開源羊駝獵手', en: 'Mark Zuckerberg, Open-Weights Hunter', ja: 'マーク・ザッカーバーグ・開放重み狩人' },
+    title: { 'zh-TW': '社群星圖獵弓', en: 'Bow of the Social Graph', ja: 'ソーシャルグラフの狩弓' },
     visual: 'hunter',
+    spriteKey: 'mark_zuckerberg',
     baseArchetype: 'void_seraph',
     color: '#60a5fa',
     coreColor: '#eff6ff',
@@ -1091,9 +1131,10 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_oracle_eye',
-    name: { 'zh-TW': '神諭之眼・普羅維登斯', en: 'Providence, the Oracle Eye', ja: '神託の眼・プロヴィデンス' },
-    title: { 'zh-TW': '全知凝視', en: 'The All-Seeing Gaze', ja: '全知の凝視' },
+    name: { 'zh-TW': '阿斯蒙・全知直播神諭眼', en: 'Asmongold, All-Seeing Chat Oracle', ja: 'アスモンゴールド・全知チャット神託眼' },
+    title: { 'zh-TW': '十萬觀眾同步凝視', en: 'Gaze of 100k Live Viewers', ja: '十万視聴者の凝視' },
     visual: 'oracle_eye',
+    spriteKey: 'asmongold',
     baseArchetype: 'glitch_wisp',
     color: '#f7dfa4',
     coreColor: '#ffffff',
@@ -1112,9 +1153,10 @@ const S5_MID: BossSeed[] = [
 
 const S5_FINAL: BossSeed = {
   id: 'fb_s5_paradigm_sovereign',
-  name: { 'zh-TW': '萬神殿裁決君王・帕拉迪姆', en: 'Paradigm, Pantheon Sovereign', ja: '万神殿の裁決君王・パラダイム' },
-  title: { 'zh-TW': '最終審判', en: 'The Last Judgment', ja: '最後の審判' },
+  name: { 'zh-TW': '奧特曼・創世繩結執政官', en: 'Sam Altman, Open Knot Archon', ja: 'サム・アルトマン・創世ノット執政官' },
+  title: { 'zh-TW': '萬神殿 AGI 最終審判', en: 'Archon of the AGI Verdict', ja: '万神殿AGI最終審判' },
   visual: 'sovereign',
+  spriteKey: 'sam_altman',
   baseArchetype: 'boss_sovereign',
   color: '#d4a03c',
   coreColor: '#ffffff',
@@ -1167,9 +1209,10 @@ const S5_FINAL: BossSeed = {
 const S6_MID: BossSeed[] = [
   {
     id: 'mb_s6_rift_walker',
-    name: { 'zh-TW': '裂隙行者・瓦格', en: 'Vagr, Rift Walker', ja: '裂隙の歩行者・ヴァグル' },
-    title: { 'zh-TW': '維度之間的旅人', en: 'Traveler Between Dimensions', ja: '次元を渡る者' },
+    name: { 'zh-TW': '馬斯克・超維星艦行者', en: 'Elon Musk, Rift-Warp Starship Walker', ja: 'イーロン・マスク・裂隙ワープ行者' },
+    title: { 'zh-TW': '跨維度火箭推演者', en: 'Trans-Dimensional Booster', ja: '次元越境ブースター' },
     visual: 'rift_walker',
+    spriteKey: 'elon_musk',
     baseArchetype: 'void_seraph',
     color: '#a78bfa',
     coreColor: '#f5f3ff',
@@ -1185,9 +1228,10 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_nebula_devourer',
-    name: { 'zh-TW': '星雲吞噬者・格拉特尼', en: 'Gluttony, Nebula Devourer', ja: '星雲喰らい・グラトニー' },
-    title: { 'zh-TW': '無底之口', en: 'The Bottomless Maw', ja: '底無しの顎' },
+    name: { 'zh-TW': '虛空巨蟑皇・星雲吞噬者', en: 'Void Giant Roach, Nebula Devourer', ja: '虚空巨大ゴキブリ・星雲喰らい' },
+    title: { 'zh-TW': '連黑洞也殺不死', en: 'Survives Even the Singularity', ja: '特異点すら生き延びる甲殻' },
     visual: 'devourer',
+    spriteKey: 'giant_cockroach',
     baseArchetype: 'abyssal_jelly',
     color: '#c026d3',
     coreColor: '#fae8ff',
@@ -1203,9 +1247,10 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_chrono_fracture',
-    name: { 'zh-TW': '時間崩解鐘・克羅諾斯', en: 'Chronos Fracture', ja: '時間崩壊時計・クロノス' },
-    title: { 'zh-TW': '倒轉的指針', en: 'The Hands Turn Back', ja: '逆巻く針' },
+    name: { 'zh-TW': '黃仁勳・超頻時鐘崩解者', en: 'Jensen Huang, Clock-Speed Fracture', ja: 'ジェンスン・フアン・時間周波数崩壊者' },
+    title: { 'zh-TW': '摩爾定律已死之鐘', en: 'Hands Beyond Moore’s Law', ja: 'ムーアの法則を超える針' },
     visual: 'chrono_clock',
+    spriteKey: 'jensen_huang',
     baseArchetype: 'lunar_golem',
     color: '#38bdf8',
     coreColor: '#f0f9ff',
@@ -1221,9 +1266,10 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_antimatter_binary',
-    name: { 'zh-TW': '反物質雙子星・卡斯托與波魯克斯', en: 'Castor & Pollux, Antimatter Binary', ja: '反物質連星・カストルとポルックス' },
-    title: { 'zh-TW': '湮滅雙星', en: 'Twin Stars of Annihilation', ja: '対消滅の双星' },
+    name: { 'zh-TW': '祖克柏・正反元宇宙雙子星', en: 'Mark Zuckerberg, Antimatter Metaverse Binary', ja: 'マーク・ザッカーバーグ・反物質メタバース連星' },
+    title: { 'zh-TW': '虛實湮滅雙星', en: 'Twin Worlds of Annihilation', ja: '虚実対消滅の双星' },
     visual: 'binary_star',
+    spriteKey: 'mark_zuckerberg',
     baseArchetype: 'glitch_wisp',
     color: '#f43f5e',
     coreColor: '#e0f2fe',
@@ -1239,9 +1285,10 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_void_warden',
-    name: { 'zh-TW': '星界典獄長・奧布利維恩', en: 'Oblivion, Astral Warden', ja: '星界の監守者・オブリビオン' },
-    title: { 'zh-TW': '裂隙封印', en: 'Seal of the Rift', ja: '裂隙の封印' },
+    name: { 'zh-TW': '奧特曼・裂隙典獄執政官', en: 'Sam Altman, Rift Warden Archon', ja: 'サム・アルトマン・裂隙監守執政官' },
+    title: { 'zh-TW': '通用奇點封印者', en: 'Keeper of the AGI Seal', ja: 'AGI裂隙の封印者' },
     visual: 'warden',
+    spriteKey: 'sam_altman',
     baseArchetype: 'miniboss_warden',
     color: '#c98a2e',
     coreColor: '#fef3c7',
@@ -1261,9 +1308,10 @@ const S6_MID: BossSeed[] = [
 
 const S6_FINAL: BossSeed = {
   id: 'fb_s6_singularity',
-  name: { 'zh-TW': '星界裂隙之主・奇點', en: 'Singularity, Sovereign of the Rift', ja: '星界裂隙の主・シンギュラリティ' },
-  title: { 'zh-TW': '萬物歸零之處', en: 'Where All Returns to Zero', ja: '万物が零に還る場所' },
+  name: { 'zh-TW': '阿莫代伊・憲法奇點裁決者', en: 'Dario Amodei, Constitutional Arbiter', ja: 'ダリオ・アモデイ・憲法特異点の裁決者' },
+  title: { 'zh-TW': '萬物歸零的終極對齊裁決', en: 'Ultimate Arbiter of Point Zero', ja: '万物を零へ整列させる裁決者' },
   visual: 'singularity',
+  spriteKey: 'dario_amodei',
   baseArchetype: 'boss_sovereign',
   color: '#7c3aed',
   coreColor: '#ffffff',
