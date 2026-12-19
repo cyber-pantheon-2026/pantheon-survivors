@@ -1,4 +1,90 @@
 {
-  "note": "Drop Google Flow Music (Lyria 3.5) .ogg/.mp3 tracks in this folder and list them in 'tracks' (e.g. { \"stage_1_twilight_cathedral_1\": \"stage1_track1.ogg\" }). Tracks not listed fall back seamlessly to Tone.js synthesis.",
-  "tracks": {}
+  "note": "Pantheon Survivors Studio BGM Pack (Google Flow Music / Lyria 3.5, 100% Instrumental, 128k MP3, 44.1kHz, -16 LUFS normalized). Keys match bgmTracks.ts score.id (`bgm_s1_1`..`bgm_s6_boss`) for automatic pickup by bgmEngine.ts.",
+  "generator": "Google Flow Music (Lyria 3.5, Instrumental)",
+  "format": "mp3 128kbps 44.1kHz stereo (-16 LUFS)",
+  "tracks": {
+    "bgm_s1_1": "s1_cathedral_main.mp3",
+    "bgm_s1_2": "s1_cathedral_main.mp3",
+    "bgm_s1_3": "s1_cathedral_boss.mp3",
+    "bgm_s1_boss": "s1_cathedral_boss.mp3",
+    "bgm_s2_1": "s2_neon_arcade.mp3",
+    "bgm_s2_2": "s2_neon_arcade.mp3",
+    "bgm_s2_3": "s2_neon_arcade.mp3",
+    "bgm_s2_boss": "s2_arcade_boss.mp3",
+    "bgm_s3_1": "s3_abyssal_trench.mp3",
+    "bgm_s3_2": "s3_abyssal_trench.mp3",
+    "bgm_s3_3": "s3_abyssal_trench.mp3",
+    "bgm_s3_boss": "s3_abyssal_trench.mp3",
+    "bgm_s4_1": "s4_lunar_ark.mp3",
+    "bgm_s4_2": "s4_lunar_ark.mp3",
+    "bgm_s4_3": "s4_lunar_ark.mp3",
+    "bgm_s4_boss": "s4_lunar_ark.mp3",
+    "bgm_s5_1": "s5_pantheon_throne.mp3",
+    "bgm_s5_2": "s5_pantheon_throne.mp3",
+    "bgm_s5_3": "s5_pantheon_throne.mp3",
+    "bgm_s5_boss": "s5_pantheon_throne.mp3",
+    "bgm_s6_1": "s6_astral_rift.mp3",
+    "bgm_s6_2": "s6_astral_rift.mp3",
+    "bgm_s6_3": "s6_astral_rift.mp3",
+    "bgm_s6_boss": "s6_astral_rift.mp3",
+    "lobby": "s1_cathedral_main.mp3"
+  },
+  "metadata": {
+    "s1_cathedral_main.mp3": {
+      "title": "PS_S1_Twilight_Cathedral",
+      "bpm": 118,
+      "duration_sec": 90.41,
+      "size_kb": 1413.1,
+      "flow_music_url": "https://www.flowmusic.app/song/8c7168cf-b5d3-42b2-b086-600fba531263"
+    },
+    "s1_cathedral_boss.mp3": {
+      "title": "PS_S1_Crimson_Requiem_Boss",
+      "bpm": 146,
+      "duration_sec": 112.04,
+      "size_kb": 1751.1,
+      "flow_music_url": "https://www.flowmusic.app/song/b02f8f02-3746-4a07-9541-ce3caf05d44c"
+    },
+    "s2_neon_arcade.mp3": {
+      "title": "PS_S2_Neon_Arcade_Boulevard",
+      "bpm": 132,
+      "duration_sec": 90.72,
+      "size_kb": 1418.0,
+      "flow_music_url": "https://www.flowmusic.app/song/6197604a-fb47-4960-8ec3-476675209111"
+    },
+    "s2_arcade_boss.mp3": {
+      "title": "PS_S2_Overclock_Sentinel_Boss",
+      "bpm": 156,
+      "duration_sec": 112.04,
+      "size_kb": 1751.1,
+      "flow_music_url": "https://www.flowmusic.app/song/d2d06f71-4dc2-416e-850a-782b4de5f1c4"
+    },
+    "s3_abyssal_trench.mp3": {
+      "title": "PS_S3_Abyssal_Trench",
+      "bpm": 124,
+      "duration_sec": 92.58,
+      "size_kb": 1447.0,
+      "flow_music_url": "https://www.flowmusic.app/song/4015bbb9-6154-470d-a6ae-d9f685b1956e"
+    },
+    "s4_lunar_ark.mp3": {
+      "title": "PS_S4_Lunar_Ark_Eclipse",
+      "bpm": 134,
+      "duration_sec": 90.15,
+      "size_kb": 1409.0,
+      "flow_music_url": "https://www.flowmusic.app/song/844e836a-6126-4db2-826b-9d85cc08a162"
+    },
+    "s5_pantheon_throne.mp3": {
+      "title": "PS_S5_Pantheon_Throne",
+      "bpm": 150,
+      "duration_sec": 120.29,
+      "size_kb": 1880.0,
+      "flow_music_url": "https://www.flowmusic.app/song/235cf29b-d5aa-4752-b0ad-21008208a56e"
+    },
+    "s6_astral_rift.mp3": {
+      "title": "PS_S6_Astral_Rift_Overdrive",
+      "bpm": 162,
+      "duration_sec": 96.84,
+      "size_kb": 1513.5,
+      "flow_music_url": "https://www.flowmusic.app/song/8b1e8576-c7fd-4404-81b8-6cb75bad9880"
+    }
+  }
 }
