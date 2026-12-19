@@ -63,6 +63,8 @@ export interface SimHost {
   fireEnemyBullet(x: number, y: number, angle: number, speed: number, radius: number, damage: number, color: string, core: string): void;
   hurtPlayer(damage: number, source?: DamageSourceMeta): void;
   healPlayer(amount: number): void;
+  /** Briefly stuns the player (respecting anti-chain-stun immunity cooldown). Returns true if applied. */
+  stunPlayer(durationSec: number): boolean;
   damageEnemy(e: EnemyEntity, damage: number, kx: number, ky: number, color: string): void;
   /** adds an external velocity (px/s) to the player for this step */
   pushPlayer(vx: number, vy: number): void;
@@ -72,6 +74,8 @@ export interface SimHost {
   shake(mag: number): void;
   flash(color: string, alpha: number): void;
   impact(x: number, y: number, radius: number): void;
+  /** Triggers dramatic ground fissures, expanding shockwave rings, dust/rock particles & low rumble (minimal gentle shake). */
+  earthquakeImpact(x: number, y: number, radius: number, color: string): void;
   nextId(): number;
   /** stage-wide ramp multiplier on enemy HP at the current time (>= 1) */
   rampHpMul(): number;

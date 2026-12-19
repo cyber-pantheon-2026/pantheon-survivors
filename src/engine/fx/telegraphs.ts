@@ -79,7 +79,26 @@ export function drawTelegraphs(ctx: CanvasRenderingContext2D, list: TelegraphSta
     shapePath(ctx, t, 1);
     ctx.stroke();
     if (!urgent) ctx.setLineDash(NO_DASH);
-    // 4) impact-point crosshair for circles
+    // 4) impact-point crosshair for circles (+ earthquake fissure cracks)
+    if (t.shape === 'circle' && t.style === 'earthquake') {
+      const crackLen = t.radius * (0.28 + 0.68 * p);
+      ctx.globalAlpha = 0.45 + 0.5 * p;
+      ctx.strokeStyle = urgent ? '#fef08a' : '#fb923c';
+      ctx.lineWidth = 2.4;
+      for (let c = 0; c < 8; c++) {
+        const ca = (c * TAU) / 8 + 0.2;
+        const perp = ca + Math.PI * 0.5;
+        const jag = (c % 2 === 0 ? 1 : -1) * 9;
+        ctx.beginPath();
+        ctx.moveTo(t.x, t.y);
+        ctx.lineTo(
+          t.x + Math.cos(ca) * (crackLen * 0.55) + Math.cos(perp) * jag,
+          t.y + Math.sin(ca) * (crackLen * 0.55) + Math.sin(perp) * jag
+        );
+        ctx.lineTo(t.x + Math.cos(ca) * crackLen, t.y + Math.sin(ca) * crackLen);
+        ctx.stroke();
+      }
+    }
     if (t.shape === 'circle' && t.radius > 30) {
       const k = 10 + 6 * (1 - p);
       ctx.globalAlpha = 0.7;

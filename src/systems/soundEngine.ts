@@ -348,6 +348,21 @@ export class SoundEngine {
     if (!this.canPlay('ui', 40)) return;
     this.playTone(680, 920, 0.045, 'sine', 0.065);
   }
+
+  public playEarthquakeSlam(): void {
+    if (!this.canPlay('quake_slam', 220)) return;
+    // Deep tectonic sub-bass thud + lowpass rock-shatter rumble
+    this.playTone(96, 32, 0.42, 'triangle', 0.22);
+    this.playTone(64, 24, 0.5, 'sine', 0.2, 0.02);
+    this.playNoiseBurst(0.32, 260, 0.18, 'lowpass');
+    this.playNoiseBurst(0.18, 720, 0.09, 'bandpass', 0.04);
+  }
+
+  public playPlayerStun(): void {
+    if (!this.canPlay('player_stun', 250)) return;
+    this.playTone(880, 620, 0.14, 'sine', 0.11);
+    this.playTone(1174.66, 880, 0.16, 'triangle', 0.08, 0.08);
+  }
 }
 
 export const soundEngine = new SoundEngine();

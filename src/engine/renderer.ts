@@ -508,6 +508,44 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       ctx.arc(ef.x, ef.y, r * 0.84, 0, TAU);
       ctx.stroke();
       ctx.globalAlpha = 1;
+    } else if (ef.kind === 'quake_slam') {
+      const easeOut = 1 - Math.pow(1 - Math.min(1, progress * 1.65), 3);
+      const rMain = ef.radius * (0.28 + 1.18 * easeOut);
+      const rInner = ef.radius * (0.16 + 0.88 * easeOut);
+      const alpha = Math.max(0, 1 - progress);
+      const fissureAlpha = Math.max(0, 1 - progress * 0.88);
+      const reach = ef.radius * (0.45 + 0.85 * Math.min(1, progress * 3.5));
+      const baseA = ef.angle || 0;
+      ctx.save();
+      for (let k = 0; k < 10; k++) {
+        const a = baseA + (k * TAU) / 10 + Math.sin(k * 2.7) * 0.14;
+        const perp = a + Math.PI * 0.5;
+        const j1 = (k % 2 === 0 ? 1 : -1) * (10 + (k % 3) * 5);
+        const x1 = ef.x + Math.cos(a) * (reach * 0.45) + Math.cos(perp) * j1;
+        const y1 = ef.y + Math.sin(a) * (reach * 0.45) + Math.sin(perp) * j1;
+        const x2 = ef.x + Math.cos(a) * reach;
+        const y2 = ef.y + Math.sin(a) * reach;
+        ctx.globalAlpha = fissureAlpha * 0.85;
+        ctx.strokeStyle = k % 2 === 0 ? '#fb923c' : '#fde047';
+        ctx.lineWidth = 3.2 * fissureAlpha + 1;
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = ef.accentColor || '#f59e0b';
+      ctx.lineWidth = 8 * alpha + 2;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, rMain, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = ef.color || '#fb7185';
+      ctx.lineWidth = 5 * alpha + 1.5;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, rInner, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
     } else if (ef.kind === 'frost_nova') {
       const easeOut = 1 - Math.pow(1 - progress, 3);
       const r = ef.radius * (0.18 + 0.82 * easeOut);
@@ -2047,22 +2085,24 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
     return;
   }
   const { x, y, radius, archetype, hitFlash, facingX } = enemy;
+  const isBossUnit = Boolean(archetype.isBoss || archetype.isMiniBoss || enemy.bossKind);
+  const isBig = Boolean(archetype.isBoss || enemy.bossKind === 'final');
+  const visualR = isBossUnit ? radius * (isBig ? 2.55 : 2.15) : radius;
   const mainCol = hitFlash > 0 ? '#ffffff' : archetype.color;
   const coreCol = hitFlash > 0 ? '#fff7ed' : archetype.coreColor;
-  const sw = radius * 1.9;
-  const sh = radius * 0.75;
-  ctx.drawImage(getShadowSprite(), x - sw * 0.5, y + radius * 0.78 - sh * 0.5, sw, sh);
+  const sw = visualR * 2.05;
+  const sh = visualR * 0.62;
+  ctx.drawImage(getShadowSprite(), x - sw * 0.5, y + visualR * 0.78 - sh * 0.5, sw, sh);
   if (enemy.telegraphTimer > 0 && enemy.telegraphMax > 0) drawEnemyTelegraph(ctx, enemy);
   ctx.save();
   ctx.translate(x, y);
   if (facingX < 0) ctx.scale(-1, 1);
-  drawEnemyBody(ctx, archetype.shape, radius / (enemy.scale ?? 1), mainCol, coreCol, time * TAU / SHAPE_PERIOD[archetype.shape] + enemy.animPhase);
+  drawEnemyBody(ctx, archetype.shape, visualR, mainCol, coreCol, time * TAU / SHAPE_PERIOD[archetype.shape] + enemy.animPhase);
   ctx.restore();
-  if (archetype.isBoss || archetype.isMiniBoss || enemy.bossKind) {
-    const isBig = archetype.isBoss || enemy.bossKind === 'final';
-    const bw = isBig ? radius * 2.1 : radius * 1.65;
-    const bh = isBig ? 6 : 4;
-    const by = y + radius + 8;
+  if (isBossUnit) {
+    const bw = isBig ? visualR * 1.65 : visualR * 1.45;
+    const bh = isBig ? 8 : 6;
+    const by = y + visualR * 0.94 + 10;
     const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
     ctx.fillStyle = 'rgba(15, 10, 28, 0.85)';
     ctx.fillRect(x - bw * 0.5 - 1, by - 1, bw + 2, bh + 2);
@@ -2086,6 +2126,31 @@ export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFram
   ctx.strokeRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
   ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : hpRatio > 0.5 ? '#6ee7b7' : hpRatio > 0.25 ? '#fbbf24' : '#f43f5e';
   ctx.fillRect(bx, by, barW * hpRatio, barH);
+
+  // Overhead spinning golden stars when stunned (Canvas2D fallback)
+  const stunTimer = state.world?.playerStunTimer ?? 0;
+  if (stunTimer > 0) {
+    const t = state.time;
+    const fade = Math.min(1, stunTimer * 2.5);
+    const hy = y - 44;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * fade;
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(x, hy, 20, 7.5, 0, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    for (let k = 0; k < 3; k++) {
+      const a = t * 6.4 + (k * TAU) / 3;
+      const sx = x + Math.cos(a) * 20;
+      const sy = hy + Math.sin(a) * 7.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // RTX 4090Ti Overclock glowing emerald rotating ring around player (Canvas2D fallback)
   if (state.overclockTimer && state.overclockTimer > 0) {

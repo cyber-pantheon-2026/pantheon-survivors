@@ -184,6 +184,19 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
         </div>
 
         <div className="modal-body boss-loot-modal__body">
+          {offer.extraSlotGranted && (
+            <div className="boss-loot-bonus-bar boss-loot-bonus-bar--slot" role="status">
+              <span aria-hidden="true">➕</span>
+              <span>
+                {pick({
+                  'zh-TW': `稀有彩蛋！擴充欄位 +1（武器欄 ${offer.extraSlotGranted.weaponSlots}/6 · 被動欄 ${offer.extraSlotGranted.passiveSlots}/6）`,
+                  en: `Rare Bonus! Extra Slot +1 (Weapons ${offer.extraSlotGranted.weaponSlots}/6 · Passives ${offer.extraSlotGranted.passiveSlots}/6)`,
+                  ja: `レアボーナス！装備枠 +1（武器枠 ${offer.extraSlotGranted.weaponSlots}/6・パッシブ枠 ${offer.extraSlotGranted.passiveSlots}/6）`,
+                })}
+              </span>
+            </div>
+          )}
+
           {offer.bonusGold > 0 && (
             <div className="boss-loot-bonus-bar">
               <span aria-hidden="true">🪙</span>

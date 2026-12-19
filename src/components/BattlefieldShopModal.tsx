@@ -90,11 +90,12 @@ export const BattlefieldShopModal: React.FC<BattlefieldShopModalProps> = ({
             {items.map((item) => {
               const isMaxed = item.maxPurchases > 0 && item.purchased >= item.maxPurchases;
               const canAfford = !isMaxed && runGold >= item.cost;
+              const isFeatured = item.id === 'bshop_extra_slot';
 
               return (
                 <article
                   key={item.id}
-                  className={`bshop-card ${isMaxed ? 'bshop-card--maxed' : ''}`}
+                  className={`bshop-card ${isFeatured ? 'bshop-card--featured' : ''} ${isMaxed ? 'bshop-card--maxed' : ''}`}
                   style={{ '--bshop-accent': item.accentColor } as React.CSSProperties}
                 >
                   <div className="bshop-card__top">
@@ -105,9 +106,11 @@ export const BattlefieldShopModal: React.FC<BattlefieldShopModalProps> = ({
                       <div className="bshop-card__head">
                         <span className="bshop-card__name">{pick(item.name)}</span>
                         <span className="bshop-card__count">
-                          {item.maxPurchases > 0
-                            ? `x${item.purchased} / ${item.maxPurchases}`
-                            : `x${item.purchased}`}
+                          {isFeatured
+                            ? `${4 + item.purchased} / 6`
+                            : item.maxPurchases > 0
+                              ? `x${item.purchased} / ${item.maxPurchases}`
+                              : `x${item.purchased}`}
                         </span>
                       </div>
                       <p className="bshop-card__desc">{pick(item.description)}</p>
@@ -118,7 +121,13 @@ export const BattlefieldShopModal: React.FC<BattlefieldShopModalProps> = ({
                     <span className="bshop-card__price-hint">
                       {isMaxed
                         ? pick({ 'zh-TW': '已達上限', en: 'MAXED', ja: '上限到達' })
-                        : pick({ 'zh-TW': '即時生效', en: 'Instant', ja: '即時適用' })}
+                        : isFeatured
+                          ? pick({
+                              'zh-TW': '✦ 奢華擴容・武器＋被動同時 +1',
+                              en: '✦ Luxury Expansion · Weapon & Passive +1',
+                              ja: '✦ 豪華拡張・武器＆パッシブ同時 +1',
+                            })
+                          : pick({ 'zh-TW': '即時生效', en: 'Instant', ja: '即時適用' })}
                     </span>
 
                     {isMaxed ? (

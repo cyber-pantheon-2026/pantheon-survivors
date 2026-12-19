@@ -31,6 +31,7 @@ export interface TelegraphSpec {
   heal?: boolean;
   color: string;
   source: TelegraphState['source'];
+  style?: TelegraphState['style'];
   ownerId?: number;
   onFire?: (t: TelegraphEntry) => void;
   /** called every step while active (after onFire) */
@@ -72,6 +73,7 @@ function makeEntry(): TelegraphEntry {
       danger: true,
       color: '#f43f5e',
       source: 'boss',
+      style: 'default',
     },
     elapsed: 0,
     duration: 1,
@@ -122,6 +124,7 @@ export class TelegraphSystem {
     st.danger = !s.heal;
     st.color = s.color;
     st.source = s.source;
+    st.style = s.style ?? 'default';
     t.elapsed = 0;
     t.duration = Math.max(0.05, s.duration);
     t.activeDuration = s.activeDuration ?? 0;

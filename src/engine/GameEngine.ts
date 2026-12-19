@@ -138,6 +138,16 @@ const MAX_STEPS_PER_FRAME = 3;
 const BASE_WEAPON_SLOTS = 4;
 const BASE_PASSIVE_SLOTS = 4;
 const MAX_SLOTS = 6;
+/**
+ * Independent low-probability bonus roll for +1 weapon & +1 passive slot (up to 6/6)
+ * triggered on EVERY chest open (both 80% gear chests and 20% skill chests).
+ */
+const EXTRA_SLOT_DROP_CHANCE: Record<ChestTier, number> = {
+  common: 0.03,
+  rare: 0.06,
+  epic: 0.12,
+  legendary: 0.22,
+};
 const HARD_MAX_ENEMIES = 560;
 const STRESS_MAX_ENEMIES = 1050;
 const MAX_PICKUPS = 520;
@@ -408,6 +418,20 @@ const BATTLEFIELD_SHOP_CATALOG: readonly BattlefieldShopCatalogEntry[] = [
     costStep: 20,
     maxPurchases: 0,
   },
+  {
+    id: 'bshop_extra_slot',
+    name: L('神域擴容・擴充欄位 +1', 'Arcane Vault · Extra Slot +1', '神域拡張・装備枠 +1'),
+    description: L(
+      '武器欄與被動欄同時 +1（上限 6/6，即時生效）。高階奢華解鎖，亦可於開箱時以低機率額外獲得。',
+      'Expands BOTH Weapon & Passive capacity by +1 (max 6/6, instant). Luxury unlock — also a rare bonus drop from any chest.',
+      '武器枠とパッシブ枠を同時に +1（上限 6/6・即時適用）。宝箱から稀に追加ドロップすることもある豪華枠拡張。'
+    ),
+    icon: '➕',
+    accentColor: '#c084fc',
+    baseCost: 5000,
+    costStep: 5000,
+    maxPurchases: MAX_SLOTS - BASE_WEAPON_SLOTS,
+  },
 ];
 
 export class GameEngine {
@@ -541,6 +565,7 @@ export class GameEngine {
     bshop_crit: 0,
     bshop_armor: 0,
     bshop_heal: 0,
+    bshop_extra_slot: 0,
   };
   private debugHandle: Record<string, unknown> | null = null;
   private weaponSlots = BASE_WEAPON_SLOTS;
@@ -561,6 +586,8 @@ export class GameEngine {
   private shieldCharges = 0;
   private shieldRechargeTimer = 0;
   private frenzyTimer = 0;
+  private playerStunTimer = 0;
+  private playerStunImmunityTimer = 0;
   private overclock4090Timer = 0;
   private magnetBoostTimer = 0;
   private chronoStartApplied = false;
@@ -782,6 +809,7 @@ export class GameEngine {
       reduceEffects: this.reduceEffects,
       shieldCharges: this.shieldCharges,
       frenzyTimer: this.frenzyTimer,
+      playerStunTimer: this.playerStunTimer,
       merchantShrine: null,
     };
     this.frameState = {
@@ -1144,9 +1172,42 @@ export class GameEngine {
     return this.goldCollected;
   }
 
+  private getExtraSlotsUnlocked(): number {
+    const cap = Math.max(0, MAX_SLOTS - BASE_WEAPON_SLOTS);
+    const current = Math.min(this.weaponSlots, this.passiveSlots) - BASE_WEAPON_SLOTS;
+    return clamp(current, 0, cap);
+  }
+
+  private grantExtraSlot(add = 1): boolean {
+    const before = this.weaponSlots + this.passiveSlots;
+    this.weaponSlots = Math.min(MAX_SLOTS, this.weaponSlots + add);
+    this.passiveSlots = Math.min(MAX_SLOTS, this.passiveSlots + add);
+    if (this.weaponSlots + this.passiveSlots > before) {
+      this.onBuildChanged();
+      return true;
+    }
+    return false;
+  }
+
+  private rollIndependentExtraSlot(tier: ChestTier, force?: boolean): boolean {
+    if (this.weaponSlots >= MAX_SLOTS && this.passiveSlots >= MAX_SLOTS) return false;
+    if (force === false) return false;
+    if (force === true) return this.grantExtraSlot(1);
+    const base = EXTRA_SLOT_DROP_CHANCE[tier] ?? EXTRA_SLOT_DROP_CHANCE.common;
+    const luckBoost = Math.max(0, this.getGearRarityLuckBonus()) * 0.03;
+    const chance = Math.min(0.35, base + luckBoost);
+    if (this.rng() < chance) {
+      return this.grantExtraSlot(1);
+    }
+    return false;
+  }
+
   public getBattlefieldShopItems(): BattlefieldShopItem[] {
     return BATTLEFIELD_SHOP_CATALOG.map((entry) => {
-      const purchased = this.battlefieldPurchases[entry.id] ?? 0;
+      const purchased =
+        entry.id === 'bshop_extra_slot'
+          ? this.getExtraSlotsUnlocked()
+          : (this.battlefieldPurchases[entry.id] ?? 0);
       return {
         id: entry.id,
         name: entry.name,
@@ -1164,13 +1225,16 @@ export class GameEngine {
     if (this.ended) return false;
     const entry = BATTLEFIELD_SHOP_CATALOG.find((c) => c.id === id);
     if (!entry) return false;
-    const purchased = this.battlefieldPurchases[id] ?? 0;
+    const purchased =
+      id === 'bshop_extra_slot'
+        ? this.getExtraSlotsUnlocked()
+        : (this.battlefieldPurchases[id] ?? 0);
     if (entry.maxPurchases > 0 && purchased >= entry.maxPurchases) return false;
     const cost = entry.baseCost + purchased * entry.costStep;
     if (this.goldCollected < cost) return false;
 
     this.goldCollected -= cost;
-    this.battlefieldPurchases[id] = purchased + 1;
+    this.battlefieldPurchases[id] = (this.battlefieldPurchases[id] ?? 0) + 1;
 
     const prevMaxHp = this.maxHp;
     switch (id) {
@@ -1197,6 +1261,20 @@ export class GameEngine {
           prefix: '+',
           suffix: ' HP',
         });
+        break;
+      }
+      case 'bshop_extra_slot': {
+        this.grantExtraSlot(1);
+        soundEngine.playLevelUp();
+        this.triggerScreenFlash('#c084fc', 0.25);
+        this.showBanner(
+          L(
+            `➕ 神域擴容完成！武器欄 ${this.weaponSlots}/${MAX_SLOTS} · 被動欄 ${this.passiveSlots}/${MAX_SLOTS}`,
+            `➕ Arcane Vault Unlocked! Weapons ${this.weaponSlots}/${MAX_SLOTS} · Passives ${this.passiveSlots}/${MAX_SLOTS}`,
+            `➕ 神域拡張完了！武器枠 ${this.weaponSlots}/${MAX_SLOTS}・パッシブ枠 ${this.passiveSlots}/${MAX_SLOTS}`
+          ),
+          3.4
+        );
         break;
       }
     }
@@ -2480,6 +2558,12 @@ export class GameEngine {
       this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
       if (this.frenzyTimer === 0) this.statsCache = null;
     }
+    if (this.playerStunTimer > 0) {
+      this.playerStunTimer = Math.max(0, this.playerStunTimer - dt);
+    }
+    if (this.playerStunImmunityTimer > 0) {
+      this.playerStunImmunityTimer = Math.max(0, this.playerStunImmunityTimer - dt);
+    }
     if (this.overclock4090Timer > 0) {
       this.overclock4090Timer = Math.max(0, this.overclock4090Timer - dt);
       if (this.overclock4090Timer === 0) this.statsCache = null;
@@ -2574,6 +2658,7 @@ export class GameEngine {
     this.world.tint = this.eventDirector.tint;
     this.world.shieldCharges = this.shieldCharges;
     this.world.frenzyTimer = this.frenzyTimer;
+    this.world.playerStunTimer = this.playerStunTimer;
     this.world.merchantShrine = this.merchantShrine;
 
     // 10. HUD at 10 Hz
@@ -2588,7 +2673,11 @@ export class GameEngine {
     let ix = 0;
     let iy = 0;
 
-    if (this.stress) {
+    if (this.playerStunTimer > 0) {
+      // Player is briefly stunned by an Earthquake Slam (cannot steer, auto-weapons keep firing)
+      ix = 0;
+      iy = 0;
+    } else if (this.stress) {
       ix = Math.cos(this.simTime * 0.6);
       iy = Math.sin(this.simTime * 0.6);
     } else {
@@ -3120,6 +3209,7 @@ export class GameEngine {
         this.spawnEnemyProjectile(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, radius, damage, color, core),
       hurtPlayer: (d, source) => this.damagePlayer(d, this.computeStats(), source),
       healPlayer: (a) => this.healPlayer(a),
+      stunPlayer: (dur) => this.stunPlayer(dur),
       damageEnemy: (e, d, kx, ky, c) => this.damageEnemy(e, d, kx, ky, c),
       pushPlayer: (vx, vy) => {
         this.extVx += vx;
@@ -3141,6 +3231,9 @@ export class GameEngine {
       flash: (c, a) => this.triggerScreenFlash(c, a),
       impact: (x, y, r) => {
         this.fx.onHazardImpact(x, y, r);
+      },
+      earthquakeImpact: (x, y, r, color) => {
+        this.triggerEarthquakeImpact(x, y, r, color);
       },
       nextId: () => this.nextEntityId++,
       rampHpMul: () => this.rampNow.hpMul,
@@ -3169,6 +3262,47 @@ export class GameEngine {
     const gained = Math.round(this.hp - before);
     if (gained > 0 && this.dmgNumBudget-- > 0) {
       this.fx.damage.spawn(this.playerX, this.playerY - 24, gained, { tier: 'heal', prefix: '+' });
+    }
+  }
+
+  private stunPlayer(durationSec: number): boolean {
+    if (this.ended || this.playerStunImmunityTimer > 0) return false;
+    const dur = clamp(durationSec, 0.4, 1.3);
+    this.playerStunTimer = Math.max(this.playerStunTimer, dur);
+    // 4.5s post-stun immunity cooldown prevents chain-stun lockouts
+    this.playerStunImmunityTimer = dur + 4.5;
+    soundEngine.playPlayerStun();
+    this.fx.damage.spawn(this.playerX, this.playerY - 46, 0, {
+      tier: 'crit',
+      prefix: '💫 STUN ',
+      suffix: `${dur.toFixed(1)}s`,
+      scale: 1.15,
+    });
+    this.showBanner(
+      L(
+        `💫 遭受地震重踏震暈！（${dur.toFixed(1)} 秒）`,
+        `💫 STUNNED by Earthquake Slam! (${dur.toFixed(1)}s)`,
+        `💫 地震スタンを受けた！（${dur.toFixed(1)}秒）`
+      ),
+      1.8
+    );
+    this.emitHud();
+    return true;
+  }
+
+  private triggerEarthquakeImpact(x: number, y: number, radius: number, color: string): void {
+    const accent = color || '#f59e0b';
+    this.pushEffect('quake_slam', x, y, this.rng() * Math.PI * 2, radius, Math.PI * 2, 0.85, '#fb7185', accent);
+    this.fx.onShockwave(x, y, Math.round(radius * 1.45), accent);
+    this.fx.onShockwave(x, y, radius, '#fb7185');
+    soundEngine.playEarthquakeSlam();
+    this.triggerScreenFlash('#f97316', 0.16);
+    // Keep camera shake very subtle (anti-dizziness) — emphasize ground fissures, rings & debris instead
+    this.fx.shake.addTrauma(this.reduceEffects ? 0.05 : 0.14);
+    if (!this.reduceEffects) {
+      emitLegacy(this.fx.particles, x, y, '#fb923c', 26, 'spark');
+      emitLegacy(this.fx.particles, x, y, '#d6c7a9', 22, 'circle');
+      emitLegacy(this.fx.particles, x, y, '#fde047', 16, 'star');
     }
   }
 
@@ -5255,14 +5389,34 @@ export class GameEngine {
     return out;
   }
 
-  private openChest(chestId: RewardChestId, x: number, y: number): void {
+  private openChest(
+    chestId: RewardChestId,
+    x: number,
+    y: number,
+    debugOpts?: { forceGear?: boolean; forceExtraSlot?: boolean }
+  ): void {
     const def = this.content.chests.get(chestId) ?? this.content.chests.get('common');
     if (!def) return;
     this.chestsOpened += 1;
     const stats = this.computeStats();
 
+    // Independent low-probability extra_slot check on EVERY chest open (both 80% gear & 20% skill chests)
+    const extraSlotTriggered = this.rollIndependentExtraSlot(def.tier, debugOpts?.forceExtraSlot);
+    if (extraSlotTriggered) {
+      this.showBanner(
+        L(
+          `➕ 稀有彩蛋！擴充欄位 +1（武器欄 ${this.weaponSlots}/${MAX_SLOTS} · 被動欄 ${this.passiveSlots}/${MAX_SLOTS}）`,
+          `➕ Rare Bonus! Extra Slot +1 (Weapons ${this.weaponSlots}/${MAX_SLOTS} · Passives ${this.passiveSlots}/${MAX_SLOTS})`,
+          `➕ レアボーナス！装備枠 +1（武器枠 ${this.weaponSlots}/${MAX_SLOTS}・パッシブ枠 ${this.passiveSlots}/${MAX_SLOTS}）`
+        ),
+        3.8
+      );
+    }
+
     // Boss chests AND Reward chests: ~80% Temporary Battlefield Gear (6-tier rarity weighted by Luck), ~20% Direct Skill Upgrades/Evolutions
-    if (this.callbacks.onBossLootOffer && !this.stress && this.rng() < 0.8) {
+    const isGearRoll =
+      debugOpts?.forceGear !== undefined ? debugOpts.forceGear : this.rng() < 0.8;
+    if (this.callbacks.onBossLootOffer && !this.stress && isGearRoll) {
       const isBossChest = chestId.startsWith('chest_boss_') || def.id.startsWith('chest_boss_');
       const bonusGold = Math.round(
         (isBossChest ? 45 + this.stage.index * 15 : 28 + this.stage.index * 12) * stats.goldGainMul
@@ -5277,9 +5431,16 @@ export class GameEngine {
         bonusGold,
         `gear_${this.gearUidSeq++}`
       );
+      if (extraSlotTriggered) {
+        offer.extraSlotGranted = {
+          weaponSlots: this.weaponSlots,
+          passiveSlots: this.passiveSlots,
+        };
+      }
       const flashColor = offer.gear?.color || def.color;
       this.pendingBossLoot = offer;
       soundEngine.playChest();
+      if (extraSlotTriggered) soundEngine.playLevelUp();
       this.triggerScreenFlash(flashColor, 0.35);
       this.addCameraShake(6);
       this.pushEffect('chest_burst', this.playerX, this.playerY, 0, 210, Math.PI * 2, 0.55, flashColor, '#fbbf24');
@@ -5292,6 +5453,21 @@ export class GameEngine {
 
     const items: ChestRewardItem[] = [];
     const prevMaxHp = this.maxHp;
+
+    if (extraSlotTriggered) {
+      const slotMeta = REWARD_META.extra_slot;
+      items.push({
+        kind: 'extra_slot',
+        icon: slotMeta?.icon ?? '➕',
+        title: L('稀有附贈：擴充欄位 +1', 'Rare Bonus: Extra Slot +1', 'レア追加：枠拡張 +1'),
+        desc: L(
+          `武器欄 ${this.weaponSlots}/${MAX_SLOTS} · 被動欄 ${this.passiveSlots}/${MAX_SLOTS}`,
+          `Weapon slots ${this.weaponSlots}/${MAX_SLOTS} · Passive slots ${this.passiveSlots}/${MAX_SLOTS}`,
+          `武器枠 ${this.weaponSlots}/${MAX_SLOTS}・パッシブ枠 ${this.passiveSlots}/${MAX_SLOTS}`
+        ),
+        color: slotMeta?.color ?? '#c084fc',
+      });
+    }
 
     for (const r of this.rollChest(def)) {
       const meta = REWARD_META[r.kind];
@@ -5887,6 +6063,26 @@ export class GameEngine {
         this.emitHud();
         return this.pendingBossLoot;
       },
+      openChest: (
+        chestId: RewardChestId = 'chest_boss_epic',
+        opts?: { forceGear?: boolean; forceExtraSlot?: boolean }
+      ) => {
+        this.openChest(chestId, this.playerX, this.playerY, opts);
+        return {
+          weaponSlots: this.weaponSlots,
+          passiveSlots: this.passiveSlots,
+          hasPendingBossLoot: Boolean(this.pendingBossLoot),
+          pendingBossLoot: this.pendingBossLoot,
+          awaitingChest: this.awaitingChest,
+        };
+      },
+      addRunGold: (amount: number) => {
+        this.goldCollected = Math.max(0, this.goldCollected + Math.round(amount));
+        this.emitHud();
+        return this.goldCollected;
+      },
+      getBattlefieldShopItems: () => this.getBattlefieldShopItems(),
+      buyBattlefieldShopItem: (id: BattlefieldShopItemId) => this.buyBattlefieldShopItem(id),
       triggerMonsterWallEvent: () => {
         let def = this.eventDirector.triggerEventById('ev_monster_wall', this.host);
         if (!def) {
@@ -5972,7 +6168,7 @@ export class GameEngine {
         if (!def) return null;
         const rt = this.bossDirector.spawn(this.host, def, 1, 1);
         if (!rt) return null;
-        rt.enemy.x = this.playerX + 220;
+        rt.enemy.x = this.playerX + 240;
         rt.enemy.y = this.playerY;
         this.lastDefeatedBossName = def.name;
         this.fx.onBossSpawn(rt.enemy.x, rt.enemy.y, false, def.color);
@@ -5983,9 +6179,43 @@ export class GameEngine {
           spriteKey: def.spriteKey,
           damage: rt.enemy.damage,
           hp: rt.enemy.hp,
+          maxHp: rt.enemy.maxHp,
+          radius: rt.enemy.radius,
           x: rt.enemy.x,
           y: rt.enemy.y,
         };
+      },
+      spawnFinalBoss: () => {
+        const finalId = this.content.campaign.finalBossId;
+        const def = finalId ? this.content.bosses.get(finalId) : undefined;
+        if (!def) return null;
+        const rt = this.bossDirector.spawn(this.host, def, 1, 1);
+        if (!rt) return null;
+        rt.enemy.x = this.playerX + 260;
+        rt.enemy.y = this.playerY - 30;
+        this.lastDefeatedBossName = def.name;
+        this.fx.onBossSpawn(rt.enemy.x, rt.enemy.y, true, def.color);
+        this.emitHud();
+        return {
+          bossId: def.id,
+          name: def.name,
+          spriteKey: def.spriteKey,
+          damage: rt.enemy.damage,
+          hp: rt.enemy.hp,
+          maxHp: rt.enemy.maxHp,
+          radius: rt.enemy.radius,
+          x: rt.enemy.x,
+          y: rt.enemy.y,
+        };
+      },
+      triggerBossEarthquake: (onPlayer = true) => {
+        const rt = this.bossDirector.bosses[0];
+        if (!rt) return false;
+        const tx = onPlayer ? this.playerX : rt.enemy.x;
+        const ty = onPlayer ? this.playerY : rt.enemy.y;
+        this.bossDirector.triggerEarthquakeSlam(rt, this.host, tx, ty);
+        this.emitHud();
+        return true;
       },
       setGameSpeed: (s: GameSpeedMultiplier) => this.setGameSpeed(s),
       cycleGameSpeed: () => this.cycleGameSpeed(),
@@ -6039,6 +6269,8 @@ export class GameEngine {
         merchantNearby: this.isPlayerNearMerchant(),
         flatAttack: this.computeStats().flatAttack,
         runGold: this.goldCollected,
+        weaponSlots: this.weaponSlots,
+        passiveSlots: this.passiveSlots,
         props: this.props.length,
         gameSpeed: this.speedMultiplier,
         unlockedSpeeds: [...this.unlockedSpeeds],
@@ -6048,6 +6280,8 @@ export class GameEngine {
         elapsedSec: this.elapsedSec,
         hp: this.hp,
         maxHp: this.maxHp,
+        playerStunTimer: this.playerStunTimer,
+        playerStunImmunityTimer: this.playerStunImmunityTimer,
         backgroundRun: this.backgroundRun,
         tabHidden: this.tabHidden,
         bgWorkerActive: Boolean(this.bgWorker),

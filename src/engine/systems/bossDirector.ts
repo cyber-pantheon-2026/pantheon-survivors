@@ -62,37 +62,53 @@ export class BossDirector {
   spawn(host: SimHost, def: BossDef, hpMul: number, damageMul: number): BossRuntime | null {
     const base = ENEMY_ARCHETYPES[def.baseArchetype] ?? ENEMY_ARCHETYPES.miniboss_warden;
     const kind = def.kind;
+    // Titanic 5x-8x visual bosses get a modestly enlarged, fair physical hitbox so kiting stays fluid
+    const scaledRadius = Math.round(def.radius * (kind === 'final' ? 1.65 : 1.45));
+    // Ensure every boss phase includes the signature titanic Earthquake Slam (stun) skill
+    const enrichedPhases: BossPhaseDef[] = def.phases.map((p, idx) => {
+      if (p.attacks.some((a) => a.kind === 'earthquake_slam')) return p;
+      const quakeAtk: BossAttackDef = {
+        kind: 'earthquake_slam',
+        cooldownSec: kind === 'final' ? Math.max(6.2, 8.2 - idx * 0.8) : Math.max(7.8, 9.8 - idx * 0.8),
+        telegraphSec: kind === 'final' ? 1.25 : 1.15,
+        damage: Math.max(10, Math.round(def.contactDamage * (kind === 'final' ? 1.25 : 1.1))),
+        radius: kind === 'final' ? 245 : 195,
+        weight: kind === 'final' ? 1.45 : 1.2,
+      };
+      return { ...p, attacks: [...p.attacks, quakeAtk] };
+    });
+    const runtimeDef: BossDef = { ...def, radius: scaledRadius, phases: enrichedPhases };
     const archetype: EnemyArchetypeDef = {
       ...base,
-      name: def.name,
-      hp: def.hp,
-      speed: def.speed,
-      damage: def.contactDamage,
-      radius: def.radius,
-      xpValue: def.xpValue,
-      goldValue: def.goldValue,
+      name: runtimeDef.name,
+      hp: runtimeDef.hp,
+      speed: runtimeDef.speed,
+      damage: runtimeDef.contactDamage,
+      radius: scaledRadius,
+      xpValue: runtimeDef.xpValue,
+      goldValue: runtimeDef.goldValue,
       goldChance: 1,
-      color: def.color,
-      coreColor: def.coreColor,
-      shape: def.shape ?? base.shape,
+      color: runtimeDef.color,
+      coreColor: runtimeDef.coreColor,
+      shape: runtimeDef.shape ?? base.shape,
       isBoss: kind === 'final',
       isMiniBoss: kind === 'mid',
       firesProjectiles: false,
     };
     const ang = host.rng() * TAU;
-    const dist = Math.max(host.viewW(), host.viewH()) * 0.58 + def.radius;
-    const hp = Math.max(1, Math.round(def.hp * hpMul));
-    const contactDamage = Math.max(1, Math.round(def.contactDamage * damageMul));
+    const dist = Math.max(host.viewW(), host.viewH()) * 0.58 + scaledRadius;
+    const hp = Math.max(1, Math.round(runtimeDef.hp * hpMul));
+    const contactDamage = Math.max(1, Math.round(runtimeDef.contactDamage * damageMul));
     const e = host.spawnSpecial({
       archetype,
       x: host.playerX() + Math.cos(ang) * dist,
       y: host.playerY() + Math.sin(ang) * dist,
       hp,
-      speed: def.speed,
+      speed: runtimeDef.speed,
       damage: contactDamage,
-      radius: def.radius,
-      xpValue: def.xpValue,
-      goldValue: def.goldValue,
+      radius: scaledRadius,
+      xpValue: runtimeDef.xpValue,
+      goldValue: runtimeDef.goldValue,
       goldChance: 1,
       force: true,
       ignoreCap: true,
@@ -101,16 +117,16 @@ export class BossDirector {
     e.damage = contactDamage;
     e.isFinalBoss = kind === 'final';
     e.bossKind = kind;
-    e.bossId = def.id;
-    (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey = def.spriteKey;
+    e.bossId = runtimeDef.id;
+    (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey = runtimeDef.spriteKey;
     e.phase = 1;
-    e.phaseCount = Math.max(1, def.phases.length);
+    e.phaseCount = Math.max(1, runtimeDef.phases.length);
     e.phaseFlash = 0;
-    e.enraged = !!def.phases[0]?.enraged;
-    e.scale = 1;
-    const phase = def.phases[0];
+    e.enraged = !!runtimeDef.phases[0]?.enraged;
+    e.scale = kind === 'final' ? 1.85 : 1.5;
+    const phase = runtimeDef.phases[0];
     const rt: BossRuntime = {
-      def,
+      def: runtimeDef,
       enemy: e,
       kind,
       phaseIndex: 0,
@@ -123,9 +139,9 @@ export class BossDirector {
       pull: null,
       hud: {
         uid: e.id,
-        bossId: def.id,
-        name: def.name,
-        title: def.title,
+        bossId: runtimeDef.id,
+        name: runtimeDef.name,
+        title: runtimeDef.title,
         kind,
         hp,
         maxHp: hp,
@@ -229,13 +245,14 @@ export class BossDirector {
       // ---- ongoing patterns ----
       if (rt.spiral) {
         const s = rt.spiral;
+        const bulletR = rt.kind === 'final' ? 16 : 13;
         s.timer -= dt;
         while (s.timer <= 0 && s.left > 0) {
           s.timer += s.interval;
           s.left -= 2;
           s.angle += s.angVel * s.interval;
-          host.fireEnemyBullet(e.x, e.y, s.angle, s.speed, 8, s.damage, rt.def.color, rt.def.coreColor);
-          host.fireEnemyBullet(e.x, e.y, s.angle + Math.PI, s.speed, 8, s.damage, rt.def.color, rt.def.coreColor);
+          host.fireEnemyBullet(e.x, e.y, s.angle, s.speed, bulletR, s.damage, rt.def.color, rt.def.coreColor);
+          host.fireEnemyBullet(e.x, e.y, s.angle + Math.PI, s.speed, bulletR, s.damage, rt.def.color, rt.def.coreColor);
         }
         if (s.left <= 0) rt.spiral = null;
       }
@@ -278,12 +295,36 @@ export class BossDirector {
     }
   }
 
-  private execute(rt: BossRuntime, atk: BossAttackDef, phase: BossPhaseDef, host: SimHost): void {
+  /** Public helper to immediately trigger a titanic Earthquake Slam (used by debug/QA). */
+  public triggerEarthquakeSlam(rt: BossRuntime, host: SimHost, targetX?: number, targetY?: number): void {
+    const phase = this.phase(rt) ?? rt.def.phases[0];
+    if (!phase) return;
+    const isFinal = rt.kind === 'final';
+    const atk: BossAttackDef = {
+      kind: 'earthquake_slam',
+      cooldownSec: 8,
+      telegraphSec: isFinal ? 1.25 : 1.15,
+      damage: Math.max(10, Math.round(rt.def.contactDamage * (isFinal ? 1.25 : 1.1))),
+      radius: isFinal ? 245 : 195,
+    };
+    this.execute(rt, atk, phase, host, targetX !== undefined && targetY !== undefined ? { x: targetX, y: targetY } : undefined);
+  }
+
+  private execute(
+    rt: BossRuntime,
+    atk: BossAttackDef,
+    phase: BossPhaseDef,
+    host: SimHost,
+    overrideTarget?: { x: number; y: number }
+  ): void {
     const e = rt.enemy;
     const tg = this.telegraphs;
+    const isFinal = rt.kind === 'final';
+    const atkScale = isFinal ? 1.5 : 1.32;
+    const bulletR = isFinal ? 16 : 13;
     const dmg = Math.max(0, Math.round(atk.damage * rt.damageMul * (phase.damageMul ?? 1)));
-    const px = host.playerX();
-    const py = host.playerY();
+    const px = overrideTarget ? overrideTarget.x : host.playerX();
+    const py = overrideTarget ? overrideTarget.y : host.playerY();
     const toPlayer = Math.atan2(py - e.y, px - e.x);
     const color = rt.def.color;
     const core = rt.def.coreColor;
@@ -292,14 +333,14 @@ export class BossDirector {
 
     switch (atk.kind) {
       case 'radial_burst': {
-        const count = atk.count ?? 16;
+        const count = Math.round((atk.count ?? 16) * (isFinal ? 1.25 : 1.15));
         const speed = atk.speed ?? 220;
         tg.add(host, {
           shape: 'ring',
           x: e.x,
           y: e.y,
-          radius: e.radius + 46,
-          innerRadius: e.radius + 8,
+          radius: e.radius + 78 * atkScale,
+          innerRadius: e.radius + 14,
           duration: tel,
           damage: 0,
           color,
@@ -310,23 +351,23 @@ export class BossDirector {
             if (e.hp <= 0) return;
             const off = host.rng() * TAU;
             for (let i = 0; i < count; i++) {
-              host.fireEnemyBullet(e.x, e.y, off + (i * TAU) / count, speed, 8, dmg, color, core);
+              host.fireEnemyBullet(e.x, e.y, off + (i * TAU) / count, speed, bulletR, dmg, color, core);
             }
           },
         });
         break;
       }
       case 'aimed_spread': {
-        const count = atk.count ?? 5;
+        const count = Math.max(5, Math.round((atk.count ?? 5) * (isFinal ? 1.4 : 1.2)));
         const speed = atk.speed ?? 250;
-        const spread = atk.spreadRad ?? 0.8;
+        const spread = (atk.spreadRad ?? 0.8) * 1.15;
         tg.add(host, {
           shape: 'cone',
           x: e.x,
           y: e.y,
           angle: toPlayer,
-          radius: 280,
-          arc: spread + 0.12,
+          radius: Math.round(360 * atkScale),
+          arc: spread + 0.16,
           duration: tel,
           damage: 0,
           color,
@@ -337,7 +378,7 @@ export class BossDirector {
             if (e.hp <= 0) return;
             for (let i = 0; i < count; i++) {
               const a = t.state.angle + (count === 1 ? 0 : (i / (count - 1) - 0.5) * spread);
-              host.fireEnemyBullet(e.x, e.y, a, speed, 8, dmg, color, core);
+              host.fireEnemyBullet(e.x, e.y, a, speed, bulletR, dmg, color, core);
             }
           },
         });
@@ -350,7 +391,7 @@ export class BossDirector {
           shape: 'circle',
           x: e.x,
           y: e.y,
-          radius: e.radius + 30,
+          radius: e.radius + Math.round(48 * atkScale),
           duration: tel,
           damage: 0,
           color,
@@ -374,9 +415,9 @@ export class BossDirector {
         break;
       }
       case 'charge': {
-        const length = atk.length ?? 520;
+        const length = Math.round((atk.length ?? 520) * 1.2);
         const speed = atk.speed ?? 900;
-        const width = atk.radius ?? Math.max(50, e.radius * 1.4);
+        const width = Math.round(Math.max(atk.radius ?? 64, e.radius * 1.5) * 1.38);
         tg.add(host, {
           shape: 'line',
           x: e.x,
@@ -395,33 +436,86 @@ export class BossDirector {
             if (e.hp <= 0) return;
             const a = t.state.angle;
             rt.dash = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, time: length / speed, damage: dmg, hit: false };
-            host.shake(4);
+            host.impact(e.x, e.y, Math.round(width * 0.9));
+            // Keep shake very gentle to avoid motion discomfort
+            host.shake(2.5);
           },
         });
         rt.busy = tel;
         break;
       }
       case 'slam': {
+        const slamR = Math.round((atk.radius ?? 120) * atkScale);
         tg.add(host, {
           shape: 'circle',
           x: px,
           y: py,
-          radius: atk.radius ?? 110,
-          duration: tel,
+          radius: slamR,
+          duration: Math.max(0.95, tel),
           damage: dmg,
           color,
           source: 'boss',
           ownerId: owner,
+          onFire: () => {
+            host.impact(px, py, Math.round(slamR * 1.15));
+          },
         });
         rt.busy = tel * 0.6;
         break;
       }
+      case 'earthquake_slam': {
+        const coreR = Math.round(atk.radius ?? (isFinal ? 245 : 195));
+        const outerR = Math.round(coreR * 1.45);
+        const tx = px;
+        const ty = py;
+        const stunDur = isFinal ? 1.05 : 0.95;
+        // Outer aftershock tremor ring (visual + minor tremor damage, no stun)
+        tg.add(host, {
+          shape: 'ring',
+          x: tx,
+          y: ty,
+          radius: outerR,
+          innerRadius: coreR,
+          duration: tel,
+          damage: Math.max(1, Math.round(dmg * 0.55)),
+          color: '#f59e0b',
+          source: 'boss',
+          style: 'earthquake',
+          ownerId: owner,
+          impactFx: false,
+        });
+        // Inner epic fissure core (full slam damage + brief stun with 4.5s anti-chain-stun CD!)
+        tg.add(host, {
+          shape: 'circle',
+          x: tx,
+          y: ty,
+          radius: coreR,
+          duration: tel,
+          damage: dmg,
+          color: '#fb7185',
+          source: 'boss',
+          style: 'earthquake',
+          ownerId: owner,
+          impactFx: false,
+          onFire: () => {
+            if (e.hp <= 0) return;
+            host.earthquakeImpact(tx, ty, coreR, color);
+            const dx = host.playerX() - tx;
+            const dy = host.playerY() - ty;
+            if (dx * dx + dy * dy <= (coreR + 14) * (coreR + 14)) {
+              host.stunPlayer(stunDur);
+            }
+          },
+        });
+        rt.busy = tel * 0.7;
+        break;
+      }
       case 'meteor_rain': {
         const count = atk.count ?? 5;
-        const r = atk.radius ?? 80;
+        const r = Math.round((atk.radius ?? 80) * atkScale);
         for (let i = 0; i < count; i++) {
           const a = host.rng() * TAU;
-          const d = i === 0 ? 0 : 60 + host.rng() * 260;
+          const d = i === 0 ? 0 : 75 + host.rng() * 300;
           tg.add(host, {
             shape: 'circle',
             x: px + Math.cos(a) * d,
@@ -438,12 +532,12 @@ export class BossDirector {
         break;
       }
       case 'nova': {
-        const maxR = atk.radius ?? 200;
+        const maxR = Math.round((atk.radius ?? 220) * atkScale);
         const pulses = Math.max(1, atk.count ?? 1);
         const speed = atk.speed ?? 0;
         for (let p = 0; p < pulses; p++) {
           if (speed > 0) {
-            const band = 36;
+            const band = Math.round(44 * atkScale);
             tg.add(host, {
               shape: 'circle',
               x: e.x,
@@ -491,8 +585,8 @@ export class BossDirector {
         const beams = Math.max(1, atk.count ?? 1);
         const sweep = atk.spreadRad ?? 2.4;
         const dur = atk.durationSec ?? 2.4;
-        const len = atk.length ?? 700;
-        const width = atk.radius ?? 32;
+        const len = Math.round((atk.length ?? 700) * 1.2);
+        const width = Math.round((atk.radius ?? 34) * 1.45);
         const dir = host.rng() < 0.5 ? -1 : 1;
         for (let b = 0; b < beams; b++) {
           const start = toPlayer - (sweep * 0.5) * dir + (b * TAU) / beams;
@@ -528,7 +622,7 @@ export class BossDirector {
           shape: 'circle',
           x: e.x,
           y: e.y,
-          radius: e.radius + 70,
+          radius: e.radius + 95,
           duration: tel,
           damage: 0,
           color,
@@ -542,8 +636,8 @@ export class BossDirector {
               const a = (i * TAU) / count;
               host.spawnArchetype(
                 id,
-                e.x + Math.cos(a) * (e.radius + 40),
-                e.y + Math.sin(a) * (e.radius + 40),
+                e.x + Math.cos(a) * (e.radius + 54),
+                e.y + Math.sin(a) * (e.radius + 54),
                 host.rampHpMul(),
                 1.05,
                 host.rampDamageMul(),
@@ -556,13 +650,13 @@ export class BossDirector {
       }
       case 'teleport': {
         const a = host.rng() * TAU;
-        const tx = px + Math.cos(a) * 170;
-        const ty = py + Math.sin(a) * 170;
+        const tx = px + Math.cos(a) * 200;
+        const ty = py + Math.sin(a) * 200;
         tg.add(host, {
           shape: 'circle',
           x: tx,
           y: ty,
-          radius: atk.radius ?? 95,
+          radius: Math.round((atk.radius ?? 105) * atkScale),
           duration: tel,
           damage: dmg,
           color,

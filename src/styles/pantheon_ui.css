@@ -3027,6 +3027,26 @@ input[type='range']::-moz-range-thumb {
   background: linear-gradient(135deg, rgba(79, 143, 128, 0.14), rgba(13, 8, 20, 0.88));
   box-shadow: inset 0 0 0 1px rgba(79, 143, 128, 0.55), var(--bevel-in);
 }
+.bshop-card--featured {
+  grid-column: 1 / -1;
+  background: linear-gradient(
+    115deg,
+    rgba(192, 132, 252, 0.16) 0%,
+    rgba(24, 12, 38, 0.94) 48%,
+    rgba(251, 191, 36, 0.14) 100%
+  );
+  border-left: 3px solid #c084fc;
+  box-shadow:
+    inset 0 0 0 1px rgba(192, 132, 252, 0.58),
+    0 0 18px rgba(192, 132, 252, 0.16),
+    var(--bevel-in);
+}
+.bshop-card--featured .bshop-card__name {
+  color: #f5d0fe;
+}
+.bshop-card--featured .bshop-card__price-hint {
+  color: #e9d5ff;
+}
 .bshop-card__top {
   display: flex;
   align-items: flex-start;
@@ -4526,6 +4546,17 @@ input[type='range']::-moz-range-thumb {
   font-size: 0.8rem;
   font-weight: 800;
   color: var(--brass-200);
+}
+.boss-loot-bonus-bar--slot {
+  background: linear-gradient(
+    90deg,
+    rgba(168, 85, 247, 0.28),
+    rgba(192, 132, 252, 0.38),
+    rgba(251, 191, 36, 0.26)
+  );
+  border: 1px solid rgba(233, 213, 255, 0.85);
+  color: #fdf4ff;
+  box-shadow: 0 0 18px rgba(192, 132, 252, 0.32);
 }
 .boss-loot-card {
   display: flex;

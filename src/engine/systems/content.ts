@@ -49,7 +49,6 @@ export const FALLBACK_CHESTS: Record<RewardChestId, RewardChestDef> = {
     guaranteed: [{ kind: 'multi_level_up', amount: 2, weight: 1 }],
     rolls: 2,
     pool: [
-      { kind: 'extra_slot', amount: 1, weight: 3 },
       { kind: 'weapon_evolution', amount: 2, weight: 3 },
       { kind: 'big_gold', amount: 250, weight: 2 },
       { kind: 'full_heal', amount: 1, weight: 2 },
@@ -63,7 +62,6 @@ export const FALLBACK_CHESTS: Record<RewardChestId, RewardChestDef> = {
     color: '#c4b5fd',
     guaranteed: [
       { kind: 'multi_level_up', amount: 3, weight: 1 },
-      { kind: 'extra_slot', amount: 1, weight: 1 },
     ],
     rolls: 2,
     pool: [
@@ -86,7 +84,6 @@ export const FALLBACK_CHESTS: Record<RewardChestId, RewardChestDef> = {
     ],
     rolls: 2,
     pool: [
-      { kind: 'extra_slot', amount: 1, weight: 2 },
       { kind: 'revive', amount: 1, weight: 1 },
       { kind: 'might_up', amount: 0.2, weight: 2 },
       { kind: 'big_gold', amount: 800, weight: 2 },

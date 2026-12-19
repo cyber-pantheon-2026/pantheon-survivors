@@ -126,7 +126,8 @@ export type BattlefieldShopItemId =
   | 'bshop_speed'
   | 'bshop_crit'
   | 'bshop_armor'
-  | 'bshop_heal';
+  | 'bshop_heal'
+  | 'bshop_extra_slot';
 
 export interface BattlefieldShopItem {
   id: BattlefieldShopItemId;
@@ -557,6 +558,11 @@ export interface BossLootOffer {
   gear?: BattlefieldGearItem;
   currentlyEquipped?: BattlefieldGearItem | null;
   bonusGold: number;
+  /** Independent rare bonus rolled alongside chest loot (weapon & passive slots +1, max 6/6) */
+  extraSlotGranted?: {
+    weaponSlots: number;
+    passiveSlots: number;
+  };
 }
 
 export interface PlayerStatsSnapshot {
@@ -744,7 +750,8 @@ export type BossAttackKind =
   | 'laser_sweep'    // telegraphed rotating beam from the boss (length, width = radius)
   | 'summon'         // spawns `count` x summonId minions around the boss
   | 'teleport'       // blink near the player after telegraph
-  | 'pull';          // telegraphed vortex pulling the player toward the boss (radius, speed = pull px/s, durationSec)
+  | 'pull'           // telegraphed vortex pulling the player toward the boss (radius, speed = pull px/s, durationSec)
+  | 'earthquake_slam'; // titanic dual-ring ground fissure slam that briefly stuns players inside the core
 
 export interface BossAttackDef {
   kind: BossAttackKind;
@@ -1069,6 +1076,8 @@ export interface TelegraphState {
   danger: boolean;           // false = beneficial (heal / shrine)
   color: string;
   source: 'boss' | 'event' | 'hazard';
+  /** Optional visual styling (e.g. 'earthquake' draws dual-ring fissure telegraph). */
+  style?: 'default' | 'earthquake';
 }
 
 export interface HazardState {
@@ -1141,6 +1150,8 @@ export interface EngineWorldState {
   shieldCharges?: number;
   /** Active frenzy buff timer (>0 = attack/move haste) */
   frenzyTimer?: number;
+  /** Active player stun timer (>0 = briefly immobilized with overhead spinning stars) */
+  playerStunTimer?: number;
   /** Periodic glowing Merchant Shrine for in-run Battlefield Shop */
   merchantShrine?: MerchantShrineState | null;
 }
@@ -1294,7 +1305,8 @@ export type EffectKind =
   | 'ult_supernova'
   | 'ult_dragon_judgment'
   | 'ult_codex_sanctuary'
-  | 'ult_abyssal_singularity';
+  | 'ult_abyssal_singularity'
+  | 'quake_slam';
 
 export interface EffectEntity {
   id: number;

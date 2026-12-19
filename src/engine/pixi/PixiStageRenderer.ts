@@ -1264,6 +1264,75 @@ export class PixiGameRenderer {
             alpha: alpha * 0.72,
           });
         }
+      } else if (ef.kind === 'quake_slam') {
+        const expand = ease.outCubic(Math.min(1, progress * 1.65));
+        const rMain = ef.radius * (0.28 + 1.18 * expand);
+        const rInner = ef.radius * (0.16 + 0.88 * expand);
+        const alpha = Math.max(0, 1 - progress);
+        const fissureAlpha = Math.max(0, 1 - progress * 0.88);
+        if (!validCircle(ef.x, ef.y, rMain)) continue;
+
+        const glow = nextGlow();
+        if (glow) {
+          glow.visible = true;
+          glow.texture = textures.whiteGlow64;
+          glow.x = ef.x;
+          glow.y = ef.y;
+          glow.width = ef.radius * 2.4;
+          glow.height = ef.radius * 2.4;
+          glow.tint = 0xf97316;
+          glow.alpha = alpha * 0.42;
+          glow.rotation = 0;
+        }
+
+        // Scorched crater core tint
+        g.circle(ef.x, ef.y, ef.radius * 0.72).fill({ color: 0x450a0a, alpha: fissureAlpha * 0.24 });
+
+        // 10 jagged radiating tectonic ground fissures with molten highlights
+        const fissures = 10;
+        const reach = ef.radius * (0.45 + 0.85 * Math.min(1, progress * 3.5));
+        const baseA = ef.angle || 0;
+        for (let k = 0; k < fissures; k++) {
+          const a = baseA + (k * TAU) / fissures + Math.sin(k * 2.7) * 0.14;
+          const perp = a + Math.PI * 0.5;
+          const j1 = (k % 2 === 0 ? 1 : -1) * (10 + (k % 3) * 5);
+          const j2 = -j1 * 0.85;
+          const x1 = ef.x + Math.cos(a) * (reach * 0.36) + Math.cos(perp) * j1;
+          const y1 = ef.y + Math.sin(a) * (reach * 0.36) + Math.sin(perp) * j1;
+          const x2 = ef.x + Math.cos(a) * (reach * 0.72) + Math.cos(perp) * j2;
+          const y2 = ef.y + Math.sin(a) * (reach * 0.72) + Math.sin(perp) * j2;
+          const x3 = ef.x + Math.cos(a) * reach;
+          const y3 = ef.y + Math.sin(a) * reach;
+          // Dark tectonic crack shadow
+          g.moveTo(ef.x, ef.y)
+            .lineTo(x1, y1)
+            .lineTo(x2, y2)
+            .lineTo(x3, y3)
+            .stroke({ width: 6.5 * fissureAlpha + 1.5, color: 0x1c0a09, alpha: fissureAlpha * 0.78 });
+          // Glowing magma seam inside crack
+          g.moveTo(ef.x, ef.y)
+            .lineTo(x1, y1)
+            .lineTo(x2, y2)
+            .lineTo(x3, y3)
+            .stroke({ width: 2.6 * fissureAlpha + 0.8, color: k % 2 === 0 ? 0xfb923c : 0xfde047, alpha: fissureAlpha * 0.92 });
+        }
+
+        // Triple concentric shockwave rings
+        g.circle(ef.x, ef.y, rMain).stroke({
+          width: 9 * alpha + 2,
+          color: parseHexColor(ef.accentColor, 0xf59e0b),
+          alpha: alpha * 0.88,
+        });
+        g.circle(ef.x, ef.y, rInner).stroke({
+          width: 5.5 * alpha + 1.5,
+          color: parseHexColor(ef.color, 0xfb7185),
+          alpha: alpha * 0.95,
+        });
+        g.circle(ef.x, ef.y, rInner * 0.76).stroke({
+          width: 2.6,
+          color: 0xfef3c7,
+          alpha: alpha * 0.72,
+        });
       } else if (ef.kind === 'frost_nova') {
         const r = ef.radius * (0.18 + 0.82 * ease.outCubic(progress));
         const alpha = Math.max(0, 1 - progress);
@@ -1530,9 +1599,36 @@ export class PixiGameRenderer {
       const strokeAlpha = isActive ? 0.98 : 0.55 + 0.4 * p;
 
       if (t.shape === 'circle') {
-        g.circle(t.x, t.y, t.radius).fill({ color: colHex, alpha: fillAlpha });
+        const isQuake = t.style === 'earthquake';
+        g.circle(t.x, t.y, t.radius).fill({ color: colHex, alpha: isQuake ? fillAlpha * 1.35 : fillAlpha });
         g.circle(t.x, t.y, Math.max(2, t.radius * p)).fill({ color: colHex, alpha: innerAlpha });
-        g.circle(t.x, t.y, t.radius).stroke({ width: strokeW, color: strokeCol, alpha: strokeAlpha });
+        g.circle(t.x, t.y, t.radius).stroke({
+          width: isQuake ? strokeW + 1.5 : strokeW,
+          color: strokeCol,
+          alpha: strokeAlpha,
+        });
+        if (isQuake) {
+          // Inner danger stun ring + 8 creeping fissure cracks growing with progress
+          g.circle(t.x, t.y, t.radius * 0.88).stroke({
+            width: 2,
+            color: 0xfde047,
+            alpha: 0.45 + 0.45 * p,
+          });
+          const crackLen = t.radius * (0.28 + 0.68 * p);
+          for (let c = 0; c < 8; c++) {
+            const ca = (c * TAU) / 8 + 0.2;
+            const perp = ca + Math.PI * 0.5;
+            const jag = (c % 2 === 0 ? 1 : -1) * 9;
+            const mx = t.x + Math.cos(ca) * (crackLen * 0.55) + Math.cos(perp) * jag;
+            const my = t.y + Math.sin(ca) * (crackLen * 0.55) + Math.sin(perp) * jag;
+            const ex = t.x + Math.cos(ca) * crackLen;
+            const ey = t.y + Math.sin(ca) * crackLen;
+            g.moveTo(t.x, t.y)
+              .lineTo(mx, my)
+              .lineTo(ex, ey)
+              .stroke({ width: 2.4, color: urgent ? 0xfef08a : 0xfb923c, alpha: 0.4 + 0.55 * p });
+          }
+        }
         if (t.radius > 30) {
           const k = 10 + 6 * (1 - p);
           g.moveTo(t.x - k, t.y).lineTo(t.x + k, t.y).moveTo(t.x, t.y - k).lineTo(t.x, t.y + k).stroke({
@@ -2527,15 +2623,21 @@ export class PixiGameRenderer {
       const sx = sxRaw > 1.6 ? 1.6 : sxRaw < 0.55 ? 0.55 : sxRaw || 1;
       const sy = syRaw > 1.6 ? 1.6 : syRaw < 0.55 ? 0.55 : syRaw || 1;
 
+      const isBossUnit = !e.role;
+      const isFinalUnit = e.bossKind === 'final' || (!e.bossKind && !!e.archetype.isBoss);
+      // Titanic 5x-8x visual height for mid/final bosses while keeping physical hitbox fair
+      const bossVisualH = isBossUnit ? r * (isFinalUnit ? 5.2 : 4.5) : r * 2.2;
+      const bossHalfH = bossVisualH * 0.5;
+
       const sh = nextShadow();
       if (sh) {
         sh.visible = true;
         sh.texture = textures.contactShadow;
         sh.x = e.x;
-        sh.y = e.y + r * 0.82;
-        sh.width = r * 2.2;
-        sh.height = r * 0.8;
-        sh.alpha = 0.58;
+        sh.y = isBossUnit ? e.y + bossHalfH * 0.78 : e.y + r * 0.82;
+        sh.width = isBossUnit ? bossVisualH * 1.05 : r * 2.2;
+        sh.height = isBossUnit ? bossVisualH * 0.28 : r * 0.8;
+        sh.alpha = isBossUnit ? 0.68 : 0.58;
       }
 
       if (e.role) {
@@ -2581,28 +2683,28 @@ export class PixiGameRenderer {
           alpha: 1,
         });
       } else {
-        const final = e.bossKind === 'final' || (!e.bossKind && !!e.archetype.isBoss);
+        const final = isFinalUnit;
         const bossSpriteKey = (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey;
         const customTex = bossSpriteKey ? textures.getCustomBossTexture(bossSpriteKey) : null;
         const isFlash = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35;
 
-        // Boss presence rune ring + glow
+        // Titanic boss presence rune ring + glow scaled to 5x-8x stature
         const ring = nextGlow();
         if (ring) {
-          const rr = r * (final ? 1.7 : 1.45);
+          const rr = bossHalfH * (final ? 1.48 : 1.32);
           ring.visible = true;
           ring.texture = textures.runeRingTex;
           ring.x = e.x;
-          ring.y = e.y + r * 0.5;
+          ring.y = e.y + bossHalfH * 0.68;
           ring.width = rr * 2;
-          ring.height = rr * 0.9;
+          ring.height = rr * 0.72;
           ring.tint = final ? 0xe2475f : 0xe0b25a;
-          ring.alpha = 0.72;
-          ring.rotation = time * (final ? 0.35 : 0.6);
+          ring.alpha = 0.78;
+          ring.rotation = time * (final ? 0.32 : 0.55);
         }
         const gl = nextGlow();
         if (gl) {
-          const gr = r * (final ? 3.0 : 2.3) * (1 + 0.06 * Math.sin(time * 3));
+          const gr = bossHalfH * (final ? 2.05 : 1.75) * (1 + 0.06 * Math.sin(time * 3));
           gl.visible = true;
           gl.texture = textures.whiteGlow64;
           gl.x = e.x;
@@ -2610,13 +2712,13 @@ export class PixiGameRenderer {
           gl.width = gr * 2;
           gl.height = gr * 2;
           gl.tint = e.enraged ? 0xef4444 : final ? 0xf43f5e : 0xfbbf24;
-          gl.alpha = final ? 0.52 : 0.38;
+          gl.alpha = final ? 0.56 : 0.42;
           gl.rotation = 0;
         }
 
         if (customTex && !customTex.destroyed && customTex.width > 0 && customTex.height > 0) {
           const aspect = customTex.width / Math.max(1, customTex.height);
-          const drawH = r * (final ? 3.1 : 2.75);
+          const drawH = bossVisualH;
           const drawW = drawH * aspect;
           const flashTex = isFlash && bossSpriteKey ? textures.getCustomBossFlashTexture(bossSpriteKey) : null;
           const tex = isFlash && flashTex && !flashTex.destroyed ? flashTex : customTex;
@@ -2634,8 +2736,7 @@ export class PixiGameRenderer {
           const rq = Math.max(16, Math.min(44, Math.round(r / 4) * 4));
           const frame = enemyFrameIndex(e.archetype.shape, time, e.animPhase);
           const baked = textures.getBossTexture(e.archetype, rq, frame, bossSpriteKey);
-          const k = r / rq;
-          const drawSize = baked.ext * 2 * k;
+          const drawSize = bossVisualH * 1.05;
 
           let tex = isFlash ? baked.flashTexture : baked.texture;
           if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
@@ -2653,11 +2754,11 @@ export class PixiGameRenderer {
           sp.tint = this.resolveEnemyTint(e);
         }
 
-        // Boss HP bar with phase pips
-        const bw = r * (final ? 2.6 : 2.1);
-        const bh = final ? 7 : 5;
+        // Boss HP bar positioned neatly below the colossal sprite feet
+        const bw = bossHalfH * (final ? 1.55 : 1.38);
+        const bh = final ? 9 : 7;
         const bx = e.x - bw * 0.5;
-        const by = e.y + r + 12;
+        const by = e.y + bossHalfH * 0.92 + 12;
         const ratio = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
         g.rect(bx - 2, by - 2, bw + 4, bh + 4).fill({ color: 0x0f0a1c, alpha: 0.92 });
         g.rect(bx, by, bw * ratio, bh).fill({ color: final ? 0xf43f5e : 0xfbbf24, alpha: 1 });
@@ -2844,6 +2945,35 @@ export class PixiGameRenderer {
       const pulse = 1 + 0.08 * Math.sin(time * 12);
       g.circle(p.x, p.y, 34 * pulse).stroke({ width: 2.4, color: 0xfb923c, alpha: 0.72 });
       g.circle(p.x, p.y, 28 * pulse).stroke({ width: 1.4, color: 0xfef08a, alpha: 0.55 });
+    }
+
+    // Overhead spinning golden stars when stunned by a Boss Earthquake Slam
+    const stunTimer = world?.playerStunTimer ?? 0;
+    if (stunTimer > 0) {
+      const fade = Math.min(1, stunTimer * 2.5);
+      const hy = p.y - 44;
+      const rx = 20;
+      const ry = 7.5;
+      // Subtle amber dizzy halo orbit
+      g.ellipse(p.x, hy, rx, ry).stroke({ width: 1.8, color: 0xfde047, alpha: 0.75 * fade });
+      // 3 orbiting 4-point golden stun stars
+      for (let k = 0; k < 3; k++) {
+        const a = time * 6.4 + (k * TAU) / 3;
+        const sxStar = p.x + Math.cos(a) * rx;
+        const syStar = hy + Math.sin(a) * ry;
+        const sr = 6.2;
+        g.moveTo(sxStar, syStar - sr)
+          .lineTo(sxStar + sr * 0.36, syStar - sr * 0.36)
+          .lineTo(sxStar + sr, syStar)
+          .lineTo(sxStar + sr * 0.36, syStar + sr * 0.36)
+          .lineTo(sxStar, syStar + sr)
+          .lineTo(sxStar - sr * 0.36, syStar + sr * 0.36)
+          .lineTo(sxStar - sr, syStar)
+          .lineTo(sxStar - sr * 0.36, syStar - sr * 0.36)
+          .closePath()
+          .fill({ color: 0xfef08a, alpha: 0.96 * fade })
+          .stroke({ width: 1.2, color: 0xf59e0b, alpha: fade });
+      }
     }
 
     // RTX 4090Ti Overclock glowing emerald rotating ring around player

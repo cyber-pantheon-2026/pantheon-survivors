@@ -43,11 +43,20 @@ import type {
 export const MID_BOSS_SPAWN_SEC = [300, 600, 900, 1200, 1500] as const;
 export const FINAL_BOSS_SPAWN_SEC = 1800;
 
-/** Global playtest knob: scales every boss HP (1 = model-tuned values below). */
+/** Global playtest knob: scales every boss HP (1 = titanic raid-boss values below). */
 export const GLOBAL_BOSS_HP_MUL = 1.0;
 
-export const MID_BOSS_HP_BY_SLOT = [12000, 58000, 64000, 84000, 88000] as const;
-export const FINAL_BOSS_HP = 310000;
+/**
+ * Titanic Raid-Boss HP table (18x-25x mid-bosses, 40x final boss vs baseline):
+ *   mid1 (5m):  216K  (18x)
+ *   mid2 (10m): 1.16M (20x)
+ *   mid3 (15m): 1.41M (22x)
+ *   mid4 (20m): 2.02M (24x)
+ *   mid5 (25m): 2.20M (25x)
+ *   final(30m): 12.4M (40x)
+ */
+export const MID_BOSS_HP_BY_SLOT = [216_000, 1_160_000, 1_408_000, 2_016_000, 2_200_000] as const;
+export const FINAL_BOSS_HP = 12_400_000;
 /** Base hit damage of a boss attack per mid slot (before stage multiplier). */
 export const MID_BOSS_DAMAGE_BY_SLOT = [28, 38, 48, 60, 74] as const;
 export const FINAL_BOSS_DAMAGE = 86;
@@ -125,7 +134,6 @@ export const REWARD_CHESTS: Record<RewardChestId, RewardChestDef> = {
     ],
     rolls: 2,
     pool: [
-      { kind: 'extra_slot', amount: 1, weight: 2 },
       { kind: 'big_gold', amount: 260, weight: 3 },
       { kind: 'might_up', amount: 0.12, weight: 3 },
       { kind: 'max_hp_up', amount: 30, weight: 2 },
@@ -148,7 +156,6 @@ export const REWARD_CHESTS: Record<RewardChestId, RewardChestDef> = {
       { kind: 'might_up', amount: 0.2, weight: 3 },
       { kind: 'big_gold', amount: 500, weight: 3 },
       { kind: 'revive', amount: 1, weight: 2 },
-      { kind: 'extra_slot', amount: 1, weight: 1 },
       { kind: 'max_hp_up', amount: 50, weight: 2 },
     ],
   },

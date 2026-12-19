@@ -317,6 +317,19 @@ const PhaseFlipOverlay = memo(function PhaseFlipOverlay({ store }: { store: HudS
 /* Bosses                                                                   */
 /* ------------------------------------------------------------------------ */
 
+function formatCompactBossHp(value: number): string {
+  const n = Math.max(0, Math.round(value));
+  if (n >= 1_000_000) {
+    const m = n / 1_000_000;
+    return `${m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)}M`;
+  }
+  if (n >= 10_000) {
+    const k = n / 1_000;
+    return `${k >= 100 ? k.toFixed(0) : k.toFixed(1)}K`;
+  }
+  return n.toLocaleString();
+}
+
 const BossBar = memo(function BossBar({ boss }: { boss: BossHudInfo }) {
   const { pick } = useI18n();
   const ratio = pct(boss.hp, boss.maxHp);
@@ -344,7 +357,9 @@ const BossBar = memo(function BossBar({ boss }: { boss: BossHudInfo }) {
               style={{ left: `${((boss.phaseCount - 1 - i) / boss.phaseCount) * 100}%` }}
             />
           ))}
-        <span className="boss-bar__hp">{Math.round(ratio * 100)}%</span>
+        <span className="boss-bar__hp">
+          {formatCompactBossHp(boss.hp)} / {formatCompactBossHp(boss.maxHp)} ({Math.round(ratio * 100)}%)
+        </span>
       </div>
       {boss.phaseCount > 1 && (
         <div className="boss-bar__phase">
