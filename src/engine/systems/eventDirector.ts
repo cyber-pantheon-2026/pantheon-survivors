@@ -23,6 +23,17 @@ export interface EventHost extends SimHost {
   pickAmbientId(): EnemyArchetypeId;
   defaultEventChest(): RewardChestId;
   onEventStarted(def: GameEventDef, x: number, y: number): void;
+  emitDissolveBurst(x: number, y: number, color: string): void;
+}
+
+interface WallUnitMeta {
+  id: number;
+  eventSeq: number;
+  vx: number;
+  vy: number;
+  traveled: number;
+  maxDist: number;
+  color: string;
 }
 
 interface ActiveEvent {
@@ -65,6 +76,15 @@ export class EventDirector {
   private readonly hazards: HazardDirector;
   private readonly clearance: number;
   private readonly tintObj = { color: '#7f1d1d', alpha: 0 };
+  private readonly wallUnits = new Map<number, WallUnitMeta>();
+
+  isWallUnit(enemyId: number): boolean {
+    return this.wallUnits.has(enemyId);
+  }
+
+  get wallUnitCount(): number {
+    return this.wallUnits.size;
+  }
 
   constructor(events: Map<string, GameEventDef>, telegraphs: TelegraphSystem, hazards: HazardDirector, clearance: number) {
     this.events = events;
@@ -423,6 +443,84 @@ export class EventDirector {
         host.flash('#22c55e', 0.18);
         break;
       }
+      case 'monster_wall': {
+        // Predominantly Right -> Left (55%), occasionally L->R (15%), T->B (15%), B->T (15%)
+        const dirRoll = host.rng();
+        let sweepDirX = -1;
+        let sweepDirY = 0;
+        if (dirRoll < 0.55) {
+          sweepDirX = -1;
+          sweepDirY = 0;
+        } else if (dirRoll < 0.7) {
+          sweepDirX = 1;
+          sweepDirY = 0;
+        } else if (dirRoll < 0.85) {
+          sweepDirX = 0;
+          sweepDirY = 1;
+        } else {
+          sweepDirX = 0;
+          sweepDirY = -1;
+        }
+
+        const n = p.count !== undefined ? Math.max(14, Math.min(16, Math.round(p.count))) : 14 + Math.floor(host.rng() * 3);
+        const wallSpeed = Math.max(110, Math.min(130, p.speed ?? 116 + host.rng() * 12));
+        const vw = Math.max(960, host.viewW());
+        const vh = Math.max(540, host.viewH());
+        const cx = host.cameraX();
+        const cy = host.cameraY();
+        const isHorizontal = sweepDirX !== 0;
+
+        // Spawn straight phalanx just outside the incoming screen edge, sweep ~1.55x viewport past spawn
+        const margin = 76;
+        const spawnCenterX = isHorizontal ? cx - sweepDirX * (vw * 0.5 + margin) : cx;
+        const spawnCenterY = isHorizontal ? cy : cy - sweepDirY * (vh * 0.5 + margin);
+        const maxDist = isHorizontal ? vw * 1.55 : vh * 1.55;
+        const span = isHorizontal ? Math.max(vh * 1.12, 740) : Math.max(vw * 1.05, 1080);
+
+        const wallArchId = p.enemyId ?? host.pickAmbientId();
+        const hpScale = hpRamp * (p.hpMul ?? 10);
+        const dmgScale = dmgRamp * (p.damageMul ?? 1.25);
+        const wallVx = sweepDirX * wallSpeed;
+        const wallVy = sweepDirY * wallSpeed;
+
+        for (let i = 0; i < n; i++) {
+          const frac = n > 1 ? i / (n - 1) - 0.5 : 0;
+          const sx = isHorizontal ? spawnCenterX : spawnCenterX + frac * span;
+          const sy = isHorizontal ? spawnCenterY + frac * span : spawnCenterY;
+          const e = host.spawnArchetype(wallArchId, sx, sy, hpScale, 1, dmgScale, true);
+          if (e) {
+            // Pin exact formation coordinate so landmarks never bend the phalanx line
+            e.x = sx;
+            e.y = sy;
+            e.vx = wallVx;
+            e.vy = wallVy;
+            e.speed = wallSpeed;
+            e.facingX = sweepDirX !== 0 ? sweepDirX : px >= sx ? 1 : -1;
+            e.elite = true;
+            e.scale = 1.28;
+            e.radius *= 1.18;
+            e.xpValue = Math.round(e.xpValue * 4 + 8);
+            e.goldChance = 1;
+            e.goldValue = Math.round(e.goldValue * 3 + 6);
+            ev.objectIds.push(e.id);
+            this.wallUnits.set(e.id, {
+              id: e.id,
+              eventSeq: seq,
+              vx: wallVx,
+              vy: wallVy,
+              traveled: 0,
+              maxDist,
+              color: def.color || '#f43f5e',
+            });
+          }
+        }
+        ev.objectsTotal = ev.objectIds.length;
+        fxX = spawnCenterX;
+        fxY = spawnCenterY;
+        host.flash(def.color || '#f43f5e', 0.22);
+        host.shake(6);
+        break;
+      }
     }
     if (ev.shrine) this.objects.push(ev.shrine);
     host.onEventStarted(def, fxX, fxY);
@@ -578,17 +676,61 @@ export class EventDirector {
         ev.hud.progress = prog;
         break;
       }
+      case 'monster_wall': {
+        const list = host.enemies();
+        let aliveCount = 0;
+        let maxFrac = 0;
+        const kbDecay = Math.exp(-14 * dt);
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          const meta = this.wallUnits.get(e.id);
+          if (!meta || meta.eventSeq !== ev.seq) continue;
+          if (e.hp <= 0) {
+            this.wallUnits.delete(e.id);
+            const idx = ev.objectIds.indexOf(e.id);
+            if (idx >= 0) ev.objectIds.splice(idx, 1);
+            continue;
+          }
+          const slowMul = (e.freezeTimer ?? 0) > 0 ? 0.35 : e.slowTimer > 0 ? 0.78 : 1;
+          const stepVx = meta.vx * slowMul;
+          const stepVy = meta.vy * slowMul;
+          e.vx = stepVx;
+          e.vy = stepVy;
+          e.x += stepVx * dt;
+          e.y += stepVy * dt;
+          e.knockX *= kbDecay;
+          e.knockY *= kbDecay;
+          meta.traveled += Math.hypot(stepVx * dt, stepVy * dt);
+          const frac = Math.min(1, meta.traveled / Math.max(1, meta.maxDist));
+          if (frac > maxFrac) maxFrac = frac;
+          if (meta.traveled >= meta.maxDist) {
+            host.emitDissolveBurst(e.x, e.y, meta.color);
+            host.despawnEnemy(e);
+            this.wallUnits.delete(e.id);
+            const idx = ev.objectIds.indexOf(e.id);
+            if (idx >= 0) ev.objectIds.splice(idx, 1);
+          } else {
+            aliveCount++;
+          }
+        }
+        ev.hud.progress = aliveCount === 0 ? 1 : maxFrac;
+        if (aliveCount === 0) {
+          this.finish(ev, host, true);
+        }
+        break;
+      }
       default:
         break;
     }
-    if (ev.objectsTotal > 0 && ev.def.kind !== 'treasure_runner') {
+    if (ev.objectsTotal > 0 && ev.def.kind !== 'treasure_runner' && ev.def.kind !== 'monster_wall') {
       ev.hud.progress = ev.objectsKilled / ev.objectsTotal;
     }
   }
 
   /** Engine calls this synchronously when any enemy dies (before compaction). */
   onEnemyKilled(e: EnemyEntity, host: EventHost): void {
-    if (!e.role) return;
+    const isWall = this.wallUnits.delete(e.id);
+    if (!e.role && !isWall) return;
     for (const ev of this.active) {
       if (ev.done) continue;
       const idx = ev.objectIds.indexOf(e.id);
@@ -596,7 +738,9 @@ export class EventDirector {
       ev.objectIds.splice(idx, 1);
       ev.objectsKilled++;
       const p = ev.def.params;
-      if (ev.def.kind === 'treasure_runner') {
+      if (ev.def.kind === 'monster_wall') {
+        if (ev.objectIds.length === 0) this.finish(ev, host, true);
+      } else if (ev.def.kind === 'treasure_runner') {
         for (let i = 0; i < 6; i++) {
           host.spawnPickup('gold', e.x + (host.rng() - 0.5) * 60, e.y + (host.rng() - 0.5) * 60, p.goldValue ?? 30);
         }
@@ -617,12 +761,19 @@ export class EventDirector {
     ev.done = true;
     ev.hud.remainingSec = 0;
     if (success) ev.hud.progress = 1;
-    // remove leftover objects (runner escapes, totem/portals collapse)
+    // remove leftover objects (runner escapes, totem/portals collapse, wall dissolves cleanly)
     if (ev.objectIds.length > 0) {
+      const isWallEv = ev.def.kind === 'monster_wall';
       const list = host.enemies();
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
-        if (e.hp > 0 && ev.objectIds.includes(e.id)) host.despawnEnemy(e);
+        if (e.hp > 0 && ev.objectIds.includes(e.id)) {
+          if (isWallEv) host.emitDissolveBurst(e.x, e.y, ev.def.color || '#f43f5e');
+          host.despawnEnemy(e);
+        }
+      }
+      if (isWallEv) {
+        for (const id of ev.objectIds) this.wallUnits.delete(id);
       }
       ev.objectIds.length = 0;
     }
@@ -687,6 +838,7 @@ export class EventDirector {
     this.active.length = 0;
     this.hud.length = 0;
     this.objects.length = 0;
+    this.wallUnits.clear();
     this.latest = null;
     this.randomCooldownSec = 70;
     this.lastRandomEventId = '';

@@ -290,9 +290,9 @@ export const BGM_TRACKS: Record<StageId, StageBgmTuple> = {
       slot: 3,
       isBoss: false,
       title: {
-        'zh-TW': '雷射網格・極限飄移',
-        en: 'Laser Grid Phrygian Drift',
-        ja: 'レーザーグリッド・極限疾走',
+        'zh-TW': '霓虹脈衝・極限飄移',
+        en: 'Neon Pulse Phrygian Drift',
+        ja: 'ネオンパルス・極限疾走',
       },
       audioFile: 'audio/bgm/stage2_track3.ogg',
       scale: ['F#4', 'G4', 'A4', 'B4', 'C#5', 'D5', 'E5', 'F#5'],

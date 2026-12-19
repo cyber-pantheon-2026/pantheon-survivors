@@ -1,5 +1,5 @@
 import { getStageGoldScale } from '../data/account';
-import { rollBattlefieldGear } from '../data/battlefieldGear';
+import { rollBossLootOffer } from '../data/battlefieldGear';
 import { computeShopBonuses, type ShopBonuses } from '../data/shop';
 import { ENEMY_ARCHETYPES } from '../data/stages';
 import { computeTalentBonuses, type ComputedTalentBonuses } from '../data/talents';
@@ -1018,7 +1018,7 @@ export class GameEngine {
         totalGoldAdded += refund;
       }
       this.equippedGear[offer.gear.slot] = offer.gear;
-      this.statsCache = null;
+      this.onBuildChanged();
       const stats = this.computeStats();
       this.maxHp = stats.maxHp;
       if (this.maxHp > prevMaxHp) {
@@ -1925,6 +1925,10 @@ export class GameEngine {
     let gearCooldownRed = 0;
     let gearPickupRadius = 0;
     let gearGoldGainMul = 0;
+    let gearAreaMul = 0;
+    let gearHpRegen = 0;
+    let gearXpGainMul = 0;
+    let gearProjectileBonus = 0;
 
     for (const slotKey in this.equippedGear) {
       const item = this.equippedGear[slotKey as BattlefieldGearSlot];
@@ -1939,6 +1943,10 @@ export class GameEngine {
       if (gs.cooldownRed) gearCooldownRed += gs.cooldownRed;
       if (gs.pickupRadius) gearPickupRadius += gs.pickupRadius;
       if (gs.goldGainMul) gearGoldGainMul += gs.goldGainMul;
+      if (gs.areaMul) gearAreaMul += gs.areaMul;
+      if (gs.hpRegen) gearHpRegen += gs.hpRegen;
+      if (gs.xpGainMul) gearXpGainMul += gs.xpGainMul;
+      if (gs.projectileBonus) gearProjectileBonus += gs.projectileBonus;
     }
 
     const totalCooldownRed = clamp(this.talentBonuses.cooldownRed + passiveCooldownRed + gearCooldownRed, 0, 0.65);
@@ -1977,15 +1985,17 @@ export class GameEngine {
       mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight + gearMightMul + ocMight,
       armor: base.armor + this.talentBonuses.armor + this.flatArmor + gearArmor,
       cooldownMul: Math.max(0.15, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul * ocCdMul),
-      areaMul: base.areaMul + passiveAreaMul + talentAreaMul,
+      areaMul: base.areaMul + passiveAreaMul + talentAreaMul + gearAreaMul,
       pickupRadius:
         base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul +
         this.flatPickup +
         gearPickupRadius,
-      hpRegen: base.hpRegen + passiveHpRegen,
+      hpRegen: base.hpRegen + passiveHpRegen + gearHpRegen,
       goldGainMul: (1 + this.talentBonuses.goldGainMul + passiveGoldGain + gearGoldGainMul) * this.shopBonuses.goldRunMul,
-      xpGainMul: (1 + passiveXpGain + talentXpGain + this.shopBonuses.startingXpBonus) * this.shopBonuses.xpRunMul,
-      projectileBonus: base.projectileBonus + overdriveProj + talentBonusProj,
+      xpGainMul:
+        (1 + passiveXpGain + talentXpGain + this.shopBonuses.startingXpBonus + gearXpGainMul) *
+        this.shopBonuses.xpRunMul,
+      projectileBonus: base.projectileBonus + overdriveProj + talentBonusProj + gearProjectileBonus,
       critChance: clamp(
         passiveCritChance + talentCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus + gearCritChance + ocCrit,
         0,
@@ -1993,6 +2003,12 @@ export class GameEngine {
       ),
     };
     return this.statsCache;
+  }
+
+  private getGearRarityLuckBonus(): number {
+    const tLuck = (this.talentBonuses as ComputedTalentBonuses & { gearRarityLuck?: number }).gearRarityLuck ?? 0;
+    const sLuck = (this.shopBonuses as ShopBonuses & { gearRarityLuck?: number }).gearRarityLuck ?? 0;
+    return Math.max(0, tLuck + sLuck);
   }
 
   /** Opens the next queued draft if nothing else is blocking. */
@@ -3013,7 +3029,7 @@ export class GameEngine {
     let far: SimEnemy | null = null;
     let farD2 = -1;
     for (const e of this.enemies) {
-      if (e.hp <= 0 || e.bossKind || e.role || e.elite) continue;
+      if (e.hp <= 0 || e.bossKind || e.role || e.elite || this.eventDirector.isWallUnit(e.id)) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const d2 = dx * dx + dy * dy;
@@ -3135,6 +3151,13 @@ export class GameEngine {
         soundEngine.playBossWarning();
         this.fx.onEventStart(def.kind, x, y, def.color);
         this.emitHud();
+      },
+      emitDissolveBurst: (x: number, y: number, color: string) => {
+        if (!this.reduceEffects) {
+          emitLegacy(this.fx.particles, x, y, color || '#f43f5e', 10, 'star');
+          emitLegacy(this.fx.particles, x, y, '#ffffff', 5, 'spark');
+        }
+        this.pushEffect('chest_burst', x, y, 0, 48, Math.PI * 2, 0.3, color || '#f43f5e', '#ffffff');
       },
     };
   }
@@ -4265,7 +4288,7 @@ export class GameEngine {
         // Pull nearby non-boss enemies inward toward singularity center
         for (let j = 0; j < nPull; j++) {
           const e = out[j];
-          if (e.hp <= 0 || e.bossKind || e.role) continue;
+          if (e.hp <= 0 || e.bossKind || e.role || this.eventDirector.isWallUnit(e.id)) continue;
           const dx = ef.x - e.x;
           const dy = ef.y - e.y;
           const dist = Math.hypot(dx, dy);
@@ -4326,7 +4349,7 @@ export class GameEngine {
         // Relentlessly pull all enemies within 460px toward the singularity core
         for (let j = 0; j < nPull; j++) {
           const e = out[j];
-          if (e.hp <= 0 || e.role) continue;
+          if (e.hp <= 0 || e.role || this.eventDirector.isWallUnit(e.id)) continue;
           const dx = ef.x - e.x;
           const dy = ef.y - e.y;
           const dist = Math.hypot(dx, dy);
@@ -4486,6 +4509,20 @@ export class GameEngine {
 
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+
+      // Monster Wall phalanx units march strictly along their sweep vector under EventDirector
+      if (this.eventDirector.isWallUnit(e.id)) {
+        const hitDist = e.radius + this.playerRadius * 0.85;
+        if (e.hp > 0 && d2 <= hitDist * hitDist) {
+          this.damagePlayer(buff > 1 ? e.damage * buff : e.damage, stats, {
+            kind: 'enemy',
+            sourceX: e.x,
+            sourceY: e.y,
+            label: e.archetype.name,
+          });
+        }
+        continue;
+      }
 
       // Recycle normal enemies that drift very far away
       if (d2 > despawnD2 && !e.elite) {
@@ -4689,9 +4726,11 @@ export class GameEngine {
           ? enemy.role === 'treasure_runner'
             ? 0.5
             : 0
-          : enemy.elite
-            ? 0.4
-            : 1.0;
+          : this.eventDirector.isWallUnit(enemy.id)
+            ? 0.05
+            : enemy.elite
+              ? 0.4
+              : 1.0;
       enemy.knockX += knockX * kbResist;
       enemy.knockY += knockY * kbResist;
     }
@@ -4742,7 +4781,9 @@ export class GameEngine {
       );
     }
 
-    if (enemy.role) this.eventDirector.onEnemyKilled(enemy, this.host);
+    if (enemy.role || this.eventDirector.isWallUnit(enemy.id)) {
+      this.eventDirector.onEnemyKilled(enemy, this.host);
+    }
 
     if (enemy.xpValue > 0) {
       const xpKind: PickupKind = enemy.xpValue >= 18 ? 'xp_large' : enemy.xpValue >= 8 ? 'xp_mid' : 'xp_small';
@@ -5220,28 +5261,28 @@ export class GameEngine {
     this.chestsOpened += 1;
     const stats = this.computeStats();
 
-    // Boss chests: ~72% Temporary Battlefield Gear offer (Equip vs Sell), ~28% Direct Skill Upgrade chest
-    if (
-      (chestId.startsWith('chest_boss_') || def.id.startsWith('chest_boss_')) &&
-      this.callbacks.onBossLootOffer &&
-      !this.stress &&
-      this.rng() < 0.72
-    ) {
-      const gear = rollBattlefieldGear(def.tier, this.rng, `gear_${this.gearUidSeq++}`);
-      const bonusGold = Math.round((45 + this.stage.index * 15) * stats.goldGainMul);
-      this.pendingBossLoot = {
-        id: gear.uid,
-        tier: def.tier,
-        sourceBossName: this.lastDefeatedBossName,
-        kind: 'gear',
-        gear,
-        currentlyEquipped: this.equippedGear[gear.slot] ?? null,
+    // Boss chests AND Reward chests: ~80% Temporary Battlefield Gear (6-tier rarity weighted by Luck), ~20% Direct Skill Upgrades/Evolutions
+    if (this.callbacks.onBossLootOffer && !this.stress && this.rng() < 0.8) {
+      const isBossChest = chestId.startsWith('chest_boss_') || def.id.startsWith('chest_boss_');
+      const bonusGold = Math.round(
+        (isBossChest ? 45 + this.stage.index * 15 : 28 + this.stage.index * 12) * stats.goldGainMul
+      );
+      const sourceName = isBossChest ? this.lastDefeatedBossName ?? def.name : def.name;
+      const offer = rollBossLootOffer(
+        def.tier,
+        this.rng,
+        this.equippedGear,
+        sourceName,
+        this.getGearRarityLuckBonus(),
         bonusGold,
-      };
+        `gear_${this.gearUidSeq++}`
+      );
+      const flashColor = offer.gear?.color || def.color;
+      this.pendingBossLoot = offer;
       soundEngine.playChest();
-      this.triggerScreenFlash(gear.color || def.color, 0.35);
+      this.triggerScreenFlash(flashColor, 0.35);
       this.addCameraShake(6);
-      this.pushEffect('chest_burst', this.playerX, this.playerY, 0, 210, Math.PI * 2, 0.55, gear.color || def.color, '#fbbf24');
+      this.pushEffect('chest_burst', this.playerX, this.playerY, 0, 210, Math.PI * 2, 0.55, flashColor, '#fbbf24');
       this.fx.onChestOpen(x, y, def.tier);
       this.clearInputs();
       this.callbacks.onBossLootOffer(this.pendingBossLoot);
@@ -5831,21 +5872,56 @@ export class GameEngine {
         if (this.ended) return null;
         const resolvedTier: ChestTier = tier ?? 'epic';
         const stats = this.computeStats();
-        const gear = rollBattlefieldGear(resolvedTier, this.rng, `gear_${this.gearUidSeq++}`);
         const bonusGold = Math.round((45 + this.stage.index * 15) * stats.goldGainMul);
-        this.pendingBossLoot = {
-          id: gear.uid,
-          tier: resolvedTier,
-          sourceBossName: this.lastDefeatedBossName,
-          kind: 'gear',
-          gear,
-          currentlyEquipped: this.equippedGear[gear.slot] ?? null,
+        this.pendingBossLoot = rollBossLootOffer(
+          resolvedTier,
+          this.rng,
+          this.equippedGear,
+          this.lastDefeatedBossName,
+          this.getGearRarityLuckBonus(),
           bonusGold,
-        };
+          `gear_${this.gearUidSeq++}`
+        );
         this.clearInputs();
         this.callbacks.onBossLootOffer?.(this.pendingBossLoot);
         this.emitHud();
         return this.pendingBossLoot;
+      },
+      triggerMonsterWallEvent: () => {
+        let def = this.eventDirector.triggerEventById('ev_monster_wall', this.host);
+        if (!def) {
+          const fallbackDef: GameEventDef = {
+            id: 'ev_monster_wall',
+            kind: 'monster_wall',
+            stages: 'all',
+            name: L('怪物牆橫掃！', 'Monster Wall Sweep!', 'モンスターウォール突進！'),
+            description: L(
+              '一排 10 倍血量的重裝怪物牆橫掃戰場！找準空隙繞行閃避，或集中火力轟開缺口！',
+              'A phalanx wall of 10× HP monsters sweeps straight across the arena — weave past or blast a breach!',
+              'HP10倍のモンスターの壁が戦場を一直線に横切る！隙間を抜けるか集中火力で突破せよ！'
+            ),
+            icon: '🧱',
+            color: '#f43f5e',
+            durationSec: 28,
+            weight: 4,
+            minElapsedSec: 35,
+            params: { count: 15, hpMul: 10, speed: 122, damageMul: 1.25 },
+          };
+          this.eventDirector.start(fallbackDef, this.host);
+          def = fallbackDef;
+        }
+        this.emitHud();
+        const wallEnemies = this.enemies
+          .filter((e) => e.hp > 0 && this.eventDirector.isWallUnit(e.id))
+          .map((e) => ({ id: e.id, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, vx: e.vx, vy: e.vy }));
+        return {
+          id: def.id,
+          kind: def.kind,
+          name: def.name,
+          durationSec: def.durationSec,
+          wallCount: wallEnemies.length,
+          wallEnemies,
+        };
       },
       triggerRandomEvent: () => {
         const def = this.eventDirector.triggerRandomNow(this.host);
@@ -5924,6 +6000,7 @@ export class GameEngine {
         this.emitHud();
         return {
           elapsedSec: this.elapsedSec,
+          bgmTrack: bgmEngine.getCurrentTrack(),
           hazards: this.hazardDirector.states.map((h) => ({
             kind: h.kind,
             phase: h.phase,
@@ -5974,6 +6051,9 @@ export class GameEngine {
         backgroundRun: this.backgroundRun,
         tabHidden: this.tabHidden,
         bgWorkerActive: Boolean(this.bgWorker),
+        wallUnitCount: this.eventDirector.wallUnitCount,
+        gearRarityLuck: this.getGearRarityLuckBonus(),
+        bgmTrack: bgmEngine.getCurrentTrack(),
         hazards: this.hazardDirector.states.map((h) => ({
           kind: h.kind,
           phase: h.phase,

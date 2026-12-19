@@ -106,7 +106,7 @@ export class AtmosphereLayer {
       for (let i = 0; i < w.hazards.length; i++) {
         const h = w.hazards[i];
         if (h.phase !== 'active') continue;
-        const r = h.kind === 'laser_grid' ? Math.max(h.width * 3, 120) : h.radius * 1.4;
+        const r = h.radius * 1.4;
         if (inView(h.x, h.y, r + h.length * 0.5)) this.addLight(h.x, h.y, r, h.color, 0.7);
       }
       for (let i = 0; i < w.eventObjects.length; i++) {

@@ -455,9 +455,9 @@ export const STAGES: StageDef[] = [
     },
     description: {
       'zh-TW':
-        '無盡延伸的霓虹街機與高速數據管線。地面上的雷射軌道會在預警後啟動並來回平移，遠程霓虹哨機交織火力網，考驗走位與清場節奏。',
-      en: 'An endless neon arcade threaded with data pipelines. Laser lanes arm after a warning flash and slide across the floor while Neon Drones weave crossfire — positioning is everything.',
-      ja: '果てしなく続くネオンのアーケード。予告の後にレーザーレーンが起動して床を横切り、ネオンドローンが弾幕を張る。立ち回りがすべて。',
+        '無盡延伸的霓虹街機與高速數據管線。遠程霓虹哨機交織火力網，突襲魔潮與重裝怪物牆隨時橫掃迴廊，考驗走位與清場節奏。',
+      en: 'An endless neon arcade threaded with high-speed data pipelines. Neon Drones weave crossfire while sweeping hordes and heavy monster walls charge the corridor — positioning is everything.',
+      ja: '果てしなく続くネオンのアーケードと高速データ管線。ネオンドローンが弾幕を張り、魔群と重装モンスターウォールが回廊を席巻する。立ち回りがすべて。',
     },
     theme: {
       bgPrimary: '#0c1528',
@@ -476,20 +476,7 @@ export const STAGES: StageDef[] = [
     ], 1.02),
     bossSpawns: [],
     campaign: campaignFor('stage_2_neon_arcade', 2, 380),
-    hazard: {
-      kind: 'laser_grid',
-      name: { 'zh-TW': '雷射網格', en: 'Laser Grid', ja: 'レーザーグリッド' },
-      description: {
-        'zh-TW': '預警閃爍後啟動的移動雷射軌道，會同時灼傷玩家與敵人。',
-        en: 'Moving laser lanes that arm after a warning flash — they burn you and enemies alike.',
-        ja: '予告の点滅後に起動する移動レーザー。プレイヤーも敵も焼き払う。',
-      },
-      color: '#22d3ee',
-      accentColor: '#f0abfc',
-      startSec: 90,
-      rampPerBlock: 0.3,
-      params: { count: 3, width: 30, length: 1600, speed: 60, damage: 5, tickSec: 0.5, intervalSec: 7, telegraphSec: 1.3, activeSec: 2.0, affectsEnemies: true },
-    },
+    hazard: null,
     environment: {
       ambient: 'neon_sparks',
       palette: { ground: '#0b1426', groundAlt: '#111f3a', fog: 'rgba(14, 116, 144, 0.28)', light: '#7dd3fc', accent: '#f0abfc' },

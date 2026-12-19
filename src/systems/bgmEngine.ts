@@ -170,6 +170,7 @@ export class BgmEngine {
   // Hybrid external audio file player (Lyria 3.5 / Flow Music)
   private fileGain: Tone.Gain | null = null;
   private filePlayer: Tone.Player | null = null;
+  private activeFileUrl: string | null = null;
   private usingFilePlayer = false;
   private manifestChecked = false;
   private manifestFilesByKey = new Map<string, string>();
@@ -306,6 +307,18 @@ export class BgmEngine {
     }
 
     if (wasPlaying && trackChanged) {
+      const nextUrl = this.resolveManifestAudioUrl(targetTrack);
+      if (
+        nextUrl &&
+        this.usingFilePlayer &&
+        this.activeFileUrl === nextUrl &&
+        this.filePlayer &&
+        this.filePlayer.loaded &&
+        this.filePlayer.state === 'started'
+      ) {
+        this.activeSynthScore = targetTrack;
+        return;
+      }
       this.crossfadeTo(targetTrack);
     } else {
       this.startFreshTrack(targetTrack, INITIAL_FADE_IN_SEC);
@@ -326,6 +339,22 @@ export class BgmEngine {
     this.currentTrack = nextTrack;
     this.notifySubscribers();
     if (!this.ensureAudioGraph()) return;
+
+    // Seamless handoff when two slots temporarily share the exact same studio MP3
+    // (once distinct per-slot MP3s are in manifest.json, URLs differ -> full 1.2s crossfade!)
+    const nextUrl = this.resolveManifestAudioUrl(nextTrack);
+    if (
+      nextUrl &&
+      this.usingFilePlayer &&
+      this.activeFileUrl === nextUrl &&
+      this.filePlayer &&
+      this.filePlayer.loaded &&
+      this.filePlayer.state === 'started'
+    ) {
+      this.activeSynthScore = nextTrack;
+      return;
+    }
+
     this.crossfadeTo(nextTrack);
   }
 
@@ -924,6 +953,7 @@ export class BgmEngine {
 
     this.stopTransport();
     this.usingFilePlayer = true;
+    this.activeFileUrl = url;
 
     try {
       const player = new Tone.Player({
@@ -1034,6 +1064,7 @@ export class BgmEngine {
 
   private stopFilePlayer(): void {
     this.usingFilePlayer = false;
+    this.activeFileUrl = null;
     if (!this.filePlayer) return;
     const old = this.filePlayer;
     this.filePlayer = null;

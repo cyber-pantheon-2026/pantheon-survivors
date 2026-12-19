@@ -65,6 +65,11 @@ const GEAR_STAT_ENTRIES: GearStatEntry[] = [
     format: (v) => `+${Math.round(v)}`,
   },
   {
+    key: 'hpRegen',
+    label: { 'zh-TW': '回血', en: 'Regen', ja: '再生' },
+    format: (v) => `+${formatOneDecimal(v)}/s`,
+  },
+  {
     key: 'moveSpeed',
     label: { 'zh-TW': '移速', en: 'Speed', ja: '速度' },
     format: (v) => `+${Math.round(v)}`,
@@ -85,6 +90,16 @@ const GEAR_STAT_ENTRIES: GearStatEntry[] = [
     format: (v) => `-${Math.round(v * 100)}%`,
   },
   {
+    key: 'areaMul',
+    label: { 'zh-TW': '範圍', en: 'Area', ja: '範囲' },
+    format: (v) => `+${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'projectileBonus',
+    label: { 'zh-TW': '彈數', en: 'Proj', ja: '弾数' },
+    format: (v) => `+${Math.round(v)}`,
+  },
+  {
     key: 'pickupRadius',
     label: { 'zh-TW': '拾取', en: 'Pickup', ja: '拾取' },
     format: (v) => `+${Math.round(v)}px`,
@@ -92,6 +107,11 @@ const GEAR_STAT_ENTRIES: GearStatEntry[] = [
   {
     key: 'goldGainMul',
     label: { 'zh-TW': '金幣', en: 'Gold', ja: '金貨' },
+    format: (v) => `+${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'xpGainMul',
+    label: { 'zh-TW': '經驗', en: 'XP', ja: '経験値' },
     format: (v) => `+${Math.round(v * 100)}%`,
   },
 ];
@@ -461,7 +481,7 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                   >
                     <div className="inspector-gear-card__head">
                       <span className="inspector-gear-card__slot">{slotLabel}</span>
-                      <span className="inspector-gear-card__rarity">
+                      <span className={`inspector-gear-card__rarity inspector-gear-card__rarity--${gear.rarity}`}>
                         {pick(GEAR_RARITY_LABELS[gear.rarity])}
                       </span>
                     </div>
@@ -475,6 +495,15 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                         <div className="inspector-gear-card__flavor">{pick(gear.flavor)}</div>
                       </div>
                     </div>
+
+                    {gear.passiveEffect && (
+                      <div className="inspector-gear-card__passive">
+                        <span className="inspector-gear-card__passive-icon" aria-hidden="true">
+                          ✦
+                        </span>
+                        <span>{pick(gear.passiveEffect)}</span>
+                      </div>
+                    )}
 
                     <div className="inspector-gear-card__stats">
                       {activeStats.map((entry) => {

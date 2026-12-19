@@ -108,9 +108,6 @@ export function drawHazardsGround(ctx: CanvasRenderingContext2D, list: HazardSta
       case 'divine_pillars':
         drawPillarGround(ctx, h, time);
         break;
-      case 'laser_grid':
-        if (h.phase === 'warn') drawBandWarn(ctx, h, time);
-        break;
     }
   }
   ctx.globalAlpha = 1;
@@ -123,9 +120,6 @@ export function drawHazardsTop(ctx: CanvasRenderingContext2D, list: HazardState[
   for (let i = 0; i < list.length; i++) {
     const h = list[i];
     switch (h.kind) {
-      case 'laser_grid':
-        if (h.phase === 'active') drawLaser(ctx, h, time);
-        break;
       case 'meteor_impacts':
         if (h.phase === 'warn') drawMeteorFalling(ctx, h);
         break;
@@ -139,79 +133,6 @@ export function drawHazardsTop(ctx: CanvasRenderingContext2D, list: HazardState[
 }
 
 // ------------------------------------------------------------ band warnings (beams / lasers)
-function bandCorners(h: HazardState, widthMul: number): [number, number, number, number, number, number] {
-  const c = Math.cos(h.angle);
-  const s = Math.sin(h.angle);
-  const hl = h.length * 0.5;
-  const hw = h.width * 0.5 * widthMul;
-  return [c * hl, s * hl, -s * hw, c * hw, h.x, h.y];
-}
-
-function drawBandWarn(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
-  const [ux, uy, nx, ny, x, y] = bandCorners(h, 1);
-  const col = h.kind === 'laser_grid' ? '#ff2a6d' : h.heal ? '#86efac' : h.color;
-  const p = h.progress;
-  // faint full band
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = col;
-  ctx.globalAlpha = 0.08 + 0.12 * p;
-  ctx.beginPath();
-  ctx.moveTo(x - ux + nx, y - uy + ny);
-  ctx.lineTo(x + ux + nx, y + uy + ny);
-  ctx.lineTo(x + ux - nx, y + uy - ny);
-  ctx.lineTo(x - ux - nx, y - uy - ny);
-  ctx.closePath();
-  ctx.fill();
-  // flickering edge lines
-  const blink = p > 0.7 ? (Math.floor(time * 16) % 2 === 0 ? 1 : 0.35) : 0.6;
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = blink * (0.4 + 0.5 * p);
-  ctx.beginPath();
-  ctx.moveTo(x - ux + nx, y - uy + ny);
-  ctx.lineTo(x + ux + nx, y + uy + ny);
-  ctx.moveTo(x - ux - nx, y - uy - ny);
-  ctx.lineTo(x + ux - nx, y + uy - ny);
-  ctx.stroke();
-  // centre guide line charging from one end
-  ctx.globalAlpha = 0.85;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x - ux, y - uy);
-  ctx.lineTo(x - ux + ux * 2 * p, y - uy + uy * 2 * p);
-  ctx.stroke();
-}
-
-function drawLaser(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
-  const [ux, uy, , , x, y] = bandCorners(h, 1);
-  const jitter = 0.85 + 0.15 * Math.sin(time * 60 + h.id * 3);
-  const fade = h.progress > 0.92 ? Math.max(0, (1 - h.progress) / 0.08) : 1;
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = h.color || '#ff2a6d';
-  ctx.globalAlpha = 0.28 * fade;
-  ctx.lineWidth = h.width * 1.6 * jitter;
-  ctx.beginPath();
-  ctx.moveTo(x - ux, y - uy);
-  ctx.lineTo(x + ux, y + uy);
-  ctx.stroke();
-  ctx.globalAlpha = 0.75 * fade;
-  ctx.lineWidth = h.width * 0.55;
-  ctx.stroke();
-  ctx.strokeStyle = '#ffffff';
-  ctx.globalAlpha = 0.95 * fade;
-  ctx.lineWidth = Math.max(2, h.width * 0.16);
-  ctx.stroke();
-  // emitter nodes at both ends
-  const gr = h.width * 1.4;
-  const glow = getGlowSprite(h.accentColor || '#22d3ee', 0.2, 64);
-  ctx.globalAlpha = fade;
-  ctx.drawImage(glow, x - ux - gr, y - uy - gr, gr * 2, gr * 2);
-  ctx.drawImage(glow, x + ux - gr, y + uy - gr, gr * 2, gr * 2);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
-}
-
 // ------------------------------------------------------------ water current
 function drawCurrent(ctx: CanvasRenderingContext2D, h: HazardState, time: number): void {
   const len = Math.hypot(h.dirX, h.dirY) || 1;

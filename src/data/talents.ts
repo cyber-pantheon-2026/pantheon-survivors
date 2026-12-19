@@ -185,6 +185,29 @@ export const BASE_TALENTS: TalentDef[] = [
       ja: '復活回数 +1 / ランク',
     },
   },
+  {
+    id: 'treasure_luck',
+    tier: 'base',
+    name: {
+      'zh-TW': '尋寶幸運',
+      en: 'Treasure Luck',
+      ja: 'トレジャーラック',
+    },
+    description: {
+      'zh-TW': '永久提升寶箱與頭目掉落高稀有度（稀有／史詩／傳說／神話）戰地裝備的機率。',
+      en: 'Permanently boosts the odds of rolling Rare, Epic, Legendary, and Mythic battlefield gear.',
+      ja: '宝箱やボスからレア・エピック・レジェンド・ミシックの高レア戦地装備が出る確率を恒久強化する。',
+    },
+    icon: '🍀',
+    maxRank: 5,
+    baseCost: 85,
+    costStep: 75,
+    perRankLabel: {
+      'zh-TW': '+12% 高稀有度裝備機率 / 級',
+      en: '+12% High-Rarity Gear Chance / rank',
+      ja: '高レア装備排出率 +12% / ランク',
+    },
+  },
 ];
 
 export const LEVEL_TALENTS: TalentDef[] = [
@@ -362,6 +385,7 @@ export interface ComputedTalentBonuses {
   cooldownRed: number;
   armor: number;
   revivals: number;
+  gearRarityLuck: number;
   critChanceBonus: number;
   flatAttackBonus: number;
   areaMulBonus: number;
@@ -390,6 +414,7 @@ export function computeTalentBonuses(
     cooldownRed: rank('cooldown', 5) * 0.06,
     armor: rank('armor', 5) * 2,
     revivals: rank('revival', 2),
+    gearRarityLuck: +(rank('treasure_luck', 5) * 0.12).toFixed(4),
     critChanceBonus: rank('lv_crit_mastery', 5) * 0.03,
     flatAttackBonus: rank('lv_flat_power', 5) * 4,
     areaMulBonus: rank('lv_area_domain', 5) * 0.06,

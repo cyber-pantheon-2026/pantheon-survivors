@@ -244,14 +244,6 @@ export const FALLBACK_EVENTS: Record<string, GameEventDef> = {
 // ---------------- Hazards ----------------
 
 const HAZARD_BY_TILE: Record<string, StageHazardDef> = {
-  circuit: {
-    kind: 'laser_grid',
-    name: L('雷射網格', 'Laser Grid', 'レーザーグリッド'),
-    description: L('預警後啟動的移動雷射軌道。', 'Moving laser lanes that arm after a warning.', '警告後に起動する移動レーザー。'),
-    color: '#22d3ee',
-    accentColor: '#f0abfc',
-    params: { count: 3, width: 26, length: 1600, speed: 60, damage: 14, intervalSec: 6, telegraphSec: 1.3, activeSec: 2.2 },
-  },
   abyss: {
     kind: 'water_current',
     name: L('深淵洋流', 'Abyssal Currents', '深淵の海流'),
@@ -439,7 +431,6 @@ export function resolveStageContent(stage: StageDef): ResolvedStageContent {
 
 export function isHazardKind(k: string): k is HazardKind {
   return (
-    k === 'laser_grid' ||
     k === 'water_current' ||
     k === 'meteor_impacts' ||
     k === 'divine_pillars' ||

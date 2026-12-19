@@ -218,6 +218,7 @@ function createDefaultTalents(): Record<TalentId, number> {
     cooldown: 0,
     armor: 0,
     revival: 0,
+    treasure_luck: 0,
     lv_crit_mastery: 0,
     lv_flat_power: 0,
     lv_area_domain: 0,

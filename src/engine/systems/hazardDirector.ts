@@ -3,7 +3,7 @@
  * system simulates it and publishes render-facing HazardState objects.
  */
 import type { EnemyEntity, HazardState, LocalizedText, StageHazardDef } from '../../types/game';
-import { distSqToSegment, Pool } from './core';
+import { Pool } from './core';
 import type { SimHost } from './host';
 import type { TelegraphSystem } from './telegraphs';
 
@@ -12,38 +12,15 @@ const SCRATCH: EnemyEntity[] = [];
 const PILLAR_WARN_SEC = 1.0;
 
 const HAZARD_LABELS = {
-  laser_grid: { 'zh-TW': '雷射網格', en: 'Laser Grid', ja: 'レーザー格子' },
   meteor_impacts: { 'zh-TW': '隕石衝擊', en: 'Meteor Impact', ja: '隕石衝撃' },
   divine_pillars: { 'zh-TW': '神罰光柱', en: 'Divine Pillar', ja: '神罰の柱' },
   gravity_wells: { 'zh-TW': '重力核心', en: 'Gravity Core', ja: '重力コア' },
 } satisfies Record<string, LocalizedText>;
 
-function closestPointOnSegment(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  fallbackX: number,
-  fallbackY: number
-): [number, number] {
-  const abx = bx - ax;
-  const aby = by - ay;
-  const len2 = abx * abx + aby * aby;
-  let t = len2 > 0 ? ((px - ax) * abx + (py - ay) * aby) / len2 : 0.5;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  const cx = ax + abx * t;
-  const cy = ay + aby * t;
-  const dx = cx - px;
-  const dy = cy - py;
-  return dx * dx + dy * dy > 4 ? [cx, cy] : [fallbackX, fallbackY];
-}
-
 function makeState(): HazardState {
   return {
     id: 0,
-    kind: 'laser_grid',
+    kind: 'water_current',
     x: 0,
     y: 0,
     radius: 0,
@@ -136,9 +113,6 @@ export class HazardDirector {
     if (tick) this.tickTimer = p.tickSec ?? 0.5;
 
     switch (d.kind) {
-      case 'laser_grid':
-        this.updateLasers(dt, host, k);
-        break;
       case 'water_current':
         this.updateCurrent(dt, host, k);
         break;
@@ -151,78 +125,6 @@ export class HazardDirector {
       case 'gravity_wells':
         this.updateWells(dt, host, k, tick);
         break;
-    }
-  }
-
-  private updateLasers(dt: number, host: SimHost, k: number): void {
-    const p = this.def!.params;
-    const n = Math.max(1, Math.round((p.count ?? 3) * Math.min(1.7, k)));
-    const warn = p.telegraphSec ?? 1.3;
-    const active = p.activeSec ?? 2.2;
-    const period = Math.max(warn + active + 0.5, (p.intervalSec ?? 6) / Math.min(1.6, k));
-    const len = p.length ?? 1600;
-    const w = p.width ?? 26;
-    const speed = p.speed ?? 60;
-    const phaseT = this.timer % period;
-    const cycle = Math.floor(this.timer / period);
-    if (cycle !== this.cycle || this.states.length !== n) {
-      this.cycle = cycle;
-      this.ensure(n, host);
-      const px = host.playerX();
-      const py = host.playerY();
-      for (let i = 0; i < n; i++) {
-        const s = this.states[i];
-        const horizontal = (i + cycle) % 2 === 0;
-        const offset = (host.rng() - 0.5) * 520;
-        s.angle = horizontal ? 0 : Math.PI / 2;
-        s.dirX = horizontal ? 0 : 1; // lane drift direction (perpendicular)
-        s.dirY = horizontal ? 1 : 0;
-        if (host.rng() < 0.5) {
-          s.dirX = -s.dirX;
-          s.dirY = -s.dirY;
-        }
-        // (x,y) = lane centre
-        s.x = horizontal ? px : px + offset;
-        s.y = horizontal ? py + offset : py;
-        s.length = len;
-        s.width = w;
-        s.radius = w * 0.5;
-        s.strength = speed;
-      }
-    }
-    const isWarn = phaseT < warn;
-    const isActive = !isWarn && phaseT < warn + active;
-    const px = host.playerX();
-    const py = host.playerY();
-    for (let i = 0; i < this.states.length; i++) {
-      const s = this.states[i];
-      s.x += s.dirX * speed * dt;
-      s.y += s.dirY * speed * dt;
-      s.phase = isWarn ? 'warn' : 'active';
-      s.progress = isWarn ? phaseT / warn : isActive ? (phaseT - warn) / active : 1;
-      if (!isWarn && !isActive) {
-        s.width = 0; // idle gap: invisible
-        continue;
-      }
-      s.width = w;
-      if (isActive && s.progress < 0.92) {
-        const hx = Math.cos(s.angle) * s.length * 0.5;
-        const hy = Math.sin(s.angle) * s.length * 0.5;
-        const hw = w * 0.5 + 8;
-        const ax = s.x - hx;
-        const ay = s.y - hy;
-        const bx = s.x + hx;
-        const by = s.y + hy;
-        if (distSqToSegment(px, py, ax, ay, bx, by) <= hw * hw) {
-          const [sourceX, sourceY] = closestPointOnSegment(px, py, ax, ay, bx, by, s.x, s.y);
-          host.hurtPlayer(Math.round((p.damage ?? 14) * k), {
-            kind: 'hazard',
-            sourceX,
-            sourceY,
-            label: HAZARD_LABELS.laser_grid,
-          });
-        }
-      }
     }
   }
 

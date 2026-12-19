@@ -15,6 +15,7 @@ export interface ShopBonuses {
   startingGoldBonus: number;
   extraRerolls: number;
   extraHolds: number;
+  gearRarityLuck: number;
   unlockedSpeeds: GameSpeedMultiplier[];
   maxGameSpeed: GameSpeedMultiplier;
   weaponMastery: Partial<Record<WeaponId, number>>;
@@ -109,6 +110,31 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     cost: 350,
     costStep: 350,
     maxQuantity: 3,
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'relic_fortune_lens',
+    category: 'relic',
+    name: {
+      'zh-TW': '尋寶星鏡',
+      en: "Fortune's Lens",
+      ja: '幸運の星鏡',
+    },
+    description: {
+      'zh-TW': '鑲嵌星運棱鏡的古董目鏡，可強化至 5 級，大幅提高寶箱與頭目掉落稀有／史詩／傳說／神話裝備的機率。',
+      en: 'An antique prism-cut monocle upgradeable up to 5 ranks that strongly shifts battlefield gear drops toward Rare, Epic, Legendary, and Mythic tiers.',
+      ja: '星運プリズムを嵌めた古董の単眼鏡。最大5段階強化でき、戦地装備の高レアリティ排出率を大幅に引き上げる。',
+    },
+    effectLabel: {
+      'zh-TW': '+15% 高稀有度裝備掉落機率 / 級（最高 +75%）',
+      en: '+15% High-Rarity Gear Drop Chance / rank (Max +75%)',
+      ja: '高レア装備ドロップ確率 +15% / ランク（最大 +75%）',
+    },
+    icon: '🔍',
+    accentColor: '#4ade80',
+    cost: 240,
+    costStep: 180,
+    maxQuantity: 5,
     requiredAccountLevel: 1,
   },
   {
@@ -811,6 +837,7 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     startingGoldBonus: 0,
     extraRerolls: 0,
     extraHolds: 0,
+    gearRarityLuck: 0,
     unlockedSpeeds: [1],
     maxGameSpeed: 1,
     weaponMastery: {},
@@ -844,6 +871,7 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
   }
   bonuses.extraRerolls += getShopItemRank(shop, 'relic_fate_dice');
   bonuses.extraHolds += getShopItemRank(shop, 'relic_temporal_bookmark');
+  bonuses.gearRarityLuck += +(getShopItemRank(shop, 'relic_fortune_lens') * 0.15).toFixed(4);
   const unlockedSpeeds = getUnlockedGameSpeeds(shop);
   bonuses.unlockedSpeeds = unlockedSpeeds;
   bonuses.maxGameSpeed = unlockedSpeeds[unlockedSpeeds.length - 1] ?? 1;

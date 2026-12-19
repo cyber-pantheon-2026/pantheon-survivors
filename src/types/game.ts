@@ -36,6 +36,7 @@ export type ShopItemId =
   | 'relic_fate_dice'
   | 'relic_temporal_bookmark'
   | 'relic_chrono_hourglass'
+  | 'relic_fortune_lens'
   | 'armory_cryo_grimoire'
   | 'armory_reaper_blueprint'
   | 'armory_singularity_core'
@@ -174,6 +175,7 @@ export type TalentId =
   | 'cooldown'
   | 'armor'
   | 'revival'
+  | 'treasure_luck'
   | 'lv_crit_mastery'
   | 'lv_flat_power'
   | 'lv_area_domain'
@@ -508,7 +510,13 @@ export interface DamageOriginInfo {
 }
 
 export type BattlefieldGearSlot = 'blade' | 'charm' | 'trinket' | 'relic';
-export type BattlefieldGearRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type BattlefieldGearRarity =
+  | 'common'
+  | 'uncommon'
+  | 'rare'
+  | 'epic'
+  | 'legendary'
+  | 'mythic';
 
 export interface BattlefieldGearStats {
   flatAttack?: number;
@@ -520,6 +528,10 @@ export interface BattlefieldGearStats {
   cooldownRed?: number;
   pickupRadius?: number;
   goldGainMul?: number;
+  areaMul?: number;
+  hpRegen?: number;
+  xpGainMul?: number;
+  projectileBonus?: number;
 }
 
 export interface BattlefieldGearItem {
@@ -532,6 +544,8 @@ export interface BattlefieldGearItem {
   icon: string;
   color: string;
   stats: BattlefieldGearStats;
+  passiveEffect?: LocalizedText;
+  affixCount?: number;
   sellGold: number;
 }
 
@@ -854,7 +868,8 @@ export type GameEventKind =
   | 'rift_portals'     // count spawner portals (hp, intervalSec, enemyId) to destroy
   | 'swarm_rush'       // fast weak swarm from one side: count, enemyId, speed
   | 'hazard_surge'     // stage hazard intensity x buffMul for durationSec
-  | 'santa_jensen_drop'; // festive Santa Jensen glides across arena scattering RTX 4090Ti GPUs!
+  | 'santa_jensen_drop' // festive Santa Jensen glides across arena scattering RTX 4090Ti GPUs!
+  | 'monster_wall';    // sweeping formation of 10x HP elite wall enemies that vanish at far boundary
 
 export interface GameEventParams {
   count?: number;
@@ -904,7 +919,6 @@ export interface EventScheduleDef {
 // ---------------- Stage hazards & environment ----------------
 
 export type HazardKind =
-  | 'laser_grid'      // stage 2: moving laser lanes (telegraph -> active)
   | 'water_current'   // stage 3: directional current pushing player (+ reduced vision)
   | 'meteor_impacts'  // stage 4: telegraphed impacts (+ low-gravity drift)
   | 'divine_pillars'  // stage 5: rotating pillars / judgment rings

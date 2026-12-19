@@ -2666,83 +2666,171 @@ function drawPointer(
   worldY: number,
   color: string,
   bgColor: string,
-  iconType: 'chest' | 'boss' | 'event' | 'merchant'
+  iconType: 'chest' | 'boss' | 'event' | 'merchant' | 'rtx'
 ): void {
   const { width, height, cameraX, cameraY, time } = state;
   const halfW = width * 0.5;
   const halfH = height * 0.5;
   const sx = worldX - cameraX + halfW;
   const sy = worldY - cameraY + halfH;
-  if (sx > 24 && sx < width - 24 && sy > 24 && sy < height - 24) return;
+  if (sx > 28 && sx < width - 28 && sy > 28 && sy < height - 28) return;
   const dx = sx - halfW;
   const dy = sy - halfH;
   const angle = Math.atan2(dy, dx);
-  const maxX = halfW - 42;
-  const maxY = halfH - 66;
+  const maxX = halfW - 58;
+  const maxY = halfH - 76;
   const scaleX = Math.abs(dx) > 0.001 ? maxX / Math.abs(dx) : 9999;
   const scaleY = Math.abs(dy) > 0.001 ? maxY / Math.abs(dy) : 9999;
   const scale = Math.min(scaleX, scaleY);
   const ix = halfW + dx * scale;
   const iy = halfH + dy * scale;
-  const pulse = 1 + 0.1 * Math.sin(time * 7);
+  const pulse = 1 + 0.075 * Math.sin(time * 6.8);
+  const badgeR = iconType === 'merchant' || iconType === 'boss' ? 28 : 26;
 
   ctx.save();
   ctx.translate(ix, iy);
   ctx.scale(pulse, pulse);
+
+  // Soft outer glow halo
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, 0, badgeR + 10, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 0.26;
+  ctx.beginPath();
+  ctx.arc(0, 0, badgeR + 5.5, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // Larger, sharper directional triangle arrow outside the circle
   ctx.save();
   ctx.rotate(angle);
   ctx.fillStyle = color;
+  ctx.strokeStyle = 'rgba(11, 6, 20, 0.85)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(22, 0);
-  ctx.lineTo(10, -8);
-  ctx.lineTo(10, 8);
+  ctx.moveTo(badgeR + 19, 0);
+  ctx.lineTo(badgeR + 2, -12.5);
+  ctx.lineTo(badgeR + 2, 12.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.beginPath();
+  ctx.moveTo(badgeR + 15.5, 0);
+  ctx.lineTo(badgeR + 5.5, -5.6);
+  ctx.lineTo(badgeR + 5.5, 5.6);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+
+  // Outer pulsing double-ring border
+  ctx.save();
+  ctx.strokeStyle = iconType === 'merchant' ? '#fef08a' : color;
+  ctx.globalAlpha = 0.68 + 0.22 * Math.sin(time * 5.2);
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, badgeR + 4.5, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
+  // Dark backing ring + filled badge disc + bold border + crisp inner hairline
+  ctx.strokeStyle = 'rgba(11, 6, 20, 0.78)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, badgeR + 1.5, 0, TAU);
+  ctx.stroke();
+
   ctx.fillStyle = bgColor;
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.arc(0, 0, 14, 0, TAU);
+  ctx.arc(0, 0, badgeR, 0, TAU);
   ctx.fill();
   ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(0, 0, badgeR - 3.4, 0, TAU);
+  ctx.stroke();
+
+  // Enlarged inner icons
   if (iconType === 'chest') {
     ctx.fillStyle = '#f7dfa4';
-    ctx.fillRect(-6, -4, 12, 8);
+    ctx.strokeStyle = '#3b0764';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-11.5, -8, 23, 16, 3);
+    ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = '#581c87';
-    ctx.fillRect(-6, -1, 12, 2);
+    ctx.fillRect(-11.5, -2.2, 23, 3.6);
+    ctx.fillStyle = '#fffbeb';
+    ctx.strokeStyle = '#581c87';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-3, -4.5, 6, 8);
+    ctx.strokeRect(-3, -4.5, 6, 8);
   } else if (iconType === 'boss') {
     ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(-6, 4);
-    ctx.lineTo(-7, -4);
-    ctx.lineTo(-2, 0);
-    ctx.lineTo(0, -5);
-    ctx.lineTo(2, 0);
-    ctx.lineTo(7, -4);
-    ctx.lineTo(6, 4);
-    ctx.closePath();
-    ctx.fill();
-  } else if (iconType === 'merchant') {
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
+    ctx.strokeStyle = 'rgba(255, 251, 235, 0.9)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, 18.5, 0, TAU);
+    ctx.moveTo(-11, 8);
+    ctx.lineTo(-13, -7);
+    ctx.lineTo(-4.5, -0.5);
+    ctx.lineTo(0, -10.5);
+    ctx.lineTo(4.5, -0.5);
+    ctx.lineTo(13, -7);
+    ctx.lineTo(11, 8);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, -10.5, 2.4, 0, TAU);
+    ctx.fill();
+  } else if (iconType === 'merchant') {
     ctx.fillStyle = '#fbbf24';
     ctx.strokeStyle = '#fef9c3';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 8, 0, TAU);
+    ctx.arc(0, 0, 13.5, 0, TAU);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#fffbeb';
-    drawFourPointStar(ctx, 0, 0, 5.5, 1.9, time * 1.5);
+    drawFourPointStar(ctx, 0, 0, 9.5, 3.2, time * 1.5);
     ctx.fill();
+  } else if (iconType === 'rtx') {
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-12.5, -7.5, 25, 15, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#052e16';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(-5.5, 0.5, 4.2, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(5.5, 0.5, 4.2, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#86efac';
+    ctx.fillRect(-9, -6.2, 18, 2.2);
   } else {
     ctx.fillStyle = color;
-    drawFourPointStar(ctx, 0, 0, 7, 2.4, time);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.5;
+    drawFourPointStar(ctx, 0, 0, 11.5, 4, time);
     ctx.fill();
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -2754,9 +2842,9 @@ export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: Re
     const p = pickups[i];
     if (p.kind === 'chest') {
       const style = CHEST_TIER_COLOR[p.chestTier ?? 'common'] ?? CHEST_TIER_COLOR.common;
-      drawPointer(ctx, state, p.x, p.y, style.trim, 'rgba(88, 28, 135, 0.9)', 'chest');
+      drawPointer(ctx, state, p.x, p.y, style.trim, 'rgba(88, 28, 135, 0.94)', 'chest');
     } else if (p.kind === 'rtx_4090ti') {
-      drawPointer(ctx, state, p.x, p.y, '#4ade80', 'rgba(5, 46, 22, 0.94)', 'event');
+      drawPointer(ctx, state, p.x, p.y, '#4ade80', 'rgba(5, 46, 22, 0.96)', 'rtx');
     }
   }
   const ne = state.enemyCount ?? enemies.length;
@@ -2764,23 +2852,27 @@ export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: Re
     const e = enemies[i];
     if (e.bossKind || e.archetype.isBoss || e.archetype.isMiniBoss) {
       const final = e.bossKind === 'final' || e.archetype.isBoss;
-      drawPointer(ctx, state, e.x, e.y, final ? '#f43f5e' : '#fbbf24', 'rgba(24, 16, 45, 0.92)', 'boss');
+      drawPointer(ctx, state, e.x, e.y, final ? '#f43f5e' : '#fbbf24', 'rgba(24, 16, 45, 0.96)', 'boss');
     } else if (e.role === 'treasure_runner') {
-      drawPointer(ctx, state, e.x, e.y, '#fde68a', 'rgba(60, 40, 10, 0.92)', 'event');
+      drawPointer(ctx, state, e.x, e.y, '#fde68a', 'rgba(60, 40, 10, 0.96)', 'event');
     } else if (e.role === 'curse_totem' || e.role === 'rift_portal') {
-      drawPointer(ctx, state, e.x, e.y, '#d946ef', 'rgba(40, 10, 50, 0.92)', 'event');
+      drawPointer(ctx, state, e.x, e.y, '#d946ef', 'rgba(40, 10, 50, 0.96)', 'event');
     }
   }
   const objs = state.world?.eventObjects;
   if (objs) {
     for (let i = 0; i < objs.length; i++) {
       const o = objs[i];
-      drawPointer(ctx, state, o.x, o.y, o.color, 'rgba(24, 16, 45, 0.92)', 'event');
+      if (o.kind === 'santa_jensen_drop') {
+        drawPointer(ctx, state, o.x, o.y, '#4ade80', 'rgba(5, 46, 22, 0.96)', 'rtx');
+      } else {
+        drawPointer(ctx, state, o.x, o.y, o.color, 'rgba(24, 16, 45, 0.96)', 'event');
+      }
     }
   }
   const shrine = state.world?.merchantShrine;
   if (shrine) {
-    drawPointer(ctx, state, shrine.x, shrine.y, '#fde047', 'rgba(69, 26, 3, 0.94)', 'merchant');
+    drawPointer(ctx, state, shrine.x, shrine.y, '#fde047', 'rgba(69, 26, 3, 0.96)', 'merchant');
   }
 }
 

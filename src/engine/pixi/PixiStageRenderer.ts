@@ -1700,40 +1700,6 @@ export class PixiGameRenderer {
             glow.rotation = 0;
           }
         }
-      } else if (h.kind === 'laser_grid' && h.phase === 'warn') {
-        if (!validPoint(h.x, h.y) || !Number.isFinite(h.length) || h.length <= 0 || !Number.isFinite(h.width) || h.width <= 0) {
-          continue;
-        }
-        const c = Math.cos(h.angle);
-        const s = Math.sin(h.angle);
-        const ux = c * h.length * 0.5;
-        const uy = s * h.length * 0.5;
-        const nx = -s * h.width * 0.5;
-        const ny = c * h.width * 0.5;
-        const colHex = 0xff2a6d;
-        const p = Math.max(0, Math.min(1, h.progress));
-        const fillBase = 0.09 + 0.13 * p;
-
-        // Lane fill
-        g.moveTo(h.x - ux + nx, h.y - uy + ny)
-          .lineTo(h.x + ux + nx, h.y + uy + ny)
-          .lineTo(h.x + ux - nx, h.y + uy - ny)
-          .lineTo(h.x - ux - nx, h.y - uy - ny)
-          .closePath()
-          .fill({ color: colHex, alpha: fillBase });
-
-        // Pulsing edge borders
-        const blink = p > 0.7 ? (Math.floor(time * 18) % 2 === 0 ? 1 : 0.4) : 0.72 + 0.22 * Math.sin(time * 10 + h.id);
-        g.moveTo(h.x - ux + nx, h.y - uy + ny)
-          .lineTo(h.x + ux + nx, h.y + uy + ny)
-          .moveTo(h.x - ux - nx, h.y - uy - ny)
-          .lineTo(h.x + ux - nx, h.y + uy - ny)
-          .stroke({ width: 2.2, color: colHex, alpha: blink * (0.45 + 0.5 * p) });
-
-        // Center charge progress bar
-        g.moveTo(h.x - ux, h.y - uy)
-          .lineTo(h.x - ux + ux * 2 * p, h.y - uy + uy * 2 * p)
-          .stroke({ width: 1.8, color: colHex, alpha: 0.92 });
       }
     }
   }
@@ -1748,24 +1714,7 @@ export class PixiGameRenderer {
     if (!list || list.length === 0) return;
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
-      if (h.kind === 'laser_grid' && h.phase === 'active') {
-        const c = Math.cos(h.angle);
-        const s = Math.sin(h.angle);
-        const ux = c * h.length * 0.5;
-        const uy = s * h.length * 0.5;
-        const jitter = 0.85 + 0.15 * Math.sin(time * 60 + h.id * 3);
-        const fade = h.progress > 0.92 ? Math.max(0, (1 - h.progress) / 0.08) : 1;
-        const colHex = parseHexColor(h.color, 0xff2a6d);
-        g.moveTo(h.x - ux, h.y - uy)
-          .lineTo(h.x + ux, h.y + uy)
-          .stroke({ width: h.width * 1.5 * jitter, color: colHex, alpha: 0.28 * fade });
-        g.moveTo(h.x - ux, h.y - uy)
-          .lineTo(h.x + ux, h.y + uy)
-          .stroke({ width: h.width * 0.55, color: colHex, alpha: 0.78 * fade });
-        g.moveTo(h.x - ux, h.y - uy)
-          .lineTo(h.x + ux, h.y + uy)
-          .stroke({ width: Math.max(2, h.width * 0.18), color: 0xffffff, alpha: 0.95 * fade });
-      } else if (h.kind === 'meteor_impacts' && h.phase === 'warn' && h.progress >= 0.45) {
+      if (h.kind === 'meteor_impacts' && h.phase === 'warn' && h.progress >= 0.45) {
         const t = (h.progress - 0.45) / 0.55;
         const sx = h.x - 260;
         const sy = h.y - 520;
@@ -3755,7 +3704,7 @@ export class PixiGameRenderer {
       wy: number,
       colHex: number,
       bgHex: number,
-      kind: 'chest' | 'boss' | 'event' | 'merchant'
+      kind: 'chest' | 'boss' | 'event' | 'merchant' | 'rtx'
     ) => {
       if (!validPoint(wx, wy)) return;
       const { width, height, cameraX, cameraY, time } = state;
@@ -3763,71 +3712,138 @@ export class PixiGameRenderer {
       const halfH = height * 0.5;
       const sx = wx - cameraX + halfW;
       const sy = wy - cameraY + halfH;
-      if (sx > 24 && sx < width - 24 && sy > 24 && sy < height - 24) return;
+      if (sx > 28 && sx < width - 28 && sy > 28 && sy < height - 28) return;
       const dx = sx - halfW;
       const dy = sy - halfH;
       const angle = Math.atan2(dy, dx);
-      const maxX = halfW - 42;
-      const maxY = halfH - 66;
+      const maxX = halfW - 58;
+      const maxY = halfH - 76;
       const scaleX = Math.abs(dx) > 0.001 ? maxX / Math.abs(dx) : 9999;
       const scaleY = Math.abs(dy) > 0.001 ? maxY / Math.abs(dy) : 9999;
       const sc = Math.min(scaleX, scaleY);
       const ix = halfW + dx * sc;
       const iy = halfH + dy * sc;
-      const pulse = 1 + 0.08 * Math.sin(time * 7);
+      const pulse = 1 + 0.075 * Math.sin(time * 6.8);
       const c = Math.cos(angle);
       const s = Math.sin(angle);
+      const nx = -s;
+      const ny = c;
 
-      // Arrow tip
-      const tipX = ix + c * 22 * pulse;
-      const tipY = iy + s * 22 * pulse;
-      const base1X = ix + (c * 10 - s * -8) * pulse;
-      const base1Y = iy + (s * 10 + c * -8) * pulse;
-      const base2X = ix + (c * 10 - s * 8) * pulse;
-      const base2Y = iy + (s * 10 + c * 8) * pulse;
-      g.moveTo(tipX, tipY).lineTo(base1X, base1Y).lineTo(base2X, base2Y).closePath().fill({ color: colHex, alpha: 1 });
+      // Enlarged badge geometry (~1.65x vs legacy 14-15px -> 26-28px radius!)
+      const badgeR = (kind === 'merchant' || kind === 'boss' ? 28 : 26) * pulse;
 
-      // Badge disc
-      if (kind === 'merchant') {
-        g.circle(ix, iy, 19 * pulse).stroke({ width: 1.8, color: 0xfef08a, alpha: 0.65 });
-      }
-      g.circle(ix, iy, (kind === 'merchant' ? 15 : 14) * pulse)
-        .fill({ color: bgHex, alpha: 0.94 })
-        .stroke({ width: kind === 'merchant' ? 2.6 : 2, color: colHex, alpha: 1 });
+      // Soft ambient outer glow halo
+      g.circle(ix, iy, badgeR + 10).fill({ color: colHex, alpha: 0.16 });
+      g.circle(ix, iy, badgeR + 5.5).fill({ color: colHex, alpha: 0.22 });
 
+      // Crisp larger & sharper directional triangle arrow outside the badge
+      const tipDist = badgeR + 19;
+      const baseDist = badgeR + 2;
+      const halfArrowW = 12.5 * pulse;
+      const tipX = ix + c * tipDist;
+      const tipY = iy + s * tipDist;
+      const base1X = ix + c * baseDist + nx * halfArrowW;
+      const base1Y = iy + s * baseDist + ny * halfArrowW;
+      const base2X = ix + c * baseDist - nx * halfArrowW;
+      const base2Y = iy + s * baseDist - ny * halfArrowW;
+
+      g.moveTo(tipX, tipY)
+        .lineTo(base1X, base1Y)
+        .lineTo(base2X, base2Y)
+        .closePath()
+        .fill({ color: colHex, alpha: 1 })
+        .stroke({ width: 2.2, color: 0x0b0614, alpha: 0.85 });
+
+      // Sharp inner highlight on arrow tip
+      const hiTipX = ix + c * (tipDist - 3.5);
+      const hiTipY = iy + s * (tipDist - 3.5);
+      const hiB1X = ix + c * (baseDist + 3.5) + nx * (halfArrowW * 0.45);
+      const hiB1Y = iy + s * (baseDist + 3.5) + ny * (halfArrowW * 0.45);
+      const hiB2X = ix + c * (baseDist + 3.5) - nx * (halfArrowW * 0.45);
+      const hiB2Y = iy + s * (baseDist + 3.5) - ny * (halfArrowW * 0.45);
+      g.moveTo(hiTipX, hiTipY)
+        .lineTo(hiB1X, hiB1Y)
+        .lineTo(hiB2X, hiB2Y)
+        .closePath()
+        .fill({ color: 0xffffff, alpha: 0.65 });
+
+      // Outer pulsing ring (double-ring border)
+      g.circle(ix, iy, badgeR + 4.5).stroke({
+        width: 2.2,
+        color: kind === 'merchant' ? 0xfef08a : colHex,
+        alpha: 0.68 + 0.22 * Math.sin(time * 5.2),
+      });
+
+      // Main badge disc + crisp dark outer shadow + bold colored ring + inner bright hairline
+      g.circle(ix, iy, badgeR + 1.5).stroke({ width: 3.5, color: 0x0b0614, alpha: 0.78 });
+      g.circle(ix, iy, badgeR)
+        .fill({ color: bgHex, alpha: 0.96 })
+        .stroke({ width: 3.2, color: colHex, alpha: 1 });
+      g.circle(ix, iy, badgeR - 3.4).stroke({ width: 1.3, color: 0xffffff, alpha: 0.42 });
+
+      // Enlarged crisp inner glyphs
       if (kind === 'chest') {
-        g.rect(ix - 6, iy - 4, 12, 8).fill({ color: 0xf7dfa4, alpha: 1 });
-        g.rect(ix - 6, iy - 1, 12, 2).fill({ color: 0x581c87, alpha: 1 });
+        // Ornate treasure chest glyph
+        g.roundRect(ix - 11.5, iy - 8, 23, 16, 3)
+          .fill({ color: 0xf7dfa4, alpha: 1 })
+          .stroke({ width: 1.8, color: 0x3b0764, alpha: 0.95 });
+        g.rect(ix - 11.5, iy - 2.2, 23, 3.6).fill({ color: 0x581c87, alpha: 1 });
+        g.rect(ix - 3, iy - 4.5, 6, 8)
+          .fill({ color: 0xfffbeb, alpha: 1 })
+          .stroke({ width: 1.2, color: 0x581c87, alpha: 0.9 });
       } else if (kind === 'merchant') {
         // Radiant golden coin + four-point merchant star
-        g.circle(ix, iy, 8).fill({ color: 0xfbbf24, alpha: 0.95 }).stroke({ width: 1.4, color: 0xfef9c3, alpha: 1 });
-        g.moveTo(ix, iy - 5.5)
-          .lineTo(ix + 1.8, iy - 1.8)
-          .lineTo(ix + 5.5, iy)
-          .lineTo(ix + 1.8, iy + 1.8)
-          .lineTo(ix, iy + 5.5)
-          .lineTo(ix - 1.8, iy + 1.8)
-          .lineTo(ix - 5.5, iy)
-          .lineTo(ix - 1.8, iy - 1.8)
+        g.circle(ix, iy, 13.5)
+          .fill({ color: 0xfbbf24, alpha: 0.98 })
+          .stroke({ width: 2.2, color: 0xfef9c3, alpha: 1 });
+        g.moveTo(ix, iy - 9.5)
+          .lineTo(ix + 3.2, iy - 3.2)
+          .lineTo(ix + 9.5, iy)
+          .lineTo(ix + 3.2, iy + 3.2)
+          .lineTo(ix, iy + 9.5)
+          .lineTo(ix - 3.2, iy + 3.2)
+          .lineTo(ix - 9.5, iy)
+          .lineTo(ix - 3.2, iy - 3.2)
           .closePath()
           .fill({ color: 0xfffbeb, alpha: 1 });
       } else if (kind === 'boss') {
-        g.moveTo(ix - 6, iy + 4)
-          .lineTo(ix - 7, iy - 4)
-          .lineTo(ix - 2, iy)
-          .lineTo(ix, iy - 5)
-          .lineTo(ix + 2, iy)
-          .lineTo(ix + 7, iy - 4)
-          .lineTo(ix + 6, iy + 4)
+        // Bold royal boss crown
+        g.moveTo(ix - 11, iy + 8)
+          .lineTo(ix - 13, iy - 7)
+          .lineTo(ix - 4.5, iy - 0.5)
+          .lineTo(ix, iy - 10.5)
+          .lineTo(ix + 4.5, iy - 0.5)
+          .lineTo(ix + 13, iy - 7)
+          .lineTo(ix + 11, iy + 8)
           .closePath()
-          .fill({ color: colHex, alpha: 1 });
+          .fill({ color: colHex, alpha: 1 })
+          .stroke({ width: 1.6, color: 0xfffbeb, alpha: 0.9 });
+        g.circle(ix, iy - 10.5, 2.4).fill({ color: 0xffffff, alpha: 1 });
+      } else if (kind === 'rtx') {
+        // Sleek glowing emerald GPU / Overclock lightning badge (4090Ti / Santa Jensen)
+        g.roundRect(ix - 12.5, iy - 7.5, 25, 15, 3)
+          .fill({ color: 0x0f172a, alpha: 1 })
+          .stroke({ width: 2, color: 0x4ade80, alpha: 1 });
+        g.circle(ix - 5.5, iy + 0.5, 4.2)
+          .fill({ color: 0x052e16, alpha: 1 })
+          .stroke({ width: 1.5, color: 0x4ade80, alpha: 1 });
+        g.circle(ix + 5.5, iy + 0.5, 4.2)
+          .fill({ color: 0x052e16, alpha: 1 })
+          .stroke({ width: 1.5, color: 0x4ade80, alpha: 1 });
+        g.rect(ix - 9, iy - 6.2, 18, 2.2).fill({ color: 0x86efac, alpha: 1 });
       } else {
-        g.moveTo(ix, iy - 6)
-          .lineTo(ix + 6, iy)
-          .lineTo(ix, iy + 6)
-          .lineTo(ix - 6, iy)
+        // Bold 4-point event objective star
+        g.moveTo(ix, iy - 11.5)
+          .lineTo(ix + 4, iy - 4)
+          .lineTo(ix + 11.5, iy)
+          .lineTo(ix + 4, iy + 4)
+          .lineTo(ix, iy + 11.5)
+          .lineTo(ix - 4, iy + 4)
+          .lineTo(ix - 11.5, iy)
+          .lineTo(ix - 4, iy - 4)
           .closePath()
-          .fill({ color: colHex, alpha: 1 });
+          .fill({ color: colHex, alpha: 1 })
+          .stroke({ width: 1.5, color: 0xffffff, alpha: 0.85 });
       }
     };
 
@@ -3838,7 +3854,7 @@ export class PixiGameRenderer {
         const style = CHEST_TIER_COLOR[p.chestTier ?? 'common'] ?? CHEST_TIER_COLOR.common;
         drawPtr(p.x, p.y, parseHexColor(style.trim, 0xf7dfa4), 0x581c87, 'chest');
       } else if (p.kind === 'rtx_4090ti') {
-        drawPtr(p.x, p.y, 0x4ade80, 0x052e16, 'event');
+        drawPtr(p.x, p.y, 0x4ade80, 0x052e16, 'rtx');
       }
     }
     const ne = state.enemyCount ?? state.enemies.length;
@@ -3857,7 +3873,11 @@ export class PixiGameRenderer {
     if (objs) {
       for (let i = 0; i < objs.length; i++) {
         const o = objs[i];
-        drawPtr(o.x, o.y, parseHexColor(o.color, 0xf0abfc), 0x18102d, 'event');
+        if (o.kind === 'santa_jensen_drop') {
+          drawPtr(o.x, o.y, 0x4ade80, 0x052e16, 'rtx');
+        } else {
+          drawPtr(o.x, o.y, parseHexColor(o.color, 0xf0abfc), 0x18102d, 'event');
+        }
       }
     }
     const shrine = state.world?.merchantShrine;

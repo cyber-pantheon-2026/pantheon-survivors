@@ -22,6 +22,7 @@ interface StatMeta {
   key: keyof BattlefieldGearStats;
   label: LocalizedText;
   isPct?: boolean;
+  decimals?: number;
   unit?: string;
 }
 
@@ -29,18 +30,37 @@ const STAT_META_LIST: StatMeta[] = [
   { key: 'flatAttack', label: { 'zh-TW': '基礎攻擊', en: 'Flat Attack', ja: '基礎攻撃力' } },
   { key: 'mightMul', label: { 'zh-TW': '全武器威力', en: 'Might', ja: '全武器威力' }, isPct: true },
   { key: 'maxHp', label: { 'zh-TW': '最大生命', en: 'Max HP', ja: '最大HP' } },
+  { key: 'hpRegen', label: { 'zh-TW': '生命回復', en: 'HP Regen', ja: 'HP自動回復' }, decimals: 1, unit: '/s' },
   { key: 'moveSpeed', label: { 'zh-TW': '移動速度', en: 'Move Speed', ja: '移動速度' } },
   { key: 'critChance', label: { 'zh-TW': '暴擊機率', en: 'Crit Chance', ja: 'クリティカル率' }, isPct: true },
   { key: 'armor', label: { 'zh-TW': '護甲減傷', en: 'Armor', ja: '防御力' } },
   { key: 'cooldownRed', label: { 'zh-TW': '冷卻縮減', en: 'Cooldown Red.', ja: 'CD短縮' }, isPct: true },
+  { key: 'areaMul', label: { 'zh-TW': '攻擊範圍', en: 'Attack Area', ja: '攻撃範囲' }, isPct: true },
+  { key: 'projectileBonus', label: { 'zh-TW': '額外投射物', en: 'Bonus Projectiles', ja: '追加投射物' } },
   { key: 'pickupRadius', label: { 'zh-TW': '拾取半徑', en: 'Pickup Radius', ja: '拾取範囲' }, unit: ' px' },
   { key: 'goldGainMul', label: { 'zh-TW': '金幣獲取', en: 'Gold Gain', ja: 'ゴールド獲得' }, isPct: true },
+  { key: 'xpGainMul', label: { 'zh-TW': '經驗獲取', en: 'XP Gain', ja: '経験値獲得' }, isPct: true },
 ];
+
+const RARITY_BADGE_GLYPH: Record<BattlefieldGearRarity, string> = {
+  common: '•',
+  uncommon: '◆',
+  rare: '★',
+  epic: '✦',
+  legendary: '♛',
+  mythic: '❖',
+};
 
 function formatStatValue(meta: StatMeta, value: number): string {
   const sign = value > 0 ? '+' : '';
   if (meta.isPct) {
     return `${sign}${Math.round(value * 100)}%`;
+  }
+  if (meta.decimals) {
+    const factor = 10 ** meta.decimals;
+    const rounded = Math.round(value * factor) / factor;
+    const text = Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(meta.decimals);
+    return `${sign}${text}${meta.unit ?? ''}`;
   }
   return `${sign}${Math.round(value)}${meta.unit ?? ''}`;
 }
@@ -109,12 +129,21 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
         <div className="modal-header boss-loot-modal__header">
           <div className="boss-loot-modal__title-wrap">
             <div className="boss-loot-modal__badges">
-              <span className="boss-loot-tier-badge">
-                ★ {pick(GEAR_RARITY_LABELS[rarity])}
+              <span className={`boss-loot-tier-badge boss-loot-tier-badge--${rarity}`}>
+                {RARITY_BADGE_GLYPH[rarity]} {pick(GEAR_RARITY_LABELS[rarity])}
               </span>
               {gear && (
                 <span className="boss-loot-slot-badge">
                   {pick(GEAR_SLOT_LABELS[gear.slot])}
+                </span>
+              )}
+              {gear && typeof gear.affixCount === 'number' && gear.affixCount > 0 && (
+                <span className="boss-loot-affix-badge">
+                  {pick({
+                    'zh-TW': `${gear.affixCount} 詞綴`,
+                    en: `${gear.affixCount} ${gear.affixCount === 1 ? 'Affix' : 'Affixes'}`,
+                    ja: `${gear.affixCount} 特性`,
+                  })}
                 </span>
               )}
               <span className="boss-loot-temp-badge">
@@ -186,6 +215,17 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
                   );
                 })}
               </div>
+
+              {gear.passiveEffect && (
+                <div className="boss-loot-card__passive">
+                  <span className="boss-loot-card__passive-icon" aria-hidden="true">
+                    ✦
+                  </span>
+                  <span className="boss-loot-card__passive-text">
+                    {pick(gear.passiveEffect)}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -210,7 +250,7 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
                 <span className="boss-loot-compare__current">
                   <span>{equipped.icon}</span>
                   <span>{pick(equipped.name)}</span>
-                  <span className="boss-loot-compare__rarity">
+                  <span className={`boss-loot-compare__rarity boss-loot-compare__rarity--${equipped.rarity}`}>
                     {pick(GEAR_RARITY_LABELS[equipped.rarity])}
                   </span>
                 </span>
