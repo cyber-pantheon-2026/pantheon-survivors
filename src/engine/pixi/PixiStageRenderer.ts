@@ -215,6 +215,7 @@ export class PixiGameRenderer {
   private decalLayer!: Container;
   private landmarkShadowLayer!: Container;
   private landmarkLayer!: Container;
+  private landmarkForeLayer!: Container;
   private groundFxGfx!: Graphics;
   private groundGlowLayer!: Container;
   private pickupLayer!: Container;
@@ -231,6 +232,8 @@ export class PixiGameRenderer {
   private enemyLayer!: Container;
   private playerSprite!: Sprite;
   private playerFlashSprite!: Sprite;
+  private playerBehindGhostSprite!: Sprite;
+  private playerOccludedByLandmark = false;
   private orbitalLayer!: Container;
   private projectileLayer!: Container;
   private enemyProjLayer!: Container;
@@ -251,6 +254,7 @@ export class PixiGameRenderer {
   private decalPool: Sprite[] = [];
   private landmarkShadowPool: Sprite[] = [];
   private landmarkPool: Sprite[] = [];
+  private landmarkForePool: Sprite[] = [];
   private shadowPool: Sprite[] = [];
   private groundGlowPool: Sprite[] = [];
   private spectacleGlowPool: Sprite[] = [];
@@ -447,6 +451,7 @@ export class PixiGameRenderer {
     this.decalLayer = new Container();
     this.landmarkShadowLayer = new Container();
     this.landmarkLayer = new Container();
+    this.landmarkForeLayer = new Container();
     this.groundLayer.addChild(this.decalLayer, this.landmarkShadowLayer, this.landmarkLayer);
     this.groundFxGfx = new Graphics();
     this.groundGlowLayer = new Container();
@@ -469,6 +474,9 @@ export class PixiGameRenderer {
     this.playerFlashSprite = new Sprite(Texture.EMPTY);
     this.playerFlashSprite.anchor.set(0.5, 1);
     this.playerFlashSprite.visible = false;
+    this.playerBehindGhostSprite = new Sprite(Texture.EMPTY);
+    this.playerBehindGhostSprite.anchor.set(0.5, 1);
+    this.playerBehindGhostSprite.visible = false;
     this.orbitalLayer = new Container();
     this.projectileLayer = new Container();
     this.enemyProjLayer = new Container();
@@ -485,6 +493,8 @@ export class PixiGameRenderer {
       this.enemyLayer,
       this.playerSprite,
       this.playerFlashSprite,
+      this.landmarkForeLayer,
+      this.playerBehindGhostSprite,
       this.orbitalLayer,
       this.projectileLayer,
       this.enemyProjLayer,
@@ -498,6 +508,7 @@ export class PixiGameRenderer {
     this.decalPool = this.makeSpritePool(this.decalLayer, DECAL_POOL_CAP, false);
     this.landmarkShadowPool = this.makeSpritePool(this.landmarkShadowLayer, LANDMARK_POOL_CAP, false);
     this.landmarkPool = this.makeSpritePool(this.landmarkLayer, LANDMARK_POOL_CAP, false);
+    this.landmarkForePool = this.makeSpritePool(this.landmarkForeLayer, 24, false);
     this.groundGlowPool = this.makeSpritePool(this.groundGlowLayer, GROUND_GLOW_POOL_CAP, true);
     this.pickupPool = this.makeSpritePool(this.pickupLayer, PICKUP_POOL_CAP, false);
     this.shadowPool = this.makeSpritePool(this.shadowLayer, SHADOW_POOL_CAP, false);
@@ -845,6 +856,8 @@ export class PixiGameRenderer {
         state.theme.tileStyle,
         time,
         state.world?.merchantShrine,
+        state.player.x,
+        state.player.y + 28,
         minX,
         maxX,
         minY,
@@ -1007,6 +1020,8 @@ export class PixiGameRenderer {
     tileStyle: StageTheme['tileStyle'],
     time: number,
     shrine: MerchantShrineState | null | undefined,
+    playerX: number,
+    playerFeetY: number,
     minX: number,
     maxX: number,
     minY: number,
@@ -1014,7 +1029,9 @@ export class PixiGameRenderer {
     nextGlow: () => Sprite | null
   ): void {
     let used = 0;
+    let foreUsed = 0;
     let shadowUsed = 0;
+    this.playerOccludedByLandmark = false;
 
     const c0 = Math.floor((minX - 160) / LANDMARK_CELL);
     const c1 = Math.floor((maxX + 160) / LANDMARK_CELL);
@@ -1059,16 +1076,33 @@ export class PixiGameRenderer {
         if (!baked.texture || baked.texture.destroyed) continue;
 
         const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
-        const sp = this.landmarkPool[used++];
+        const drawW = baked.w * sc;
+        const drawH = baked.h * sc;
+        const baseY = wy + baked.shadowOffsetY * sc;
+        const topY = wy - drawH * 0.5;
+        const inFrontOfPlayer =
+          kind !== 'mosaic' &&
+          baseY > playerFeetY &&
+          Math.abs(playerX - wx) <= drawW * 0.5 + 26 &&
+          playerFeetY >= topY - 36 &&
+          foreUsed < this.landmarkForePool.length;
+
+        const sp = inFrontOfPlayer
+          ? this.landmarkForePool[foreUsed++]
+          : this.landmarkPool[used++];
         sp.visible = true;
         sp.texture = baked.texture;
         sp.x = wx;
         sp.y = wy;
-        sp.width = baked.w * sc;
-        sp.height = baked.h * sc;
+        sp.width = drawW;
+        sp.height = drawH;
         sp.rotation = kind === 'mosaic' ? Math.floor(h1 * 4) * (Math.PI * 0.25) : 0;
-        sp.alpha = baked.alpha;
+        sp.alpha = inFrontOfPlayer ? baked.alpha * 0.9 : baked.alpha;
         sp.tint = 0xffffff;
+
+        if (inFrontOfPlayer) {
+          this.playerOccludedByLandmark = true;
+        }
 
         if (baked.shadowW > 0 && shadowUsed < LANDMARK_POOL_CAP) {
           const sh = this.landmarkShadowPool[shadowUsed++];
@@ -1102,6 +1136,7 @@ export class PixiGameRenderer {
     }
 
     for (let i = used; i < LANDMARK_POOL_CAP; i++) this.landmarkPool[i].visible = false;
+    for (let i = foreUsed; i < this.landmarkForePool.length; i++) this.landmarkForePool[i].visible = false;
     for (let i = shadowUsed; i < LANDMARK_POOL_CAP; i++) this.landmarkShadowPool[i].visible = false;
   }
 
@@ -2756,8 +2791,24 @@ export class PixiGameRenderer {
         (baked.outH / Math.max(1, baked.texture.height)) * sy
       );
       sp.rotation = lean;
-      sp.alpha = blinkAlpha;
+      sp.alpha = this.playerOccludedByLandmark ? blinkAlpha * 0.22 : blinkAlpha;
       sp.tint = 0xffffff;
+
+      // 2.5D X-ray translucent silhouette when standing behind a tall landmark (server rack / pillar / statue)
+      const ghost = this.playerBehindGhostSprite;
+      if (this.playerOccludedByLandmark) {
+        ghost.visible = true;
+        ghost.texture = baked.texture;
+        ghost.anchor.set(0.5, 1);
+        ghost.x = sp.x;
+        ghost.y = sp.y;
+        ghost.scale.set(sp.scale.x, sp.scale.y);
+        ghost.rotation = lean;
+        ghost.alpha = blinkAlpha * 0.44;
+        ghost.tint = 0xd8b4fe;
+      } else {
+        ghost.visible = false;
+      }
 
       if (p.hitFlashTimer > 0) {
         fl.visible = true;
@@ -2782,9 +2833,10 @@ export class PixiGameRenderer {
       sp.y = p.y + bobY;
       sp.scale.set(sx, sy);
       sp.rotation = lean;
-      sp.alpha = blinkAlpha;
+      sp.alpha = this.playerOccludedByLandmark ? blinkAlpha * 0.45 : blinkAlpha;
       sp.tint = parseHexColor(p.character.palette.primary, 0xc4b5fd);
       fl.visible = false;
+      this.playerBehindGhostSprite.visible = false;
     }
 
     // Frenzy speed aura ring
@@ -3926,6 +3978,7 @@ export class PixiGameRenderer {
     this.decalPool.length = 0;
     this.landmarkShadowPool.length = 0;
     this.landmarkPool.length = 0;
+    this.landmarkForePool.length = 0;
     this.shadowPool.length = 0;
     this.groundGlowPool.length = 0;
     this.spectacleGlowPool.length = 0;

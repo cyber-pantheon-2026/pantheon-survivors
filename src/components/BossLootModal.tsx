@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import type {
+  BattlefieldGearItem,
   BattlefieldGearRarity,
   BattlefieldGearStats,
   BossLootOffer,
@@ -65,12 +66,23 @@ function formatStatValue(meta: StatMeta, value: number): string {
   return `${sign}${Math.round(value)}${meta.unit ?? ''}`;
 }
 
+function getRolledStats(item: BattlefieldGearItem | null | undefined): StatMeta[] {
+  if (!item) return [];
+  return STAT_META_LIST.filter((meta) => {
+    const val = item.stats[meta.key];
+    return typeof val === 'number' && val !== 0;
+  });
+}
+
 export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }) => {
   const { pick } = useI18n();
   const gear = offer.gear;
   const equipped = offer.currentlyEquipped ?? null;
   const rarity: BattlefieldGearRarity = gear?.rarity ?? offer.tier;
   const rarityColor = GEAR_RARITY_COLORS[rarity] ?? '#d9b56a';
+  const equippedRarityColor = equipped
+    ? (GEAR_RARITY_COLORS[equipped.rarity] ?? equipped.color ?? '#94a3b8')
+    : '#64748b';
   const sellGold = gear?.sellGold ?? 0;
   const replaceRefundGold = equipped ? Math.round(equipped.sellGold * 0.5) : 0;
 
@@ -94,21 +106,16 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onResolve]);
 
-  const rolledStats = gear
-    ? STAT_META_LIST.filter((meta) => {
-        const val = gear.stats[meta.key];
-        return typeof val === 'number' && val !== 0;
-      })
-    : [];
+  const newStats = getRolledStats(gear);
+  const equippedStats = getRolledStats(equipped);
 
-  const comparisonRows =
+  // Stats present ONLY on currently equipped item (will be lost if replaced!)
+  const lostStats =
     gear && equipped
-      ? STAT_META_LIST.map((meta) => {
+      ? equippedStats.filter((meta) => {
           const nextVal = gear.stats[meta.key] ?? 0;
-          const prevVal = equipped.stats[meta.key] ?? 0;
-          const delta = nextVal - prevVal;
-          return { meta, nextVal, prevVal, delta };
-        }).filter((row) => row.nextVal !== 0 || row.prevVal !== 0)
+          return nextVal === 0;
+        })
       : [];
 
   return (
@@ -117,13 +124,13 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
       role="dialog"
       aria-modal="true"
       aria-label={pick({
-        'zh-TW': '頭目戰利品掉落',
-        en: 'Boss Loot Drop',
-        ja: 'ボス戦利品ドロップ',
+        'zh-TW': '頭目戰利品裝備比較',
+        en: 'Boss Loot Side-by-Side Comparison',
+        ja: 'ボス戦利品・装備比較',
       })}
     >
       <div
-        className={`modal-panel modal-panel--narrow boss-loot-modal boss-loot-modal--${rarity}`}
+        className={`modal-panel boss-loot-modal boss-loot-modal--sbs boss-loot-modal--${rarity}`}
         style={{ '--loot-rarity': rarityColor } as React.CSSProperties}
       >
         <div className="modal-header boss-loot-modal__header">
@@ -158,9 +165,9 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
             <h2 className="modal-header__title">
               🏆{' '}
               {pick({
-                'zh-TW': '頭目戰利品・戰地神裝',
-                en: 'Boss Spoils · Battlefield Gear',
-                ja: 'ボス戦利品・戦地装備',
+                'zh-TW': '頭目戰利品・左右裝備對比',
+                en: 'Boss Spoils · Side-by-Side Gear Compare',
+                ja: 'ボス戦利品・装備比較',
               })}
             </h2>
 
@@ -182,123 +189,237 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
               <span aria-hidden="true">🪙</span>
               <span>
                 {pick({
-                  'zh-TW': `頭目寶箱額外獲得 +${offer.bonusGold.toLocaleString()} G`,
-                  en: `Boss Chest Bonus: +${offer.bonusGold.toLocaleString()} G`,
-                  ja: `ボス宝箱ボーナス：+${offer.bonusGold.toLocaleString()} G`,
+                  'zh-TW': `寶箱額外獲得 +${offer.bonusGold.toLocaleString()} G`,
+                  en: `Chest Bonus: +${offer.bonusGold.toLocaleString()} G`,
+                  ja: `宝箱ボーナス：+${offer.bonusGold.toLocaleString()} G`,
                 })}
               </span>
             </div>
           )}
 
           {gear && (
-            <div className="boss-loot-card">
-              <div className="boss-loot-card__top">
-                <div className="boss-loot-card__icon" aria-hidden="true">
-                  {gear.icon}
+            <div className="boss-loot-sbs-grid">
+              {/* LEFT PANE: Currently Equipped Gear */}
+              <div
+                className={`boss-loot-pane boss-loot-pane--equipped ${
+                  equipped ? `boss-loot-pane--rarity-${equipped.rarity}` : 'boss-loot-pane--empty'
+                }`}
+                style={{ '--pane-rarity': equippedRarityColor } as React.CSSProperties}
+              >
+                <div className="boss-loot-pane__banner">
+                  <span className="boss-loot-pane__eyebrow">
+                    {pick({
+                      'zh-TW': '目前裝備',
+                      en: 'CURRENTLY EQUIPPED',
+                      ja: '現在の装備',
+                    })}
+                  </span>
+                  <span className="boss-loot-slot-badge">
+                    {pick(GEAR_SLOT_LABELS[gear.slot])}
+                  </span>
                 </div>
-                <div className="boss-loot-card__meta">
-                  <div className="boss-loot-card__name">{pick(gear.name)}</div>
-                  <p className="boss-loot-card__flavor">{pick(gear.flavor)}</p>
-                </div>
-              </div>
 
-              <div className="boss-loot-card__stats">
-                {rolledStats.map((meta) => {
-                  const val = gear.stats[meta.key] as number;
-                  return (
-                    <div key={meta.key} className="boss-loot-stat-row">
-                      <span className="boss-loot-stat-row__label">{pick(meta.label)}</span>
-                      <span className="boss-loot-stat-row__val">
-                        {formatStatValue(meta, val)}
-                      </span>
+                {equipped ? (
+                  <>
+                    <div className="boss-loot-card__top">
+                      <div className="boss-loot-card__icon boss-loot-card__icon--equipped" aria-hidden="true">
+                        {equipped.icon}
+                      </div>
+                      <div className="boss-loot-card__meta">
+                        <div className="boss-loot-pane__badges-inline">
+                          <span
+                            className={`boss-loot-tier-badge boss-loot-tier-badge--${equipped.rarity}`}
+                            style={{ '--loot-rarity': equippedRarityColor } as React.CSSProperties}
+                          >
+                            {RARITY_BADGE_GLYPH[equipped.rarity]} {pick(GEAR_RARITY_LABELS[equipped.rarity])}
+                          </span>
+                          {typeof equipped.affixCount === 'number' && equipped.affixCount > 0 && (
+                            <span className="boss-loot-affix-badge">
+                              {pick({
+                                'zh-TW': `${equipped.affixCount} 詞綴`,
+                                en: `${equipped.affixCount} Affix`,
+                                ja: `${equipped.affixCount} 特性`,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                        <div className="boss-loot-card__name">{pick(equipped.name)}</div>
+                        <p className="boss-loot-card__flavor">{pick(equipped.flavor)}</p>
+                      </div>
                     </div>
-                  );
-                })}
+
+                    <div className="boss-loot-sbs-stats">
+                      {equippedStats.map((meta) => {
+                        const prevVal = equipped.stats[meta.key] as number;
+                        const nextVal = gear.stats[meta.key] ?? 0;
+                        const isUniqueToOld = nextVal === 0;
+                        return (
+                          <div
+                            key={meta.key}
+                            className={`boss-loot-stat-row ${isUniqueToOld ? 'boss-loot-stat-row--old-only' : ''}`}
+                          >
+                            <span className="boss-loot-stat-row__label">{pick(meta.label)}</span>
+                            <span className="boss-loot-stat-row__right">
+                              <span className="boss-loot-stat-row__val">
+                                {formatStatValue(meta, prevVal)}
+                              </span>
+                              {isUniqueToOld && (
+                                <span className="boss-loot-chip boss-loot-chip--lost">
+                                  {pick({ 'zh-TW': '原裝獨有', en: 'OLD ONLY', ja: '旧装備のみ' })}
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {equipped.passiveEffect && (
+                      <div className="boss-loot-card__passive boss-loot-card__passive--equipped">
+                        <span className="boss-loot-card__passive-icon" aria-hidden="true">
+                          ✦
+                        </span>
+                        <span className="boss-loot-card__passive-text">
+                          {pick(equipped.passiveEffect)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="boss-loot-empty-slot">
+                    <div className="boss-loot-empty-slot__icon" aria-hidden="true">
+                      ◇
+                    </div>
+                    <div className="boss-loot-empty-slot__title">
+                      {pick({
+                        'zh-TW': '目前空位',
+                        en: 'Empty Slot',
+                        ja: '現在空きスロット',
+                      })}
+                    </div>
+                    <p className="boss-loot-empty-slot__desc">
+                      {pick({
+                        'zh-TW': '該部位尚未穿戴任何戰地裝備，直接裝備即可獲得全額加成！',
+                        en: 'No gear equipped in this slot yet — equip to gain every stat immediately!',
+                        ja: 'この部位は未装備です。そのまま装備すれば全ステータスが即座に加算されます！',
+                      })}
+                    </p>
+                  </div>
+                )}
               </div>
 
-              {gear.passiveEffect && (
-                <div className="boss-loot-card__passive">
-                  <span className="boss-loot-card__passive-icon" aria-hidden="true">
-                    ✦
+              {/* CENTER DIVIDER ARROW */}
+              <div className="boss-loot-sbs-arrow" aria-hidden="true">
+                <span>{equipped ? '⇄' : '→'}</span>
+              </div>
+
+              {/* RIGHT PANE: Newly Dropped Gear with Inline +Δ / -Δ / NEW */}
+              <div
+                className={`boss-loot-pane boss-loot-pane--new boss-loot-pane--rarity-${rarity}`}
+                style={{ '--pane-rarity': rarityColor } as React.CSSProperties}
+              >
+                <div className="boss-loot-pane__banner">
+                  <span className="boss-loot-pane__eyebrow boss-loot-pane__eyebrow--new">
+                    ✦{' '}
+                    {pick({
+                      'zh-TW': '新掉落裝備',
+                      en: 'NEW DROP',
+                      ja: '新ドロップ装備',
+                    })}
                   </span>
-                  <span className="boss-loot-card__passive-text">
-                    {pick(gear.passiveEffect)}
+                  <span className={`boss-loot-tier-badge boss-loot-tier-badge--${rarity}`}>
+                    {RARITY_BADGE_GLYPH[rarity]} {pick(GEAR_RARITY_LABELS[rarity])}
                   </span>
                 </div>
-              )}
+
+                <div className="boss-loot-card__top">
+                  <div className="boss-loot-card__icon" aria-hidden="true">
+                    {gear.icon}
+                  </div>
+                  <div className="boss-loot-card__meta">
+                    <div className="boss-loot-card__name">{pick(gear.name)}</div>
+                    <p className="boss-loot-card__flavor">{pick(gear.flavor)}</p>
+                  </div>
+                </div>
+
+                <div className="boss-loot-sbs-stats">
+                  {newStats.map((meta) => {
+                    const nextVal = gear.stats[meta.key] as number;
+                    const prevVal = equipped ? (equipped.stats[meta.key] ?? 0) : 0;
+                    const delta = nextVal - prevVal;
+                    const isNewAffix = Boolean(equipped) && prevVal === 0;
+                    const deltaClass =
+                      delta > 0
+                        ? 'boss-loot-delta--up'
+                        : delta < 0
+                          ? 'boss-loot-delta--down'
+                          : 'boss-loot-delta--flat';
+                    const deltaLabel =
+                      delta === 0
+                        ? '='
+                        : delta > 0
+                          ? `▲ ${formatStatValue(meta, delta)}`
+                          : `▼ ${formatStatValue(meta, delta)}`;
+
+                    return (
+                      <div key={meta.key} className="boss-loot-stat-row">
+                        <span className="boss-loot-stat-row__label">{pick(meta.label)}</span>
+                        <span className="boss-loot-stat-row__right">
+                          <span className="boss-loot-stat-row__val">
+                            {formatStatValue(meta, nextVal)}
+                          </span>
+                          {isNewAffix && (
+                            <span className="boss-loot-chip boss-loot-chip--new">NEW</span>
+                          )}
+                          <span className={`boss-loot-delta ${deltaClass}`}>{deltaLabel}</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {/* Show stats lost from old gear directly at bottom of comparison */}
+                  {lostStats.map((meta) => {
+                    const prevVal = equipped?.stats[meta.key] ?? 0;
+                    return (
+                      <div key={`lost-${meta.key}`} className="boss-loot-stat-row boss-loot-stat-row--lost">
+                        <span className="boss-loot-stat-row__label">{pick(meta.label)}</span>
+                        <span className="boss-loot-stat-row__right">
+                          <span className="boss-loot-stat-row__val boss-loot-stat-row__val--muted">
+                            0
+                          </span>
+                          <span className="boss-loot-delta boss-loot-delta--down">
+                            ▼ {formatStatValue(meta, -prevVal)}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {gear.passiveEffect && (
+                  <div className="boss-loot-card__passive">
+                    <span className="boss-loot-card__passive-icon" aria-hidden="true">
+                      ✦
+                    </span>
+                    <span className="boss-loot-card__passive-text">
+                      {pick(gear.passiveEffect)}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {gear && equipped && (
-            <div
-              className="boss-loot-compare"
-              style={
-                {
-                  '--equipped-rarity': GEAR_RARITY_COLORS[equipped.rarity] ?? equipped.color,
-                } as React.CSSProperties
-              }
-            >
-              <div className="boss-loot-compare__head">
-                <span className="boss-loot-compare__title">
-                  ⇄{' '}
-                  {pick({
-                    'zh-TW': '與目前裝備對比',
-                    en: 'Compare vs. Currently Equipped',
-                    ja: '現在装備中のアイテムと比較',
-                  })}
-                </span>
-                <span className="boss-loot-compare__current">
-                  <span>{equipped.icon}</span>
-                  <span>{pick(equipped.name)}</span>
-                  <span className={`boss-loot-compare__rarity boss-loot-compare__rarity--${equipped.rarity}`}>
-                    {pick(GEAR_RARITY_LABELS[equipped.rarity])}
-                  </span>
-                </span>
-              </div>
-
-              <div className="boss-loot-compare__deltas">
-                {comparisonRows.map(({ meta, prevVal, nextVal, delta }) => {
-                  const deltaClass =
-                    delta > 0
-                      ? 'boss-loot-delta--up'
-                      : delta < 0
-                        ? 'boss-loot-delta--down'
-                        : 'boss-loot-delta--flat';
-                  const deltaText =
-                    delta === 0
-                      ? '='
-                      : formatStatValue(meta, delta);
-
-                  return (
-                    <div key={meta.key} className="boss-loot-compare__row">
-                      <span className="boss-loot-compare__label">{pick(meta.label)}</span>
-                      <span className="boss-loot-compare__values">
-                        <span className="boss-loot-compare__old">
-                          {prevVal === 0 ? '0' : formatStatValue(meta, prevVal)}
-                        </span>
-                        <span className="boss-loot-compare__arrow" aria-hidden="true">
-                          →
-                        </span>
-                        <span className="boss-loot-compare__new">
-                          {nextVal === 0 ? '0' : formatStatValue(meta, nextVal)}
-                        </span>
-                      </span>
-                      <span className={`boss-loot-delta ${deltaClass}`}>{deltaText}</span>
-                    </div>
-                  );
+            <div className="boss-loot-compare__refund">
+              <span aria-hidden="true">🪙</span>
+              <span>
+                {pick({
+                  'zh-TW': `選擇替換時，左側原裝備將自動以 50% 價格出售（+${replaceRefundGold.toLocaleString()} G）`,
+                  en: `Replacing auto-sells your equipped gear for 50% Gold (+${replaceRefundGold.toLocaleString()} G)`,
+                  ja: `入れ替えると左の現在装備は 50% の価格で自動売却されます（+${replaceRefundGold.toLocaleString()} G）`,
                 })}
-              </div>
-
-              <div className="boss-loot-compare__refund">
-                <span aria-hidden="true">🪙</span>
-                <span>
-                  {pick({
-                    'zh-TW': `替換後原裝備將自動以 50% 價格出售（+${replaceRefundGold.toLocaleString()} G）`,
-                    en: `Replaced gear auto-sells for 50% Gold (+${replaceRefundGold.toLocaleString()} G)`,
-                    ja: `入れ替えた装備は 50% の価格で自動売却されます（+${replaceRefundGold.toLocaleString()} G）`,
-                  })}
-                </span>
-              </div>
+              </span>
             </div>
           )}
         </div>
@@ -316,11 +437,17 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
             <span className="boss-loot-action-btn__keys">1 / E</span>
             <span>
               ⚔{' '}
-              {pick({
-                'zh-TW': '裝備（本場生效）',
-                en: 'Equip (This Run)',
-                ja: '装備する（今回限定）',
-              })}
+              {equipped
+                ? pick({
+                    'zh-TW': `裝備替換（舊裝 +${replaceRefundGold.toLocaleString()} G）`,
+                    en: `Equip & Replace (+${replaceRefundGold.toLocaleString()} G)`,
+                    ja: `装備入替（旧装備 +${replaceRefundGold.toLocaleString()} G）`,
+                  })
+                : pick({
+                    'zh-TW': '裝備（本場生效）',
+                    en: 'Equip (This Run)',
+                    ja: '装備する（今回限定）',
+                  })}
             </span>
           </button>
 
@@ -337,8 +464,8 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
             <span>
               🪙{' '}
               {pick({
-                'zh-TW': `賣掉（+${sellGold.toLocaleString()} G）`,
-                en: `Sell (+${sellGold.toLocaleString()} G)`,
+                'zh-TW': `賣掉新裝（+${sellGold.toLocaleString()} G）`,
+                en: `Sell Drop (+${sellGold.toLocaleString()} G)`,
                 ja: `売却 (+${sellGold.toLocaleString()} G)`,
               })}
             </span>

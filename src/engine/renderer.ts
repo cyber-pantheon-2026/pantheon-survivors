@@ -269,7 +269,11 @@ const LANDMARK_2D_STYLE: Record<
  * same 440px world chunk grid as PixiStageRenderer (leaving clean 260px plazas
  * around world origin and Merchant Shrine).
  */
-export function drawMapLandmarks(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+export function drawMapLandmarks(
+  ctx: CanvasRenderingContext2D,
+  state: RenderFrameState,
+  pass: 'back' | 'front' = 'back'
+): void {
   const halfW = state.width * 0.5;
   const halfH = state.height * 0.5;
   const camX = state.cameraX + state.shakeX;
@@ -278,6 +282,8 @@ export function drawMapLandmarks(ctx: CanvasRenderingContext2D, state: RenderFra
   const maxX = camX + halfW + 140;
   const minY = camY - halfH - 140;
   const maxY = camY + halfH + 140;
+  const px = state.player.x;
+  const pFeetY = state.player.y + 28;
 
   const c0 = Math.floor((minX - 160) / LANDMARK_CELL);
   const c1 = Math.floor((maxX + 160) / LANDMARK_CELL);
@@ -314,6 +320,7 @@ export function drawMapLandmarks(ctx: CanvasRenderingContext2D, state: RenderFra
       const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
 
       if (hKind >= 0.85) {
+        if (pass === 'front') continue;
         // Mosaic floor inlay
         const R = 50 * sc;
         ctx.globalAlpha = 0.36;
@@ -330,11 +337,22 @@ export function drawMapLandmarks(ctx: CanvasRenderingContext2D, state: RenderFra
         continue;
       }
 
-      // Subtle contact shadow for standing landmarks
-      ctx.globalAlpha = 0.35;
-      ctx.drawImage(shadow, wx - 28 * sc, wy + 22 * sc, 56 * sc, 18 * sc);
+      const baseOffsetY = hKind < 0.72 ? 38 : 18;
+      const halfWEst = hKind < 0.58 && hKind >= 0.44 ? 60 : 42;
+      const inFrontOfPlayer =
+        wy + baseOffsetY * sc > pFeetY &&
+        Math.abs(px - wx) <= halfWEst * sc + 26 &&
+        pFeetY >= wy - 56 * sc - 18;
+      if (pass === 'back' && inFrontOfPlayer) continue;
+      if (pass === 'front' && !inFrontOfPlayer) continue;
 
-      ctx.globalAlpha = 0.86;
+      // Subtle contact shadow for standing landmarks
+      if (pass === 'back') {
+        ctx.globalAlpha = 0.35;
+        ctx.drawImage(shadow, wx - 28 * sc, wy + 22 * sc, 56 * sc, 18 * sc);
+      }
+
+      ctx.globalAlpha = pass === 'front' ? 0.8 : 0.86;
       ctx.strokeStyle = '#120a1c';
       ctx.lineWidth = 1.8;
 
@@ -2939,6 +2957,7 @@ export function renderGameFrame(ctx: CanvasRenderingContext2D, state: RenderFram
   for (let i = 0; i < ne; i++) drawEnemy(ctx, state.enemies[i], state.time);
   drawOrbitals(ctx, state);
   drawProjectiles(ctx, state, vb);
+  drawMapLandmarks(ctx, state, 'front');
   drawForegroundEffects(ctx, state);
   ctx.restore();
   drawOffscreenIndicators(ctx, state);

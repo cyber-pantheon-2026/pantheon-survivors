@@ -316,7 +316,9 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
           </button>
         </div>
 
-        <div className="modal-body tab-inspector__body">
+        <div className="modal-body tab-inspector__body tab-inspector__body--two-col">
+          {/* LEFT COLUMN (~66%): Live Stats (Top) + Weapons/Passives & 4 Gear Cards (Bottom) */}
+          <div className="tab-inspector__col-main">
           {/* Section 1: Live Character Stats Grid */}
           <section className="tab-inspector__section">
             <div className="tab-inspector__section-head">
@@ -520,9 +522,12 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
               })}
             </div>
           </section>
+          </div>
 
+          {/* RIGHT COLUMN (~34%): Equipped Weapons ULTRA Recipes (Always visible, zero scroll!) */}
+          <aside className="tab-inspector__col-recipes">
           {/* Section 3: ULTRA Evolution Recipe Matrix (Equipped Weapons Only) */}
-          <section className="tab-inspector__section">
+          <section className="tab-inspector__section tab-inspector__section--recipes">
             <div className="tab-inspector__section-head">
               <h3 className="tab-inspector__section-title">
                 ★{' '}
@@ -655,6 +660,7 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
               })}
             </div>
           </section>
+          </aside>
         </div>
 
         <div className="modal-footer">
