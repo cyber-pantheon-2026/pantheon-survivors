@@ -38,6 +38,7 @@ interface ActiveEvent {
   shrine: EventObjectState | null;
   anchorX: number;
   anchorY: number;
+  dir: number;
 }
 
 function special(base: EnemyArchetypeId, patch: Partial<EnemyArchetypeDef>): EnemyArchetypeDef {
@@ -188,6 +189,7 @@ export class EventDirector {
       shrine: null,
       anchorX: host.playerX(),
       anchorY: host.playerY(),
+      dir: 1,
     };
     this.active.push(ev);
     this.latest = ev.hud;
@@ -399,7 +401,30 @@ export class EventDirector {
       case 'hazard_surge':
         host.flash(def.color, 0.25);
         break;
+      case 'santa_jensen_drop': {
+        const dir = host.rng() < 0.5 ? 1 : -1;
+        ev.dir = dir;
+        ev.anchorX = px - dir * 520;
+        ev.anchorY = py - 110;
+        ev.shrine = {
+          id: host.nextId(),
+          eventSeq: seq,
+          kind: 'santa_jensen_drop',
+          x: ev.anchorX,
+          y: ev.anchorY,
+          radius: 44,
+          progress: 0,
+          color: def.color || '#22c55e',
+          active: true,
+        };
+        ev.timer = Math.min(1.0, p.intervalSec ?? 2.1);
+        fxX = ev.shrine.x;
+        fxY = ev.shrine.y;
+        host.flash('#22c55e', 0.18);
+        break;
+      }
     }
+    if (ev.shrine) this.objects.push(ev.shrine);
     host.onEventStarted(def, fxX, fxY);
   }
 
@@ -530,6 +555,29 @@ export class EventDirector {
       case 'hazard_surge':
         this.hazards.surgeMul *= p.buffMul ?? 1.8;
         break;
+      case 'santa_jensen_drop': {
+        const s = ev.shrine;
+        if (!s) break;
+        const rawSpd = p.speed ?? 120;
+        const spd = rawSpd > 160 ? 125 : Math.max(85, rawSpd);
+        s.x += ev.dir * spd * dt;
+        s.y = ev.anchorY + Math.sin(ev.elapsed * 3.5) * 42;
+        const px = host.playerX();
+        if ((s.x - px) * ev.dir > 620 && ev.elapsed < ev.def.durationSec - 1.5) {
+          ev.dir = -ev.dir;
+          ev.anchorY = host.playerY() - 110;
+        }
+        ev.timer -= dt;
+        if (ev.timer <= 0) {
+          ev.timer = p.intervalSec ?? 2.1;
+          host.spawnPickup('rtx_4090ti', s.x, s.y + 18, 1);
+          host.flash('#22c55e', 0.11);
+        }
+        const prog = Math.min(1, ev.elapsed / Math.max(0.01, ev.def.durationSec));
+        s.progress = prog;
+        ev.hud.progress = prog;
+        break;
+      }
       default:
         break;
     }
@@ -579,6 +627,16 @@ export class EventDirector {
       ev.objectIds.length = 0;
     }
     ev.shrine = null;
+  }
+
+  /** Immediately triggers a specific event by id (for QA / debug testing). */
+  triggerEventById(id: string, host: EventHost): GameEventDef | null {
+    const def = this.events.get(id);
+    if (!def) return null;
+    this.start(def, host);
+    this.lastRandomEventId = def.id;
+    this.randomCooldownSec = Math.max(this.randomCooldownSec, 60 + host.rng() * 60);
+    return def;
   }
 
   /** Immediately triggers a weighted random battlefield event (for QA / debug testing). */

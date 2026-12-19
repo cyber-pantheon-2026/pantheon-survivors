@@ -118,6 +118,8 @@ export interface RenderFrameState {
   screenFlash: { color: string; alpha: number };
   /** directional hit indicator around player pointing toward attacker */
   damageIndicator?: { angle: number; alpha: number } | null;
+  /** active RTX 4090Ti Overclock buff remaining seconds (>0 = emerald rotating player ring) */
+  overclockTimer?: number;
   /** campaign / hazard / event / boss state published by the engine */
   world?: EngineWorldState;
   /** optional live entity counts (if the engine uses pooled arrays with a live length) */
@@ -1072,6 +1074,11 @@ function getPickupSprite(kind: PickupEntity['kind']): HTMLCanvasElement {
         g.fill();
       });
     }
+    if (kind === 'rtx_4090ti') {
+      return bakeCentered(54, (g) => {
+        drawRtx4090TiBody(g);
+      });
+    }
     // chest body (glow + beam drawn live)
     return bakeCentered(40, (g) => {
       g.fillStyle = '#581c87';
@@ -1099,7 +1106,319 @@ const PICKUP_KIND_KEY: Record<PickupEntity['kind'], number> = {
   chest: 7,
   nova_bomb: 8,
   buff_frenzy: 9,
+  rtx_4090ti: 10,
 };
+
+/** Procedural sleek dark metallic dual-fan RTX 4090Ti GPU card with neon emerald glow. */
+export function drawRtx4090TiBody(g: CanvasRenderingContext2D): void {
+  // Soft emerald halo behind card
+  const halo = g.createRadialGradient(0, 0, 3, 0, 0, 25);
+  halo.addColorStop(0, 'rgba(74, 222, 128, 0.55)');
+  halo.addColorStop(0.55, 'rgba(34, 197, 94, 0.25)');
+  halo.addColorStop(1, 'rgba(34, 197, 94, 0)');
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(0, 0, 25, 0, TAU);
+  g.fill();
+
+  // PCIe gold edge connector pins along bottom
+  g.fillStyle = '#f59e0b';
+  g.strokeStyle = '#fef08a';
+  g.lineWidth = 0.8;
+  g.fillRect(-13, 10.5, 19, 3.5);
+  g.fillStyle = '#fef08a';
+  for (let px = -12; px <= 4; px += 2.5) {
+    g.fillRect(px, 11.2, 1.2, 2.3);
+  }
+
+  // Dark metallic GPU shroud body
+  const bodyGrad = g.createLinearGradient(-20, -12, 20, 12);
+  bodyGrad.addColorStop(0, '#1e293b');
+  bodyGrad.addColorStop(0.45, '#0b1120');
+  bodyGrad.addColorStop(1, '#1f2937');
+  g.fillStyle = bodyGrad;
+  g.strokeStyle = '#22c55e';
+  g.lineWidth = 1.9;
+  g.beginPath();
+  g.roundRect(-20, -11.5, 40, 22.5, 4);
+  g.fill();
+  g.stroke();
+
+  // Metallic silver I/O bracket on left edge
+  g.fillStyle = '#94a3b8';
+  g.fillRect(-21.5, -10.5, 2.6, 20.5);
+
+  // Top neon-emerald GeForce LED light bar
+  g.fillStyle = '#22c55e';
+  g.fillRect(-14, -10.2, 28, 2.4);
+  g.fillStyle = '#bbf7d0';
+  g.fillRect(-11, -9.8, 22, 1.1);
+
+  // Dual cooling fans
+  for (const fx of [-8.8, 8.8]) {
+    g.fillStyle = '#050811';
+    g.strokeStyle = '#4ade80';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.arc(fx, 1.2, 6.4, 0, TAU);
+    g.fill();
+    g.stroke();
+
+    // 5 curved metallic fan blades
+    g.strokeStyle = '#86efac';
+    g.lineWidth = 1.2;
+    for (let b = 0; b < 5; b++) {
+      const a = (b * TAU) / 5 + 0.3;
+      g.beginPath();
+      g.moveTo(fx + Math.cos(a) * 1.5, 1.2 + Math.sin(a) * 1.5);
+      g.lineTo(fx + Math.cos(a + 0.35) * 5.2, 1.2 + Math.sin(a + 0.35) * 5.2);
+      g.stroke();
+    }
+
+    // Glowing emerald fan hub
+    g.fillStyle = '#22c55e';
+    g.beginPath();
+    g.arc(fx, 1.2, 1.9, 0, TAU);
+    g.fill();
+    g.fillStyle = '#ecfdf5';
+    g.beginPath();
+    g.arc(fx, 1.2, 0.8, 0, TAU);
+    g.fill();
+  }
+
+  // Crisp glowing 4090Ti badge pill on top-center
+  g.fillStyle = 'rgba(5, 46, 22, 0.92)';
+  g.strokeStyle = '#4ade80';
+  g.lineWidth = 0.9;
+  g.beginPath();
+  g.roundRect(-12, -7.2, 24, 6.4, 2);
+  g.fill();
+  g.stroke();
+
+  g.fillStyle = '#dcfce7';
+  g.font = '900 5.4px system-ui, -apple-system, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('4090Ti', 0, -3.7);
+}
+
+/** Procedural festive Santa Jensen riding a glowing emerald GPU sleigh (facing right). */
+export function drawSantaJensenBody(g: CanvasRenderingContext2D): void {
+  // Emerald sleigh underglow
+  const under = g.createRadialGradient(0, 10, 6, 0, 10, 48);
+  under.addColorStop(0, 'rgba(34, 197, 94, 0.42)');
+  under.addColorStop(1, 'rgba(34, 197, 94, 0)');
+  g.fillStyle = under;
+  g.beginPath();
+  g.ellipse(0, 12, 48, 22, 0, 0, TAU);
+  g.fill();
+
+  // Twin emerald turbo exhaust flames behind sleigh
+  g.fillStyle = '#4ade80';
+  g.beginPath();
+  g.moveTo(-36, 8);
+  g.lineTo(-54, 4);
+  g.lineTo(-47, 11);
+  g.lineTo(-56, 17);
+  g.lineTo(-36, 17);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#ecfdf5';
+  g.beginPath();
+  g.moveTo(-36, 10);
+  g.lineTo(-46, 12.5);
+  g.lineTo(-36, 15);
+  g.closePath();
+  g.fill();
+
+  // Golden curved sleigh runners
+  g.strokeStyle = '#fbbf24';
+  g.lineWidth = 3.2;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(-34, 25);
+  g.lineTo(30, 25);
+  g.quadraticCurveTo(45, 25, 44, 11);
+  g.stroke();
+  g.strokeStyle = '#fef9c3';
+  g.lineWidth = 1.2;
+  g.beginPath();
+  g.moveTo(-32, 24);
+  g.lineTo(29, 24);
+  g.quadraticCurveTo(42, 24, 42, 12);
+  g.stroke();
+
+  // Runner struts
+  g.strokeStyle = '#d97706';
+  g.lineWidth = 2.4;
+  g.beginPath();
+  g.moveTo(-18, 17);
+  g.lineTo(-18, 25);
+  g.moveTo(16, 17);
+  g.lineTo(16, 25);
+  g.stroke();
+
+  // Festive crimson gift sack in back of sleigh overflowing with GPU boxes
+  g.fillStyle = '#dc2626';
+  g.strokeStyle = '#7f1d1d';
+  g.lineWidth = 1.8;
+  g.beginPath();
+  g.ellipse(-20, -2, 16, 14, -0.15, 0, TAU);
+  g.fill();
+  g.stroke();
+  // Mini green GPU boxes poking out of sack
+  g.fillStyle = '#0f172a';
+  g.strokeStyle = '#4ade80';
+  g.lineWidth = 1.4;
+  g.save();
+  g.translate(-24, -14);
+  g.rotate(-0.3);
+  g.fillRect(-7, -5, 14, 9);
+  g.strokeRect(-7, -5, 14, 9);
+  g.restore();
+  g.save();
+  g.translate(-13, -15);
+  g.rotate(0.22);
+  g.fillRect(-6, -4, 12, 8);
+  g.strokeRect(-6, -4, 12, 8);
+  g.restore();
+
+  // Iconic black leather biker jacket torso (Santa Jensen seated in front!)
+  const jacket = g.createLinearGradient(-4, -16, 22, 12);
+  jacket.addColorStop(0, '#27272a');
+  jacket.addColorStop(0.5, '#09090b');
+  jacket.addColorStop(1, '#3f3f46');
+  g.fillStyle = jacket;
+  g.strokeStyle = '#d4d4d8';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.roundRect(-2, -13, 24, 24, 6);
+  g.fill();
+  g.stroke();
+  // Leather lapels & silver diagonal zipper
+  g.strokeStyle = '#e4e4e7';
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.moveTo(6, -12);
+  g.lineTo(14, -5);
+  g.lineTo(10, 8);
+  g.stroke();
+  // Glowing emerald tie/core badge on chest
+  g.fillStyle = '#22c55e';
+  g.fillRect(8, -6, 6, 4);
+
+  // Head + warm smile + rectangular glasses + silver hair
+  g.fillStyle = '#fde6c8';
+  g.strokeStyle = '#451a03';
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.arc(11, -21, 9.5, 0, TAU);
+  g.fill();
+  g.stroke();
+  // Silver swept hair sideburns
+  g.fillStyle = '#e5e7eb';
+  g.beginPath();
+  g.arc(7, -23, 6.2, Math.PI * 0.6, Math.PI * 1.65);
+  g.fill();
+  // Glasses
+  g.strokeStyle = '#18181b';
+  g.fillStyle = 'rgba(187, 247, 208, 0.35)';
+  g.lineWidth = 1.3;
+  g.fillRect(10.5, -24, 5.2, 3.6);
+  g.strokeRect(10.5, -24, 5.2, 3.6);
+  g.fillRect(16.2, -24, 4.4, 3.6);
+  g.strokeRect(16.2, -24, 4.4, 3.6);
+  // Happy grin
+  g.strokeStyle = '#7c2d12';
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.arc(14.5, -18, 3.4, 0.15, Math.PI * 0.82);
+  g.stroke();
+
+  // Festive red Santa hat with white fur brim & bouncing pom-pom!
+  g.fillStyle = '#ef4444';
+  g.strokeStyle = '#7f1d1d';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(2, -26);
+  g.quadraticCurveTo(9, -43, -4, -36);
+  g.quadraticCurveTo(13, -38, 20, -26);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  // White fluffy hat trim
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#cbd5e1';
+  g.lineWidth = 1.1;
+  g.beginPath();
+  g.roundRect(0, -29.5, 22, 5.5, 3);
+  g.fill();
+  g.stroke();
+  // White pom-pom
+  g.beginPath();
+  g.arc(-5, -35.5, 3.8, 0, TAU);
+  g.fill();
+  g.stroke();
+
+  // Raised arm holding a glowing mini RTX 4090Ti GPU!
+  g.strokeStyle = '#18181b';
+  g.lineWidth = 4.2;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(19, -6);
+  g.lineTo(29, -15);
+  g.stroke();
+  g.save();
+  g.translate(33, -19);
+  g.rotate(-0.22);
+  g.fillStyle = '#0f172a';
+  g.strokeStyle = '#4ade80';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.roundRect(-8, -5, 16, 10, 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#22c55e';
+  g.beginPath();
+  g.arc(-3.5, 0, 2.3, 0, TAU);
+  g.arc(3.5, 0, 2.3, 0, TAU);
+  g.fill();
+  g.restore();
+
+  // Sleek dark obsidian + neon-emerald GPU sleigh body (foreground)
+  const sleighGrad = g.createLinearGradient(-34, 0, 36, 18);
+  sleighGrad.addColorStop(0, '#111827');
+  sleighGrad.addColorStop(0.5, '#052e16');
+  sleighGrad.addColorStop(1, '#0f172a');
+  g.fillStyle = sleighGrad;
+  g.strokeStyle = '#22c55e';
+  g.lineWidth = 2.2;
+  g.beginPath();
+  g.moveTo(-36, 2);
+  g.lineTo(-10, 2);
+  g.lineTo(-4, 7);
+  g.lineTo(22, 7);
+  g.quadraticCurveTo(36, 4, 38, -4);
+  g.quadraticCurveTo(40, 14, 24, 18);
+  g.lineTo(-28, 18);
+  g.quadraticCurveTo(-37, 17, -36, 2);
+  g.closePath();
+  g.fill();
+  g.stroke();
+
+  // Glowing emerald racing stripe + "RTX" side emblem
+  g.strokeStyle = '#86efac';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(-29, 12);
+  g.lineTo(25, 12);
+  g.stroke();
+  g.fillStyle = '#dcfce7';
+  g.font = '900 6.5px system-ui, -apple-system, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('RTX 4090Ti', -2, 12);
+}
 
 export const CHEST_TIER_COLOR: Record<string, { body: string; trim: string; glow: string }> = {
   common: { body: '#4c1d95', trim: '#f7dfa4', glow: '#ffd27a' },
@@ -1217,6 +1536,19 @@ export function drawPickups(ctx: CanvasRenderingContext2D, state: RenderFrameSta
       const pulse = 0.92 + 0.08 * Math.sin(time * 6 + p.bobPhase);
       w *= pulse;
       h *= pulse;
+    } else if (p.kind === 'rtx_4090ti') {
+      const pulse = 0.94 + 0.09 * Math.sin(time * 7 + p.bobPhase);
+      w *= pulse;
+      h *= pulse;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const gr = 34 * (0.85 + 0.15 * Math.sin(time * 6 + p.id));
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(getGlowSprite('#22c55e', 0.2, 64), px - gr, py - gr, gr * 2, gr * 2);
+      const beam = getBeamSprite('#22c55e');
+      ctx.globalAlpha = 0.28 + 0.12 * Math.sin(time * 5 + p.id);
+      ctx.drawImage(beam, px - 14, py - 150, 28, 156);
+      ctx.restore();
     } else if (p.kind === 'magnet') {
       const ringR = 13 + ((time * 18) % 10);
       ctx.strokeStyle = '#38bdf8';
@@ -1737,6 +2069,48 @@ export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFram
   ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : hpRatio > 0.5 ? '#6ee7b7' : hpRatio > 0.25 ? '#fbbf24' : '#f43f5e';
   ctx.fillRect(bx, by, barW * hpRatio, barH);
 
+  // RTX 4090Ti Overclock glowing emerald rotating ring around player (Canvas2D fallback)
+  if (state.overclockTimer && state.overclockTimer > 0) {
+    const t = state.time;
+    const pulse = 1 + 0.05 * Math.sin(t * 10);
+    const outerR = 38 * pulse;
+    const innerR = 30 * pulse;
+    const fade = Math.min(1, state.overclockTimer * 1.5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.34 * fade;
+    ctx.drawImage(getGlowSprite('#22c55e', 0.2, 64), x - 52, y - 52, 104, 104);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2.8;
+    ctx.globalAlpha = 0.88 * fade;
+    ctx.setLineDash([14, 8]);
+    ctx.lineDashOffset = -t * 52;
+    ctx.beginPath();
+    ctx.arc(x, y, outerR, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#86efac';
+    ctx.lineWidth = 1.6;
+    ctx.globalAlpha = 0.72 * fade;
+    ctx.setLineDash([8, 10]);
+    ctx.lineDashOffset = t * 44;
+    ctx.beginPath();
+    ctx.arc(x, y, innerR, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 4 orbiting emerald overclock nodes
+    ctx.fillStyle = '#bbf7d0';
+    ctx.globalAlpha = 0.95 * fade;
+    for (let k = 0; k < 4; k++) {
+      const a = t * 3.4 + (k * TAU) / 4;
+      drawFourPointStar(ctx, x + Math.cos(a) * outerR, y + Math.sin(a) * outerR, 5.2, 1.8, t * 5 + k);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // Directional crimson impact arc pointing toward attacker
   const ind = state.damageIndicator;
   if (ind && ind.alpha > 0.01) {
@@ -2247,6 +2621,41 @@ export function drawForegroundEffects(ctx: CanvasRenderingContext2D, state: Rend
     ctx.arc(cx, cy, 5.5, 0, TAU);
     ctx.fill();
   }
+
+  // Canvas2D fallback: Santa Jensen GPU Drop sleigh gliding across arena
+  const objs = state.world?.eventObjects;
+  if (objs && objs.length > 0) {
+    for (let i = 0; i < objs.length; i++) {
+      const o = objs[i];
+      if (o.kind !== 'santa_jensen_drop') continue;
+      ctx.save();
+      // Ground shadow beneath flying sleigh
+      ctx.globalAlpha = 0.36;
+      ctx.drawImage(getShadowSprite(), o.x - 36, o.y + 38, 72, 16);
+      // Pulsing emerald festive glow
+      ctx.globalCompositeOperation = 'lighter';
+      const gr = 68 * (0.9 + 0.1 * Math.sin(time * 7));
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(getGlowSprite('#22c55e', 0.2, 64), o.x - gr, o.y - gr, gr * 2, gr * 2);
+      // Trailing golden-green stardust
+      for (let k = 0; k < 8; k++) {
+        const u = (time * 2.4 + k / 8) % 1;
+        const dx = -28 - u * 90;
+        const dy = Math.sin(k * 3.7 + time * 8) * 14 + u * 8;
+        ctx.globalAlpha = (1 - u) * 0.9;
+        ctx.fillStyle = k % 2 === 0 ? '#4ade80' : '#fde047';
+        drawFourPointStar(ctx, o.x + dx, o.y + dy, 5.5 * (1 - u) + 1.2, 1.8, time * 5 + k);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      const tilt = Math.sin(time * 3.5) * 0.08;
+      setLocalTransform(ctx, o.x, o.y, tilt, 1.05, 1.05);
+      drawSantaJensenBody(ctx);
+      resetWorldTransform(ctx);
+      ctx.restore();
+    }
+  }
 }
 
 // ---------------------------------------------------------------- offscreen indicators
@@ -2346,6 +2755,8 @@ export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: Re
     if (p.kind === 'chest') {
       const style = CHEST_TIER_COLOR[p.chestTier ?? 'common'] ?? CHEST_TIER_COLOR.common;
       drawPointer(ctx, state, p.x, p.y, style.trim, 'rgba(88, 28, 135, 0.9)', 'chest');
+    } else if (p.kind === 'rtx_4090ti') {
+      drawPointer(ctx, state, p.x, p.y, '#4ade80', 'rgba(5, 46, 22, 0.94)', 'event');
     }
   }
   const ne = state.enemyCount ?? enemies.length;

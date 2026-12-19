@@ -173,7 +173,13 @@ export type TalentId =
   | 'goldGain'
   | 'cooldown'
   | 'armor'
-  | 'revival';
+  | 'revival'
+  | 'lv_crit_mastery'
+  | 'lv_flat_power'
+  | 'lv_area_domain'
+  | 'lv_xp_wisdom'
+  | 'lv_overdrive_haste'
+  | 'lv_pantheon_apex';
 
 export type StageId =
   | 'stage_1_twilight_cathedral'
@@ -377,6 +383,8 @@ export interface StageDef {
 
 export interface TalentDef {
   id: TalentId;
+  tier?: 'base' | 'level';
+  requiredAccountLevel?: number;
   name: LocalizedText;
   description: LocalizedText;
   icon: string;
@@ -845,7 +853,8 @@ export type GameEventKind =
   | 'curse_totem'      // destructible totem (hp); enemies buffed (buffMul) until destroyed or timeout
   | 'rift_portals'     // count spawner portals (hp, intervalSec, enemyId) to destroy
   | 'swarm_rush'       // fast weak swarm from one side: count, enemyId, speed
-  | 'hazard_surge';    // stage hazard intensity x buffMul for durationSec
+  | 'hazard_surge'     // stage hazard intensity x buffMul for durationSec
+  | 'santa_jensen_drop'; // festive Santa Jensen glides across arena scattering RTX 4090Ti GPUs!
 
 export interface GameEventParams {
   count?: number;
@@ -1305,7 +1314,8 @@ export type PickupKind =
   | 'magnet'
   | 'chest'
   | 'nova_bomb'
-  | 'buff_frenzy';
+  | 'buff_frenzy'
+  | 'rtx_4090ti';
 
 export interface PickupEntity {
   id: number;

@@ -276,6 +276,27 @@ export const GAME_EVENTS: Record<GameEventId, GameEventDef> = {
     minElapsedSec: 60,
     params: { radius: 118, chargeSec: 7, rewardChestId: 'chest_event_rare' },
   },
+  ev_santa_jensen_drop: {
+    id: 'ev_santa_jensen_drop',
+    kind: 'santa_jensen_drop',
+    stages: 'all',
+    name: {
+      'zh-TW': '聖誕黃仁勳灑 4090Ti！',
+      en: 'Santa Jensen GPU Drop!',
+      ja: 'サンタ・ジェンスン 4090Ti投下！',
+    },
+    description: {
+      'zh-TW': '穿皮衣的聖誕黃仁勳駕著顯卡雪橇飛越戰場！快搶拾他沿路灑落的 RTX 4090Ti，立刻滿血回復並超頻暴走 12 秒！',
+      en: 'Leather-jacketed Santa Jensen glides across the battlefield tossing out RTX 4090Tis! Snag one for a 100% Full Heal and 12s Overclock mega-boost!',
+      ja: '革ジャン姿のサンタ・ジェンスンが戦場を駆け抜けRTX 4090Tiをばら撒く！拾えばHP全回復＆12秒オーバークロック暴走！',
+    },
+    icon: '🎅',
+    color: '#22c55e',
+    durationSec: 18,
+    weight: 3,
+    minElapsedSec: 45,
+    params: { count: 7, intervalSec: 2.1, speed: 220 },
+  },
 
   // ------------------------------------------------------------------ Stage 1 — Twilight Cathedral
   ev_s1_vesper_bells: {
@@ -534,30 +555,30 @@ function buildSchedule(blocks: GameEventId[][]): Array<{ atSec: number; eventId:
 export const STAGE_EVENT_SCHEDULES: Record<StageId, Array<{ atSec: number; eventId: GameEventId }>> = {
   stage_1_twilight_cathedral: buildSchedule([
     ['ev_golden_runner', 'ev_s1_sanctuary_candles', 'ev_roach_swarm'],
-    ['ev_swarm_rush', 'ev_shrine_blessing', 'ev_s1_vesper_bells'],
+    ['ev_santa_jensen_drop', 'ev_shrine_blessing', 'ev_s1_vesper_bells'],
     ['ev_encirclement', 'ev_golden_rush', 'ev_speed_storm'],
     ['ev_elite_wave', 'ev_horde_ambush', 'ev_curse_totem'],
     ['ev_blood_moon', 'ev_s1_vesper_bells', 'ev_rift_portals'],
-    ['ev_meteor_shower', 'ev_golden_rush', 'ev_supply_drop'],
+    ['ev_meteor_shower', 'ev_santa_jensen_drop', 'ev_supply_drop'],
   ]),
   stage_2_neon_arcade: buildSchedule([
     ['ev_s2_jackpot_frenzy', 'ev_shrine_blessing', 'ev_roach_swarm'],
     ['ev_swarm_rush', 'ev_s2_overclock_grid', 'ev_speed_storm'],
-    ['ev_golden_rush', 'ev_encirclement', 'ev_s2_jackpot_frenzy'],
+    ['ev_santa_jensen_drop', 'ev_encirclement', 'ev_s2_jackpot_frenzy'],
     ['ev_curse_totem', 'ev_s2_overclock_grid', 'ev_elite_wave'],
     ['ev_blood_moon', 'ev_rift_portals', 'ev_horde_ambush'],
     ['ev_meteor_shower', 'ev_s2_overclock_grid', 'ev_golden_rush'],
   ]),
   stage_3_abyssal_trench: buildSchedule([
     ['ev_golden_runner', 'ev_s3_jellyfish_bloom', 'ev_roach_swarm'],
-    ['ev_s3_riptide', 'ev_shrine_blessing', 'ev_swarm_rush'],
+    ['ev_s3_riptide', 'ev_shrine_blessing', 'ev_santa_jensen_drop'],
     ['ev_charge_shrine', 'ev_s3_jellyfish_bloom', 'ev_speed_storm'],
     ['ev_s3_riptide', 'ev_curse_totem', 'ev_golden_rush'],
     ['ev_blood_moon', 'ev_s3_jellyfish_bloom', 'ev_rift_portals'],
     ['ev_s3_riptide', 'ev_meteor_shower', 'ev_horde_ambush'],
   ]),
   stage_4_lunar_ark: buildSchedule([
-    ['ev_swarm_rush', 'ev_s4_ark_cargo_drop', 'ev_golden_rush'],
+    ['ev_swarm_rush', 'ev_s4_ark_cargo_drop', 'ev_santa_jensen_drop'],
     ['ev_s4_meteor_storm', 'ev_roach_swarm', 'ev_encirclement'],
     ['ev_shrine_blessing', 'ev_s4_ark_cargo_drop', 'ev_speed_storm'],
     ['ev_s4_meteor_storm', 'ev_curse_totem', 'ev_supply_drop'],
@@ -568,7 +589,7 @@ export const STAGE_EVENT_SCHEDULES: Record<StageId, Array<{ atSec: number; event
     ['ev_golden_runner', 'ev_shrine_blessing', 'ev_roach_swarm'],
     ['ev_s5_judgment_rings', 'ev_s5_divine_trial', 'ev_speed_storm'],
     ['ev_encirclement', 'ev_s5_judgment_rings', 'ev_curse_totem'],
-    ['ev_s5_divine_trial', 'ev_golden_rush', 'ev_rift_portals'],
+    ['ev_s5_divine_trial', 'ev_santa_jensen_drop', 'ev_rift_portals'],
     ['ev_blood_moon', 'ev_s5_judgment_rings', 'ev_elite_wave'],
     ['ev_s5_divine_trial', 'ev_meteor_shower', 'ev_horde_ambush'],
   ]),
@@ -578,7 +599,7 @@ export const STAGE_EVENT_SCHEDULES: Record<StageId, Array<{ atSec: number; event
     ['ev_s6_rift_breach', 'ev_charge_shrine', 'ev_s6_singularity_collapse'],
     ['ev_curse_totem', 'ev_elite_wave', 'ev_s6_rift_breach'],
     ['ev_blood_moon', 'ev_s6_singularity_collapse', 'ev_meteor_shower'],
-    ['ev_s6_rift_breach', 'ev_golden_rush', 'ev_horde_ambush'],
+    ['ev_s6_rift_breach', 'ev_santa_jensen_drop', 'ev_horde_ambush'],
   ]),
 };
 

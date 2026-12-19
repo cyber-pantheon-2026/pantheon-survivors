@@ -55,7 +55,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const nextMilestone = ACCOUNT_UNLOCK_MILESTONES.find((m) => m.level > account.level) ?? null;
 
   return (
-    <section className="main-menu">
+    <section className="main-menu main-menu--cathedral">
       <div className="hero-showcase">
         <div className="hero-stage">
           <div className="hero-cover-frame">

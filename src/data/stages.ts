@@ -17,7 +17,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Glitch Wisp',
       ja: 'グリッチ・ウィスプ',
     },
-    hp: 26,
+    hp: 38,
     speed: 78,
     damage: 11,
     radius: 13,
@@ -35,7 +35,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Shadow Bat',
       ja: 'シャドウバット',
     },
-    hp: 34,
+    hp: 48,
     speed: 108,
     damage: 14,
     radius: 14,
@@ -53,7 +53,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Syntax Slime',
       ja: 'シンタックス・スライム',
     },
-    hp: 58,
+    hp: 84,
     speed: 66,
     damage: 17,
     radius: 16,
@@ -71,7 +71,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Clockwork Knight',
       ja: 'クロックワーク騎士',
     },
-    hp: 112,
+    hp: 162,
     speed: 64,
     damage: 23,
     radius: 19,
@@ -89,7 +89,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Neon Drone',
       ja: 'ネオンドローン',
     },
-    hp: 76,
+    hp: 112,
     speed: 88,
     damage: 20,
     radius: 15,
@@ -109,7 +109,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Abyssal Jelly',
       ja: 'アビサル・ジェリー',
     },
-    hp: 128,
+    hp: 186,
     speed: 74,
     damage: 24,
     radius: 18,
@@ -127,7 +127,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Void Seraph',
       ja: 'ヴォイド・セラフ',
     },
-    hp: 150,
+    hp: 218,
     speed: 96,
     damage: 28,
     radius: 20,
@@ -147,7 +147,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
       en: 'Lunar Golem',
       ja: 'ルナ・ゴーレム',
     },
-    hp: 230,
+    hp: 335,
     speed: 56,
     damage: 36,
     radius: 24,
@@ -294,14 +294,14 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
  * Default ambient ramp (see DifficultyRampDef in types/game.ts).
  * t = minutes past 5:00 elapsed. Flat for the first 5 minutes, then continuous:
  *
- *   elapsed   t    hpMul  dmgMul  spawnRate  maxAlive
- *    5:00     0    1.00   1.00     1.0         50
- *   10:00     5    1.60   1.28     1.5        130
- *   15:00    10    2.40   1.55     2.0        210
- *   20:00    15    3.40   1.83     2.5        290
- *   25:00    20    4.60   2.10     3.0 (cap)  370
- *   30:00    25    6.00   2.38     3.0        420 (cap)
- *  +5:00     30    7.60   2.65     3.0        420      (final-boss count-up keeps ramping)
+ *   elapsed   t    hpMul   dmgMul  spawnRate  maxAlive
+ *    5:00     0    1.00    1.00     1.0         50
+ *   10:00     5    2.01    1.28     1.5        130
+ *   15:00    10    3.45    1.55     2.0        210
+ *   20:00    15    5.31    1.83     2.5        290
+ *   25:00    20    7.60    2.10     3.0 (cap)  370
+ *   30:00    25   10.31    2.38     3.0        420 (cap)
+ *  +5:00     30   13.45    2.65     3.0        420      (final-boss count-up keeps ramping)
  *
  * Combined with the per-block waves (0–2 min fodder opener ~2.3/s, 2–5 min ~2.5/s, then
  * 30–40 spawns/s base after 5:00) the arena goes from a handful of enemies at 5:00 to
@@ -309,8 +309,8 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
  */
 export const DEFAULT_RAMP: DifficultyRampDef = {
   flatUntilSec: 300,
-  hpPerMin: 0.1,
-  hpQuadPerMin2: 0.004,
+  hpPerMin: 0.16,
+  hpQuadPerMin2: 0.0085,
   damagePerMin: 0.055,
   speedPerMin: 0.008,
   speedCap: 1.35,

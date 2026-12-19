@@ -16,7 +16,13 @@ import type {
   StageTheme,
 } from '../../types/game';
 import { getSprite8Image, isSprite8Ready, type Dir8 } from '../../data/sprites8';
-import { CHEST_TIER_COLOR, drawEnemyBody, drawFourPointStar } from '../renderer';
+import {
+  CHEST_TIER_COLOR,
+  drawEnemyBody,
+  drawFourPointStar,
+  drawRtx4090TiBody,
+  drawSantaJensenBody,
+} from '../renderer';
 import { ctx2d, getOutlined, getShadowSprite, getSilhouette, makeCanvas } from '../fx/canvasCache';
 import { DAMAGE_TIERS, type DamageTier } from '../fx/damageNumbers';
 import { OUTLINE_COLOR } from '../fx/sprites';
@@ -273,6 +279,13 @@ export class PixiTextureBank {
   private readonly customBossImages = new Map<string, HTMLImageElement | 'missing'>();
   private readonly customBossTextures = new Map<string, Texture>();
   private readonly customBossFlashTextures = new Map<string, Texture>();
+
+  // Optional custom event sprite manifest + lazy GPU upload cache (0 failed network requests!)
+  private eventManifestState: 'idle' | 'loading' | 'ready' = 'idle';
+  private readonly eventManifestUrls = new Map<string, string>();
+  private readonly customEventImages = new Map<string, HTMLImageElement | 'missing'>();
+  private readonly customEventTextures = new Map<string, Texture>();
+  private santaJensenFallback: { texture: Texture; w: number; h: number } | null = null;
   // Double-buffered deferred destruction queue for evicted glyph textures
   private pendingDestroyA: Texture[] = [];
   private pendingDestroyB: Texture[] = [];
@@ -299,6 +312,7 @@ export class PixiTextureBank {
     this.decalImg = this.loadImg(`${baseUrl}arena/decals_atlas.png`);
     this.preloadStageTile(initialStyle);
     this.ensureBossManifest();
+    this.ensureEventManifest();
   }
 
   private loadImg(src: string): HTMLImageElement {
@@ -566,6 +580,132 @@ export class PixiTextureBank {
     const tex = this.fromCanvas(sil, false);
     this.customBossFlashTextures.set(spriteKey, tex);
     return tex;
+  }
+
+  // ------------------------------------------------------------------ Custom Event Sprites (Santa Jensen & RTX 4090Ti)
+  private ensureEventManifest(): void {
+    if (this.eventManifestState !== 'idle') return;
+    this.eventManifestState = 'loading';
+    if (typeof window === 'undefined' || typeof fetch !== 'function') {
+      this.eventManifestState = 'ready';
+      return;
+    }
+
+    const manifestUrl = `${this.baseUrl}sprites/events/manifest.json`;
+    try {
+      void fetch(manifestUrl, { cache: 'no-cache' })
+        .then(async (res) => {
+          if (!res.ok || this.destroyed) return;
+          const contentType = res.headers.get('content-type') ?? '';
+          const text = await res.text();
+          if (!contentType.includes('json') && !text.trim().startsWith('{')) return;
+          const parsed = JSON.parse(text) as BossManifestShape;
+          const sprites = parsed?.sprites;
+          if (sprites && typeof sprites === 'object') {
+            for (const [rawKey, val] of Object.entries(sprites)) {
+              if (!rawKey) continue;
+              const canonicalKey = rawKey.replace(/-/g, '_');
+              let url: string | null = null;
+              if (val === true) {
+                const fileStem = rawKey.replace(/_/g, '-');
+                url = `${this.baseUrl}sprites/events/${fileStem}.webp`;
+              } else if (typeof val === 'string' && val.trim().length > 0) {
+                const raw = val.trim();
+                url =
+                  raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')
+                    ? raw
+                    : raw.startsWith('sprites/')
+                      ? `${this.baseUrl}${raw}`
+                      : `${this.baseUrl}sprites/events/${raw}`;
+              }
+              if (url) {
+                this.eventManifestUrls.set(rawKey, url);
+                this.eventManifestUrls.set(canonicalKey, url);
+              }
+            }
+          }
+        })
+        .catch(() => {
+          // Silently ignore network/parse errors; procedural event sprites remain active
+        })
+        .finally(() => {
+          this.eventManifestState = 'ready';
+        });
+    } catch {
+      this.eventManifestState = 'ready';
+    }
+  }
+
+  /**
+   * Lazily returns a GPU Texture for a custom event sprite listed in
+   * `public/sprites/events/manifest.json` (zero 404s when absent; instant hot-swap
+   * once `santa-jensen.webp` / `rtx-4090ti.webp` are added to the manifest).
+   */
+  getCustomEventTexture(key: 'santa_jensen' | 'rtx_4090ti'): Texture | null {
+    if (!key || this.destroyed) return null;
+    this.ensureEventManifest();
+
+    const cached = this.customEventTextures.get(key);
+    if (cached) {
+      if (!cached.destroyed) return cached;
+      this.customEventTextures.delete(key);
+    }
+
+    const url = this.eventManifestUrls.get(key) ?? this.eventManifestUrls.get(key.replace(/_/g, '-'));
+    if (!url) return null;
+
+    const existing = this.customEventImages.get(key);
+    if (existing === 'missing') return null;
+
+    if (!existing) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onerror = () => {
+        this.customEventImages.set(key, 'missing');
+      };
+      img.src = url;
+      this.customEventImages.set(key, img);
+      return null;
+    }
+
+    if (!existing.complete) return null;
+    if (existing.naturalWidth === 0 || existing.naturalHeight === 0) {
+      this.customEventImages.set(key, 'missing');
+      return null;
+    }
+
+    const tex = this.fromImage(existing, false);
+    this.customEventTextures.set(key, tex);
+    return tex;
+  }
+
+  /** Returns custom Santa Jensen texture when available, or crisp outlined procedural sleigh fallback. */
+  getSantaJensenTexture(): { texture: Texture; w: number; h: number } {
+    const custom = this.getCustomEventTexture('santa_jensen');
+    if (custom && custom.width > 0 && custom.height > 0) {
+      const h = 104;
+      const w = Math.max(48, Math.round(h * (custom.width / custom.height)));
+      return { texture: custom, w, h };
+    }
+    if (this.santaJensenFallback && !this.santaJensenFallback.texture.destroyed) {
+      return this.santaJensenFallback;
+    }
+    const S = 2;
+    const baseW = 132;
+    const baseH = 98;
+    const c = makeCanvas(baseW * S, baseH * S);
+    const g = ctx2d(c);
+    g.scale(S, S);
+    g.translate(baseW * 0.5, baseH * 0.56);
+    drawSantaJensenBody(g);
+    const { canvas: outlined, pad } = getOutlined(c, 1.8 * S, OUTLINE_COLOR);
+    const padLogical = pad / S;
+    this.santaJensenFallback = {
+      texture: this.fromCanvas(outlined),
+      w: baseW + padLogical * 2,
+      h: baseH + padLogical * 2,
+    };
+    return this.santaJensenFallback;
   }
 
   /**
@@ -2109,6 +2249,14 @@ export class PixiTextureBank {
 
   // ------------------------------------------------------------------ Pickups
   getPickupTexture(kind: PickupKind, chestTier = 'common'): { texture: Texture; w: number; h: number } {
+    if (kind === 'rtx_4090ti') {
+      const custom = this.getCustomEventTexture('rtx_4090ti');
+      if (custom && custom.width > 0 && custom.height > 0) {
+        const h = 38;
+        const w = Math.max(28, Math.round(h * (custom.width / custom.height)));
+        return { texture: custom, w, h };
+      }
+    }
     const key = kind === 'chest' ? `chest|${chestTier}` : kind;
     const hit = this.pickupCache.get(key);
     if (hit) return hit;
@@ -2278,6 +2426,10 @@ export class PixiTextureBank {
         g.lineTo(0, -1);
         g.closePath();
         g.fill();
+      });
+    } else if (kind === 'rtx_4090ti') {
+      entry = bake(56, (g) => {
+        drawRtx4090TiBody(g);
       });
     } else {
       // chest
@@ -3022,6 +3174,10 @@ export class PixiTextureBank {
     this.customBossImages.clear();
     this.customBossTextures.clear();
     this.customBossFlashTextures.clear();
+    this.eventManifestUrls.clear();
+    this.customEventImages.clear();
+    this.customEventTextures.clear();
+    this.santaJensenFallback = null;
     this.decalTextures = null;
     this.fogTexture = null;
   }

@@ -62,6 +62,14 @@ function loadCloudAutoSyncPref(): boolean {
   }
 }
 
+function resolveAssetPath(baseUrl: string, rawPath: string): string {
+  if (/^https?:\/\//i.test(rawPath) || rawPath.startsWith('/')) {
+    return rawPath;
+  }
+  const clean = rawPath.replace(/^\.?\//, '');
+  return `${baseUrl}${clean}`;
+}
+
 export const App: React.FC = () => {
   const [save, setSave] = useState<SaveData>(() => loadSave());
   const saveRef = useRef<SaveData>(save);
@@ -91,6 +99,14 @@ export const App: React.FC = () => {
   const cloudAutoSyncRef = useRef<boolean>(cloudAutoSync);
   cloudAutoSyncRef.current = cloudAutoSync;
 
+  const screenRef = useRef<ScreenMode>(screen);
+  screenRef.current = screen;
+  const audioUnlockedRef = useRef<boolean>(false);
+
+  const [lobbyBgUrl, setLobbyBgUrl] = useState<string | null>(null);
+  const [lobbyBgLoaded, setLobbyBgLoaded] = useState<boolean>(false);
+  const [lobbyBgHidden, setLobbyBgHidden] = useState<boolean>(false);
+
   const account = useMemo(() => getAccountProgress(save), [save]);
 
   const reduceEffects = Boolean(save.settings.reduceEffects);
@@ -111,14 +127,71 @@ export const App: React.FC = () => {
     }
   }, [save, selectedStageId, selectedMode]);
 
-  // Clear reveal flags once the player leaves the setup screen after seeing them.
+  // Clear reveal flags once the player leaves the setup screen after seeing them,
+  // and resume atmospheric Lobby BGM when returning from gameplay to menu/setup.
   const prevScreen = useRef<ScreenMode>(screen);
   useEffect(() => {
-    if (prevScreen.current === 'setup' && screen !== 'setup' && freshUnlocks.size > 0) {
+    const previous = prevScreen.current;
+    if (previous === 'setup' && screen !== 'setup' && freshUnlocks.size > 0) {
       setFreshUnlocks(new Set());
+    }
+    if (screen !== 'playing' && (previous === 'playing' || audioUnlockedRef.current)) {
+      bgmEngine.playLobby();
     }
     prevScreen.current = screen;
   }, [screen, freshUnlocks]);
+
+  // One-shot global user gesture listener to unlock Web Audio & start Lobby BGM cleanly
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleFirstGesture = () => {
+      window.removeEventListener('pointerdown', handleFirstGesture, true);
+      window.removeEventListener('keydown', handleFirstGesture, true);
+      audioUnlockedRef.current = true;
+      bgmEngine.unlock();
+      if (screenRef.current !== 'playing') {
+        bgmEngine.playLobby();
+      }
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture, true);
+      window.removeEventListener('keydown', handleFirstGesture, true);
+    };
+  }, []);
+
+  // Load optional gothic lobby backdrop via manifest (zero 404s, instant 1-line hot-swap)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    let cancelled = false;
+    const rawBase = import.meta.env.BASE_URL ?? '/';
+    const baseUrl = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+    const manifestUrl = `${baseUrl}arena/lobby_manifest.json`;
+
+    void fetch(manifestUrl, { cache: 'no-cache' })
+      .then(async (res) => {
+        if (!res.ok || cancelled) return;
+        const text = await res.text();
+        if (!text.trim().startsWith('{')) return;
+        const parsed = JSON.parse(text) as { lobbyBg?: string | null };
+        if (cancelled) return;
+        if (typeof parsed.lobbyBg === 'string' && parsed.lobbyBg.trim().length > 0) {
+          setLobbyBgLoaded(false);
+          setLobbyBgHidden(false);
+          setLobbyBgUrl(resolveAssetPath(baseUrl, parsed.lobbyBg.trim()));
+        } else {
+          setLobbyBgUrl(null);
+        }
+      })
+      .catch(() => {
+        // Gracefully keep pure CSS starry cathedral gradient
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync audio & BGM engines with persisted settings
   useEffect(() => {
@@ -375,7 +448,31 @@ export const App: React.FC = () => {
           reduceEffects ? 'fx-reduced' : ''
         }`}
       >
-        {screen !== 'playing' && <div className="starfield-layer" aria-hidden="true" />}
+        {screen !== 'playing' && (
+          <>
+            <div
+              className={`lobby-bg-layer ${screen === 'setup' ? 'lobby-bg-layer--setup' : ''}`}
+              aria-hidden="true"
+            >
+              {lobbyBgUrl && !lobbyBgHidden && (
+                <img
+                  className={`lobby-bg-layer__img ${
+                    lobbyBgLoaded ? 'lobby-bg-layer__img--ready' : ''
+                  }`}
+                  src={lobbyBgUrl}
+                  alt=""
+                  decoding="async"
+                  onLoad={() => setLobbyBgLoaded(true)}
+                  onError={() => setLobbyBgHidden(true)}
+                />
+              )}
+              <div className="lobby-bg-layer__vignette" />
+              <div className="lobby-bg-layer__stars" />
+              <div className="lobby-bg-layer__crest-glow" />
+            </div>
+            <div className="starfield-layer" aria-hidden="true" />
+          </>
+        )}
 
         {screen !== 'playing' && (
           <TopBar
@@ -472,6 +569,7 @@ export const App: React.FC = () => {
         {showTalentsModal && (
           <TalentShopModal
             save={save}
+            account={account}
             onBuyTalent={handleBuyTalent}
             onRefundAll={handleRefundAll}
             onClose={() => setShowTalentsModal(false)}

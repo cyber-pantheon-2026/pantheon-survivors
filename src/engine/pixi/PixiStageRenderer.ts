@@ -222,6 +222,10 @@ export class PixiGameRenderer {
   private propLayer!: Container;
   private merchantBadgeSprite!: Sprite;
   private merchantPromptSprite!: Sprite;
+  private santaJensenSprite!: Sprite;
+  private lastSantaX = Number.NaN;
+  private santaFacing = 1;
+  private santaDustAccum = 0;
   private merchantPromptTex: Texture | null = null;
   private merchantPromptSource: CanvasSource | null = null;
   private enemyLayer!: Container;
@@ -456,6 +460,9 @@ export class PixiGameRenderer {
     this.merchantPromptSprite = new Sprite(this.merchantPromptTex ?? Texture.EMPTY);
     this.merchantPromptSprite.anchor.set(0.5, 0.5);
     this.merchantPromptSprite.visible = false;
+    this.santaJensenSprite = new Sprite(Texture.EMPTY);
+    this.santaJensenSprite.anchor.set(0.5, 0.5);
+    this.santaJensenSprite.visible = false;
     this.enemyLayer = new Container();
     this.playerSprite = new Sprite(Texture.EMPTY);
     this.playerSprite.anchor.set(0.5, 1);
@@ -482,6 +489,7 @@ export class PixiGameRenderer {
       this.projectileLayer,
       this.enemyProjLayer,
       this.worldFxGfx,
+      this.santaJensenSprite,
       this.merchantPromptSprite
     );
     this.shakeRoot.addChild(this.worldLayer);
@@ -849,11 +857,21 @@ export class PixiGameRenderer {
       if (world) {
         this.renderHazardsGround(groundGfx, world.hazards, time, textures, nextGroundGlow);
         this.renderTelegraphs(groundGfx, world.telegraphs, time);
-        this.renderEventObjects(groundGfx, world.eventObjects, time, textures, nextGroundGlow);
+        this.renderEventObjects(
+          groundGfx,
+          worldGfx,
+          world.eventObjects,
+          time,
+          safeDt,
+          textures,
+          nextGroundGlow,
+          nextShadow
+        );
         this.renderMerchantShrine(groundGfx, world.merchantShrine, time, textures, nextGroundGlow);
       } else {
         this.merchantBadgeSprite.visible = false;
         this.merchantPromptSprite.visible = false;
+        this.santaJensenSprite.visible = false;
       }
 
       // 4) Sanctuary aura & ground effects (meteor zones, pulses, frost nova, gravity vortex, ultimates)
@@ -1781,12 +1799,20 @@ export class PixiGameRenderer {
   // ------------------------------------------------------------------ Event Objects
   private renderEventObjects(
     g: Graphics,
+    worldGfx: Graphics,
     list: EventObjectState[] | undefined,
     time: number,
+    dt: number,
     textures: PixiTextureBank,
-    nextGlow: () => Sprite | null
+    nextGlow: () => Sprite | null,
+    nextShadow: () => Sprite | null
   ): void {
-    if (!list || list.length === 0) return;
+    let sawSanta = false;
+    if (!list || list.length === 0) {
+      this.santaJensenSprite.visible = false;
+      this.lastSantaX = Number.NaN;
+      return;
+    }
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
       if (!validPoint(o.x, o.y)) continue;
@@ -1794,7 +1820,106 @@ export class PixiGameRenderer {
       const colHex = parseHexColor(o.color, 0xfde68a);
       const p = Math.max(0, Math.min(1, o.progress));
 
-      if (o.kind === 'charge_shrine') {
+      if (o.kind === 'santa_jensen_drop') {
+        sawSanta = true;
+        if (Number.isFinite(this.lastSantaX)) {
+          const dx = o.x - this.lastSantaX;
+          if (Math.abs(dx) > 0.15) this.santaFacing = dx > 0 ? 1 : -1;
+        }
+        this.lastSantaX = o.x;
+
+        // Ground shadow beneath flying sleigh
+        const sh = nextShadow();
+        if (sh) {
+          sh.visible = true;
+          sh.texture = textures.contactShadow;
+          sh.x = o.x;
+          sh.y = o.y + 48;
+          sh.width = 82;
+          sh.height = 20;
+          sh.alpha = 0.42;
+        }
+
+        // Festive pulsing emerald sparkle glow behind sleigh
+        const pulse = 0.88 + 0.12 * Math.sin(time * 7);
+        const glow = nextGlow();
+        if (glow) {
+          glow.visible = true;
+          glow.texture = textures.whiteGlow64;
+          glow.x = o.x;
+          glow.y = o.y;
+          glow.width = 160 * pulse;
+          glow.height = 128 * pulse;
+          glow.tint = 0x22c55e;
+          glow.alpha = 0.58;
+          glow.rotation = 0;
+        }
+        const goldGlow = nextGlow();
+        if (goldGlow) {
+          goldGlow.visible = true;
+          goldGlow.texture = textures.whiteGlow64;
+          goldGlow.x = o.x - this.santaFacing * 28;
+          goldGlow.y = o.y + 6;
+          goldGlow.width = 92 * pulse;
+          goldGlow.height = 68 * pulse;
+          goldGlow.tint = 0xfde047;
+          goldGlow.alpha = 0.34;
+          goldGlow.rotation = 0;
+        }
+
+        // Santa Jensen sleigh sprite (custom manifest art or crisp procedural sleigh)
+        const baked = textures.getSantaJensenTexture();
+        const sp = this.santaJensenSprite;
+        sp.visible = true;
+        if (sp.texture !== baked.texture) sp.texture = baked.texture;
+        sp.x = o.x;
+        sp.y = o.y + Math.sin(time * 6.5) * 3;
+        const baseScaleX = baked.w / Math.max(1, baked.texture.width);
+        const baseScaleY = baked.h / Math.max(1, baked.texture.height);
+        sp.scale.set(this.santaFacing * baseScaleX, baseScaleY);
+        sp.rotation = Math.sin(time * 3.5) * 0.08 * this.santaFacing;
+        sp.alpha = 1;
+        sp.tint = 0xffffff;
+
+        // Trailing golden-green festive stardust behind sleigh
+        const trailDir = -this.santaFacing;
+        for (let k = 0; k < 8; k++) {
+          const u = (time * 2.5 + k / 8) % 1;
+          const sx = o.x + trailDir * (34 + u * 96);
+          const sy = o.y + Math.sin(k * 3.7 + time * 8) * 16 + u * 8;
+          const sr = 5.5 * (1 - u) + 1.4;
+          const col = k % 2 === 0 ? 0x4ade80 : 0xfde047;
+          const alpha = (1 - u) * 0.92;
+          worldGfx
+            .moveTo(sx, sy - sr)
+            .lineTo(sx + sr * 0.35, sy - sr * 0.35)
+            .lineTo(sx + sr, sy)
+            .lineTo(sx + sr * 0.35, sy + sr * 0.35)
+            .lineTo(sx, sy + sr)
+            .lineTo(sx - sr * 0.35, sy + sr * 0.35)
+            .lineTo(sx - sr, sy)
+            .lineTo(sx - sr * 0.35, sy - sr * 0.35)
+            .closePath()
+            .fill({ color: col, alpha });
+        }
+
+        // Gentle GPU stardust trail emission
+        this.santaDustAccum += dt;
+        if (this.santaDustAccum >= 0.05 && this.particles) {
+          this.santaDustAccum = 0;
+          this.particles.emit(
+            o.x + trailDir * 38,
+            o.y + 8,
+            2,
+            Math.random() < 0.6 ? 0x4ade80 : 0xfde047,
+            18,
+            65,
+            0.35,
+            0.75,
+            6
+          );
+        }
+      } else if (o.kind === 'charge_shrine') {
         g.ellipse(o.x, o.y, R, R * 0.6).fill({ color: colHex, alpha: o.active ? 0.2 : 0.1 });
         g.ellipse(o.x, o.y, R, R * 0.6).stroke({
           width: 2,
@@ -1849,6 +1974,10 @@ export class PixiGameRenderer {
           glow.rotation = 0;
         }
       }
+    }
+    if (!sawSanta) {
+      this.santaJensenSprite.visible = false;
+      this.lastSantaX = Number.NaN;
     }
   }
 
@@ -2138,11 +2267,41 @@ export class PixiGameRenderer {
       let scale = 1;
       if (p.kind === 'gold' || p.kind === 'nova_bomb' || p.kind === 'buff_frenzy') {
         scale = 0.92 + 0.08 * Math.sin(time * 6 + p.bobPhase);
+      } else if (p.kind === 'rtx_4090ti') {
+        scale = 0.94 + 0.09 * Math.sin(time * 7 + p.bobPhase);
       }
       sp.width = baked.w * scale;
       sp.height = baked.h * scale;
 
-      if (p.kind === 'chest') {
+      if (p.kind === 'rtx_4090ti') {
+        const pulse = 0.82 + 0.18 * Math.sin(time * 6 + p.id);
+        const beam = nextGlow();
+        if (beam) {
+          const bh = 210;
+          beam.visible = true;
+          beam.texture = textures.whiteBeam;
+          beam.x = p.x;
+          beam.y = py - bh * 0.5 + 4;
+          beam.width = 30;
+          beam.height = bh;
+          beam.tint = 0x22c55e;
+          beam.alpha = 0.36 * pulse;
+          beam.rotation = 0;
+        }
+        const glow = nextGlow();
+        if (glow) {
+          const gr = 42 * pulse;
+          glow.visible = true;
+          glow.texture = textures.whiteGlow64;
+          glow.x = p.x;
+          glow.y = py;
+          glow.width = gr * 2;
+          glow.height = gr * 2;
+          glow.tint = 0x4ade80;
+          glow.alpha = 0.72 * pulse;
+          glow.rotation = 0;
+        }
+      } else if (p.kind === 'chest') {
         const style = CHEST_TIER_COLOR[tier] ?? CHEST_TIER_COLOR.common;
         const big = tier === 'legendary' || tier === 'epic';
         const pulse = 0.8 + 0.2 * Math.sin(time * 5 + p.id);
@@ -2684,6 +2843,56 @@ export class PixiGameRenderer {
       const pulse = 1 + 0.08 * Math.sin(time * 12);
       g.circle(p.x, p.y, 34 * pulse).stroke({ width: 2.4, color: 0xfb923c, alpha: 0.72 });
       g.circle(p.x, p.y, 28 * pulse).stroke({ width: 1.4, color: 0xfef08a, alpha: 0.55 });
+    }
+
+    // RTX 4090Ti Overclock glowing emerald rotating ring around player
+    const ocTimer = state.overclockTimer ?? 0;
+    if (ocTimer > 0) {
+      const fade = Math.min(1, ocTimer * 1.5);
+      const pulse = 1 + 0.055 * Math.sin(time * 10);
+      const outerR = 39 * pulse;
+      const innerR = 31 * pulse;
+      // Soft emerald halo base
+      g.circle(p.x, p.y, outerR + 4).fill({ color: 0x22c55e, alpha: 0.13 * fade });
+      // Outer rotating emerald circuit arcs (6 segments clockwise)
+      const rotOuter = time * 2.8;
+      for (let k = 0; k < 6; k++) {
+        const a0 = rotOuter + (k * TAU) / 6;
+        g.moveTo(p.x + Math.cos(a0) * outerR, p.y + Math.sin(a0) * outerR)
+          .arc(p.x, p.y, outerR, a0, a0 + 0.68)
+          .stroke({
+            width: 3,
+            color: 0x22c55e,
+            alpha: 0.92 * fade,
+            cap: 'round',
+          });
+      }
+      // Inner counter-rotating lime-emerald arcs (4 segments)
+      const rotInner = -time * 3.6;
+      for (let k = 0; k < 4; k++) {
+        const a0 = rotInner + (k * TAU) / 4;
+        g.moveTo(p.x + Math.cos(a0) * innerR, p.y + Math.sin(a0) * innerR)
+          .arc(p.x, p.y, innerR, a0, a0 + 0.95)
+          .stroke({
+            width: 1.8,
+            color: 0x86efac,
+            alpha: 0.78 * fade,
+            cap: 'round',
+          });
+      }
+      // 4 orbiting bright emerald diamond overclock nodes
+      for (let k = 0; k < 4; k++) {
+        const a = time * 3.4 + (k * TAU) / 4;
+        const nx = p.x + Math.cos(a) * outerR;
+        const ny = p.y + Math.sin(a) * outerR;
+        g.moveTo(nx, ny - 5.5)
+          .lineTo(nx + 4.5, ny)
+          .lineTo(nx, ny + 5.5)
+          .lineTo(nx - 4.5, ny)
+          .closePath()
+          .fill({ color: 0xdcfce7, alpha: 0.95 * fade })
+          .stroke({ width: 1.4, color: 0x22c55e, alpha: fade });
+      }
     }
 
     // Aegis Mirrors orbiting shield charges
@@ -3628,6 +3837,8 @@ export class PixiGameRenderer {
       if (p.kind === 'chest') {
         const style = CHEST_TIER_COLOR[p.chestTier ?? 'common'] ?? CHEST_TIER_COLOR.common;
         drawPtr(p.x, p.y, parseHexColor(style.trim, 0xf7dfa4), 0x581c87, 'chest');
+      } else if (p.kind === 'rtx_4090ti') {
+        drawPtr(p.x, p.y, 0x4ade80, 0x052e16, 'event');
       }
     }
     const ne = state.enemyCount ?? state.enemies.length;

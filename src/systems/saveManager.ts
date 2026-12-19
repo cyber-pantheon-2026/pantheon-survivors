@@ -218,7 +218,33 @@ function createDefaultTalents(): Record<TalentId, number> {
     cooldown: 0,
     armor: 0,
     revival: 0,
+    lv_crit_mastery: 0,
+    lv_flat_power: 0,
+    lv_area_domain: 0,
+    lv_xp_wisdom: 0,
+    lv_overdrive_haste: 0,
+    lv_pantheon_apex: 0,
   };
+}
+
+function sanitizeTalents(raw: unknown): Record<TalentId, number> {
+  const talents = createDefaultTalents();
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rawTalents = raw as Record<string, unknown>;
+    for (const def of TALENTS) {
+      const rank = toSafeInt(rawTalents[def.id], 0, 0);
+      talents[def.id] = Math.min(def.maxRank, rank);
+    }
+  }
+  return talents;
+}
+
+function mergeTalents(
+  local: Record<TalentId, number> | undefined,
+  remote: Record<TalentId, number> | undefined,
+  preferRemote: boolean,
+): Record<TalentId, number> {
+  return sanitizeTalents(preferRemote ? remote : local);
 }
 
 function getDefaultUnlockedCharacters(): CharacterId[] {
@@ -505,14 +531,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
   }
 
   // Talents
-  const talents = createDefaultTalents();
-  if (obj.talents && typeof obj.talents === 'object' && !Array.isArray(obj.talents)) {
-    const rawTalents = obj.talents as Record<string, unknown>;
-    for (const def of TALENTS) {
-      const rank = toSafeInt(rawTalents[def.id], 0, 0);
-      talents[def.id] = Math.min(def.maxRank, rank);
-    }
-  }
+  const talents = sanitizeTalents(obj.talents);
 
   // Stage Records
   const stageRecords: Record<string, StageClearRecord> = {};
@@ -665,7 +684,11 @@ export function persistSave(save: SaveData): void {
 export function purchaseTalent(save: SaveData, talentId: TalentId): SaveData {
   const def = TALENTS.find((t) => t.id === talentId);
   if (!def) return save;
-  const currentRank = save.talents[talentId] ?? 0;
+  if (getAccountProgress(save).level < (def.requiredAccountLevel ?? 1)) {
+    return save;
+  }
+  const currentTalents = sanitizeTalents(save.talents);
+  const currentRank = currentTalents[talentId] ?? 0;
   if (currentRank >= def.maxRank) return save;
 
   const cost = getTalentCost(def, currentRank);
@@ -676,7 +699,7 @@ export function purchaseTalent(save: SaveData, talentId: TalentId): SaveData {
     updatedAt: Date.now(),
     gold: save.gold - cost,
     talents: {
-      ...save.talents,
+      ...currentTalents,
       [talentId]: currentRank + 1,
     },
   };
@@ -1084,9 +1107,11 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     ]),
   );
 
-  const chosenTalents = preferRemoteWallet
-    ? { ...remote.talents }
-    : { ...local.talents };
+  const chosenTalents = mergeTalents(
+    local.talents,
+    remote.talents,
+    preferRemoteWallet,
+  );
   const chosenGold = preferRemoteWallet ? remote.gold : local.gold;
   const mergedShop = mergeShopState(local.shop, remote.shop);
   const mergedAccount = mergeAccountProgress(local.account, remote.account);

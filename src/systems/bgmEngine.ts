@@ -9,7 +9,62 @@ import {
 const DEFAULT_BGM_VOLUME = 0.45;
 const CROSSFADE_SEC = 1.2;
 const INITIAL_FADE_IN_SEC = 0.55;
+const LOBBY_FADE_IN_SEC = 0.95;
 const TOTAL_STEPS_PER_LOOP = 64; // 4 bars of 16th notes in 4/4
+const LOBBY_TRACK_ID = 'lobby';
+
+/**
+ * Dreamy dark-baroque celestial harp & warm pad loop (90 BPM, D minor)
+ * used on the Main Menu and Setup screens when no external `"lobby"` track
+ * is listed in `public/audio/bgm/manifest.json`.
+ */
+const LOBBY_SCORE: BgmScoreDef = {
+  id: LOBBY_TRACK_ID,
+  stageId: 'stage_1_twilight_cathedral',
+  slot: 1,
+  isBoss: false,
+  title: {
+    'zh-TW': '萬神殿星穹前廳',
+    en: 'Celestial Cathedral Vestibule',
+    ja: '星穹パンテオンの前庭',
+  },
+  audioFile: 'audio/bgm/lobby.ogg',
+  scale: ['D4', 'E4', 'F4', 'G4', 'A4', 'Bb4', 'C5', 'D5', 'E5', 'F5', 'A5'],
+  bpm: 90,
+  chordProg: [
+    ['D3', 'F3', 'A3', 'E4'],
+    ['Bb2', 'D3', 'F3', 'A3'],
+    ['G2', 'Bb2', 'D3', 'A3'],
+    ['A2', 'C#3', 'E3', 'G3'],
+  ],
+  melody: [
+    'A4', null, null, 'F4', 'E4', null, 'D4', null,
+    null, 'F4', 'A4', null, 'G4', null, 'F4', null,
+    'D5', null, 'C5', null, 'Bb4', null, 'A4', null,
+    'G4', null, 'E4', null, 'A4', null, null, null,
+  ],
+  bass: [
+    'D2', null, null, null, null, null, 'A2', null,
+    'Bb1', null, null, null, null, null, 'F2', null,
+    'G1', null, null, null, null, null, 'D2', null,
+    'A1', null, null, null, 'E2', null, null, null,
+  ],
+  arp: [0, 1, 2, 3, 2, 1, 3, 2],
+  drumPattern: {
+    kick: [],
+    snare: [],
+    hat: [],
+  },
+  leadSynth: 'bell',
+  padFilterHz: 900,
+};
+
+const LOBBY_HARP_VOICINGS: readonly (readonly string[])[] = [
+  ['D4', 'F4', 'A4', 'E5', 'A4', 'F4', 'D5', 'A4'],
+  ['Bb3', 'D4', 'F4', 'A4', 'D5', 'A4', 'F4', 'D4'],
+  ['G3', 'Bb3', 'D4', 'A4', 'Bb4', 'A4', 'D4', 'Bb3'],
+  ['A3', 'C#4', 'E4', 'A4', 'G4', 'E4', 'C#4', 'E4'],
+];
 
 type BgmListener = (track: BgmTrackInfo | null) => void;
 
@@ -161,6 +216,61 @@ export class BgmEngine {
       }
     } catch {
       // Silently ignore when AudioContext cannot start
+    }
+  }
+
+  /**
+   * Starts atmospheric Lobby BGM (Main Menu / Setup screens).
+   * - Checks `manifest.json` for a `"lobby"` track key (Lyria 3.5 / Flow Music).
+   * - Falls back cleanly to a dreamy 90 BPM D-minor celestial harp & warm pad synth.
+   * - Idempotent: calling while lobby BGM is already active is a safe no-op.
+   */
+  public playLobby(): void {
+    // Trigger optional non-blocking manifest check once
+    this.checkManifestOnce();
+
+    const alreadyPlayingLobby =
+      this.isPlaying &&
+      !this.paused &&
+      this.activeStageId === null &&
+      this.currentTrack?.id === LOBBY_TRACK_ID;
+
+    if (alreadyPlayingLobby) {
+      if (typeof window !== 'undefined' && this.ensureAudioGraph()) {
+        if (Tone.getContext().state === 'running') {
+          if (this.usingFilePlayer && this.filePlayer) {
+            if (this.filePlayer.loaded && this.filePlayer.state !== 'started') {
+              this.resumeActiveAudio(0.45);
+            }
+          } else if (Tone.getTransport().state !== 'started') {
+            this.resumeActiveAudio(0.45);
+          }
+        }
+      }
+      return;
+    }
+
+    const wasPlaying = this.isPlaying;
+    const trackChanged = !this.currentTrack || this.currentTrack.id !== LOBBY_TRACK_ID;
+
+    this.activeStageId = null;
+    this.currentTrack = LOBBY_SCORE;
+    this.isPlaying = true;
+    this.paused = false;
+
+    if (trackChanged || !wasPlaying) {
+      this.notifySubscribers();
+    }
+
+    if (typeof window === 'undefined') return;
+    if (!this.ensureAudioGraph()) return;
+
+    if (wasPlaying && trackChanged) {
+      this.crossfadeTo(LOBBY_SCORE);
+    } else if (wasPlaying && !trackChanged && this.activeSynthScore?.id === LOBBY_TRACK_ID) {
+      this.resumeActiveAudio(0.45);
+    } else {
+      this.startFreshTrack(LOBBY_SCORE, LOBBY_FADE_IN_SEC);
     }
   }
 
@@ -558,14 +668,63 @@ export class BgmEngine {
       const transport = Tone.getTransport();
       transport.bpm.value = score.bpm;
 
+      const isLobby = score.id === LOBBY_TRACK_ID;
+
       // Update pad filter cutoff for stage/intensity warmth
       if (this.padFilter) {
         this.padFilter.frequency.value = score.padFilterHz;
       }
 
-      // Tailor bass timbre slightly by stage mood
+      // Balance mixer & atmosphere send between dreamy lobby vs punchy combat
+      if (this.padGain) {
+        this.padGain.gain.value = isLobby ? 0.27 : 0.24;
+      }
+      if (this.leadGain) {
+        this.leadGain.gain.value = isLobby ? 0.21 : 0.32;
+      }
+      if (this.arpGain) {
+        this.arpGain.gain.value = isLobby ? 0.25 : 0.14;
+      }
+      if (this.bassGain) {
+        this.bassGain.gain.value = isLobby ? 0.18 : 0.4;
+      }
+      if (this.delayFx) {
+        this.delayFx.feedback.value = isLobby ? 0.36 : 0.24;
+        this.delayFx.wet.value = isLobby ? 0.34 : 0.2;
+      }
+
+      if (this.arpSynth) {
+        if (isLobby) {
+          this.arpSynth.set({
+            oscillator: { type: 'sine' },
+            envelope: {
+              attack: 0.008,
+              decay: 0.46,
+              sustain: 0.05,
+              release: 0.95,
+            },
+          });
+        } else {
+          this.arpSynth.set({
+            oscillator: { type: 'triangle' },
+            envelope: {
+              attack: 0.004,
+              decay: 0.14,
+              sustain: 0.04,
+              release: 0.18,
+            },
+          });
+        }
+      }
+
+      // Tailor bass timbre slightly by stage mood (or warm cello drone for lobby)
       if (this.bassSynth) {
-        if (score.stageId === 'stage_3_abyssal_trench') {
+        if (isLobby) {
+          this.bassSynth.set({
+            oscillator: { type: 'triangle' },
+            filterEnvelope: { baseFrequency: 72, octaves: 1.35 },
+          });
+        } else if (score.stageId === 'stage_3_abyssal_trench') {
           this.bassSynth.set({
             oscillator: { type: 'triangle' },
             filterEnvelope: { baseFrequency: 78, octaves: 2.0 },
@@ -583,7 +742,20 @@ export class BgmEngine {
         }
       }
 
-      this.applyLeadVoicePreset(score.leadSynth);
+      if (isLobby && this.fmLead && this.leadFilter) {
+        // Soft celestial celesta / harp-bell harmonics for Lobby BGM
+        this.leadFilter.frequency.value = 3400;
+        this.fmLead.set({
+          harmonicity: 2.0,
+          modulationIndex: 3.4,
+          oscillator: { type: 'sine' },
+          modulation: { type: 'sine' },
+          envelope: { attack: 0.012, decay: 0.85, sustain: 0.08, release: 1.45 },
+          modulationEnvelope: { attack: 0.01, decay: 0.45, sustain: 0.06, release: 0.65 },
+        });
+      } else {
+        this.applyLeadVoicePreset(score.leadSynth);
+      }
     } catch {
       // ignore
     }
@@ -907,6 +1079,7 @@ export class BgmEngine {
     const barIndex = Math.floor(step / 16) % Math.max(1, score.chordProg.length);
     const stepInBar = step % 16;
     const macroPhase = (this.loopCount - 1) & 3; // 0..3 subtle 16-bar evolution
+    const isLobby = score.id === LOBBY_TRACK_ID;
 
     // 1. Warm filtered chord pad on the downbeat of each bar
     if (stepInBar === 0 && this.padSynth) {
@@ -921,7 +1094,7 @@ export class BgmEngine {
               0.25,
             );
           }
-          this.padSynth.triggerAttackRelease(chord, '1m', time, 0.42);
+          this.padSynth.triggerAttackRelease(chord, '1m', time, isLobby ? 0.36 : 0.42);
         } catch {
           // ignore
         }
@@ -936,9 +1109,16 @@ export class BgmEngine {
       if (score.melody.length > 0) {
         const note = score.melody[eighthIndex % score.melody.length];
         if (note) {
-          const velocity = stepInBar % 4 === 0 ? 0.72 : 0.56;
-          const duration =
-            score.leadSynth === 'choir' || score.leadSynth === 'organ'
+          const velocity = isLobby
+            ? stepInBar % 4 === 0
+              ? 0.48
+              : 0.36
+            : stepInBar % 4 === 0
+              ? 0.72
+              : 0.56;
+          const duration = isLobby
+            ? '2n'
+            : score.leadSynth === 'choir' || score.leadSynth === 'organ'
               ? '4n'
               : score.leadSynth === 'bell'
                 ? '4n.'
@@ -959,9 +1139,18 @@ export class BgmEngine {
       if (score.bass.length > 0 && this.bassSynth) {
         const bassNote = score.bass[eighthIndex % score.bass.length];
         if (bassNote) {
-          const bassVel = stepInBar === 0 || stepInBar === 8 ? 0.85 : 0.68;
+          const bassVel = isLobby
+            ? 0.44
+            : stepInBar === 0 || stepInBar === 8
+              ? 0.85
+              : 0.68;
           try {
-            this.bassSynth.triggerAttackRelease(bassNote, '8n', time, bassVel);
+            this.bassSynth.triggerAttackRelease(
+              bassNote,
+              isLobby ? '2n' : '8n',
+              time,
+              bassVel,
+            );
           } catch {
             // ignore
           }
@@ -969,19 +1158,35 @@ export class BgmEngine {
       }
     }
 
-    // 3. Arpeggiator texture (runs on 16th notes for energetic tracks, 8th notes for slower ones)
+    // 3. Arpeggiator / Celestial Harp texture
     if (this.arpSynth && score.arp.length > 0 && score.scale.length > 0) {
-      const arpOn16th = score.bpm >= 120 || score.isBoss;
-      if (arpOn16th || step % 2 === 0) {
-        const arpStep = arpOn16th ? step : Math.floor(step / 2);
-        const degree = score.arp[arpStep % score.arp.length];
-        const scaleNote = score.scale[Math.abs(degree) % score.scale.length];
-        if (scaleNote) {
-          const arpVel = macroPhase === 1 || macroPhase === 3 ? 0.32 : 0.24;
-          try {
-            this.arpSynth.triggerAttackRelease(scaleNote, '16n', time, arpVel);
-          } catch {
-            // ignore
+      if (isLobby) {
+        if (step % 2 === 0) {
+          const barVoicing = LOBBY_HARP_VOICINGS[barIndex % LOBBY_HARP_VOICINGS.length];
+          const eighthInBar = Math.floor(stepInBar / 2);
+          const harpNote = barVoicing?.[eighthInBar % barVoicing.length];
+          if (harpNote) {
+            const harpVel = eighthInBar === 0 ? 0.42 : eighthInBar % 2 === 0 ? 0.34 : 0.27;
+            try {
+              this.arpSynth.triggerAttackRelease(harpNote, '4n', time, harpVel);
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } else {
+        const arpOn16th = score.bpm >= 120 || score.isBoss;
+        if (arpOn16th || step % 2 === 0) {
+          const arpStep = arpOn16th ? step : Math.floor(step / 2);
+          const degree = score.arp[arpStep % score.arp.length];
+          const scaleNote = score.scale[Math.abs(degree) % score.scale.length];
+          if (scaleNote) {
+            const arpVel = macroPhase === 1 || macroPhase === 3 ? 0.32 : 0.24;
+            try {
+              this.arpSynth.triggerAttackRelease(scaleNote, '16n', time, arpVel);
+            } catch {
+              // ignore
+            }
           }
         }
       }
@@ -1137,12 +1342,25 @@ export class BgmEngine {
 
   private resolveManifestAudioUrl(score: BgmScoreDef): string | null {
     if (this.manifestFilesByKey.size === 0) return null;
-    return (
+    const direct =
       this.manifestFilesByKey.get(score.id) ??
       this.manifestFilesByKey.get(score.audioFile) ??
       this.manifestFilesByKey.get(basename(score.audioFile)) ??
-      null
-    );
+      null;
+    if (direct) return direct;
+
+    if (score.id === LOBBY_TRACK_ID) {
+      return (
+        this.manifestFilesByKey.get('bgm_lobby') ??
+        this.manifestFilesByKey.get('lobby.mp3') ??
+        this.manifestFilesByKey.get('lobby.wav') ??
+        this.manifestFilesByKey.get('lobby.m4a') ??
+        this.manifestFilesByKey.get('lobby.webm') ??
+        null
+      );
+    }
+
+    return null;
   }
 
   // =========================================================================

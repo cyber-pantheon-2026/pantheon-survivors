@@ -555,6 +555,7 @@ export class GameEngine {
   private shieldCharges = 0;
   private shieldRechargeTimer = 0;
   private frenzyTimer = 0;
+  private overclock4090Timer = 0;
   private magnetBoostTimer = 0;
   private chronoStartApplied = false;
   private statsCache: EffectiveStats | null = null;
@@ -813,6 +814,7 @@ export class GameEngine {
       joystick: this.joystick,
       sanctuaryAura: this.sanctuaryAura,
       screenFlash: this.screenFlash,
+      overclockTimer: 0,
       world: this.world,
     };
 
@@ -1216,7 +1218,8 @@ export class GameEngine {
     const ult = this.character.ultimate;
     if (!ult) return false;
 
-    this.ultimateCd = ult.cooldownSec;
+    const ultCdRed = clamp(this.talentBonuses.ultimateCdRed ?? 0, 0, 0.5);
+    this.ultimateCd = Math.max(4, ult.cooldownSec * (1 - ultCdRed));
     this.ultimateTriggerSeq += 1;
     this.emitHud();
     const stats = this.computeStats();
@@ -1939,29 +1942,49 @@ export class GameEngine {
     const overdriveProj = this.overdriveTimer > 0 ? 2 : 0;
     const magnetMul = this.magnetBoostTimer > 0 ? 2 : 1;
 
+    // Level-gated Talent bonuses (safely defaulted)
+    const talentFlatAttack = this.talentBonuses.flatAttackBonus ?? 0;
+    const talentCritChance = this.talentBonuses.critChanceBonus ?? 0;
+    const talentAreaMul = this.talentBonuses.areaMulBonus ?? 0;
+    const talentXpGain = this.talentBonuses.xpGainBonus ?? 0;
+    const talentBonusProj = this.talentBonuses.bonusProjectiles ?? 0;
+
+    // RTX 4090Ti Overclock 12s Mega Boost
+    const ocActive = this.overclock4090Timer > 0;
+    const ocFlatAtk = ocActive ? 20 : 0;
+    const ocMight = ocActive ? 0.35 : 0;
+    const ocCdMul = ocActive ? 0.72 : 1;
+    const ocMoveMul = ocActive ? 1.22 : 1;
+    const ocCrit = ocActive ? 0.25 : 0;
+
     this.statsCache = {
       maxHp:
         Math.round((base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) * (1 + passiveMaxHpMul)) +
         this.flatMaxHp +
         gearMaxHp,
-      flatAttack: this.flatAttack + gearFlatAttack,
+      flatAttack: this.flatAttack + gearFlatAttack + talentFlatAttack + ocFlatAtk,
       moveSpeed:
-        base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul +
-        this.flatSpeed +
-        gearMoveSpeed,
-      mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight + gearMightMul,
+        (base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul +
+          this.flatSpeed +
+          gearMoveSpeed) *
+        ocMoveMul,
+      mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight + gearMightMul + ocMight,
       armor: base.armor + this.talentBonuses.armor + this.flatArmor + gearArmor,
-      cooldownMul: Math.max(0.2, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul),
-      areaMul: base.areaMul + passiveAreaMul,
+      cooldownMul: Math.max(0.15, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul * ocCdMul),
+      areaMul: base.areaMul + passiveAreaMul + talentAreaMul,
       pickupRadius:
         base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul +
         this.flatPickup +
         gearPickupRadius,
       hpRegen: base.hpRegen + passiveHpRegen,
       goldGainMul: (1 + this.talentBonuses.goldGainMul + passiveGoldGain + gearGoldGainMul) * this.shopBonuses.goldRunMul,
-      xpGainMul: (1 + passiveXpGain + this.shopBonuses.startingXpBonus) * this.shopBonuses.xpRunMul,
-      projectileBonus: base.projectileBonus + overdriveProj,
-      critChance: clamp(passiveCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus + gearCritChance, 0, 0.85),
+      xpGainMul: (1 + passiveXpGain + talentXpGain + this.shopBonuses.startingXpBonus) * this.shopBonuses.xpRunMul,
+      projectileBonus: base.projectileBonus + overdriveProj + talentBonusProj,
+      critChance: clamp(
+        passiveCritChance + talentCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus + gearCritChance + ocCrit,
+        0,
+        0.95
+      ),
     };
     return this.statsCache;
   }
@@ -2434,6 +2457,10 @@ export class GameEngine {
     if (this.frenzyTimer > 0) {
       this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
       if (this.frenzyTimer === 0) this.statsCache = null;
+    }
+    if (this.overclock4090Timer > 0) {
+      this.overclock4090Timer = Math.max(0, this.overclock4090Timer - dt);
+      if (this.overclock4090Timer === 0) this.statsCache = null;
     }
     if (this.magnetBoostTimer > 0) {
       this.magnetBoostTimer = Math.max(0, this.magnetBoostTimer - dt);
@@ -3055,7 +3082,13 @@ export class GameEngine {
       spawnChest: (x, y, id) => this.spawnChestPickup(x, y, id),
       spawnPickup: (k, x, y, v) => {
         const val = k === 'gold' ? Math.max(1, Math.round(v * this.getStageGoldScale())) : v;
-        this.spawnPickup(k, x, y, val);
+        const spawned = this.spawnPickup(k, x, y, val, k === 'rtx_4090ti');
+        if (spawned && k === 'rtx_4090ti') {
+          soundEngine.playGold();
+          if (!this.reduceEffects) {
+            FxPresets.pickup(this.fx.particles, x, y, '#22c55e');
+          }
+        }
       },
       banner: (t, d) => this.showBanner(t, d),
       shake: (m) => this.addCameraShake(m),
@@ -4864,7 +4897,7 @@ export class GameEngine {
       const merged = this.mergeGemInto(x, y, value, this.pickups.length >= MAX_PICKUPS);
       if (merged) return merged;
     }
-    if (this.pickups.length >= MAX_PICKUPS && !force && kind !== 'chest') return null;
+    if (this.pickups.length >= MAX_PICKUPS && !force && kind !== 'chest' && kind !== 'rtx_4090ti') return null;
     const p = this.pickupPool.acquire();
     p.id = this.nextEntityId++;
     p.kind = kind;
@@ -4873,7 +4906,7 @@ export class GameEngine {
     p.value = value;
     p.bobPhase = this.rng() * Math.PI * 2;
     p.magnetized = false;
-    p.life = kind === 'chest' ? 9999 : 65;
+    p.life = kind === 'chest' ? 9999 : kind === 'rtx_4090ti' ? 90 : 65;
     p.chestId = undefined;
     p.chestTier = undefined;
     this.pickups.push(p);
@@ -5067,6 +5100,35 @@ export class GameEngine {
         L('⚡ 狂熱加速！移速與攻速 +35%（10秒）', '⚡ FRENZY HASTE! +35% Move & Attack Speed (10s)', '⚡ 狂乱加速！移動・攻撃速度 +35%（10秒）'),
         2.6
       );
+    } else if (p.kind === 'rtx_4090ti') {
+      const healed = Math.max(0, Math.round(this.maxHp - this.hp));
+      this.hp = this.maxHp;
+      this.overclock4090Timer = 12;
+      this.statsCache = null;
+      soundEngine.playChest();
+      soundEngine.playLevelUp();
+      this.pushEffect('revive_nova', this.playerX, this.playerY, 0, 280, Math.PI * 2, 0.6, '#22c55e', '#86efac');
+      this.fx.onShockwave(this.playerX, this.playerY, 280, '#22c55e');
+      this.triggerScreenFlash('#22c55e', 0.24);
+      if (!this.reduceEffects) {
+        FxPresets.pickup(this.fx.particles, this.playerX, this.playerY, '#22c55e');
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, '#4ade80', 18, 'star');
+      }
+      this.fx.damage.spawn(this.playerX, this.playerY - 28, healed || Math.round(this.maxHp), {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' FULL HP',
+        scale: 1.25,
+      });
+      this.showBanner(
+        {
+          'zh-TW': '🟢⚡ RTX 4090Ti 超頻啟動！滿血回復 ＋ 12秒全屬性暴增！',
+          en: '🟢⚡ RTX 4090Ti OVERCLOCK! Full HP + 12s Mega Boost!',
+          ja: '🟢⚡ RTX 4090Ti オーバークロック！HP全回復＋12秒超強化！',
+        },
+        3.2
+      );
+      this.emitHud();
     } else if (p.kind === 'chest') {
       this.openChest(p.chestId ?? 'common', p.x, p.y);
     }
@@ -5411,6 +5473,9 @@ export class GameEngine {
     const ts = this.timerState;
     const first = bosses[0];
     const activeBuffs: Array<{ id: string; icon: string; remainingSec: number; color: string }> = [];
+    if (this.overclock4090Timer > 0) {
+      activeBuffs.push({ id: 'overclock_4090', icon: '🟢⚡', remainingSec: this.overclock4090Timer, color: '#22c55e' });
+    }
     if (this.overdriveTimer > 0) {
       activeBuffs.push({ id: 'overdrive', icon: '✦⚡', remainingSec: this.overdriveTimer, color: '#FBBF24' });
     }
@@ -5428,6 +5493,7 @@ export class GameEngine {
     }
 
     const ult = this.character.ultimate;
+    const ultCdRed = clamp(this.talentBonuses.ultimateCdRed ?? 0, 0, 0.5);
     const ultimateHud: UltimateHudState | null = ult
       ? {
           id: ult.id,
@@ -5435,7 +5501,7 @@ export class GameEngine {
           icon: ult.icon,
           color: ult.color,
           accentColor: ult.accentColor,
-          cooldownSec: ult.cooldownSec,
+          cooldownSec: Math.max(4, ult.cooldownSec * (1 - ultCdRed)),
           remainingSec: this.ultimateCd,
           ready: this.ultimateCd <= 0,
           triggerSeq: this.ultimateTriggerSeq,
@@ -5565,6 +5631,7 @@ export class GameEngine {
       s.damageIndicator = null;
     }
     this.sanctuaryAura.pulsePhase = this.simTime;
+    s.overclockTimer = this.overclock4090Timer;
     if (this.pixiReady && this.pixi) {
       try {
         const ok = this.pixi.render(s, this.fx, dt);
@@ -5742,6 +5809,43 @@ export class GameEngine {
         this.emitHud();
         return def ? { id: def.id, kind: def.kind, name: def.name, durationSec: def.durationSec } : null;
       },
+      triggerSantaJensenEvent: () => {
+        let def = this.eventDirector.triggerEventById('ev_santa_jensen_drop', this.host);
+        if (!def) {
+          const fallbackDef: GameEventDef = {
+            id: 'ev_santa_jensen_drop',
+            kind: 'santa_jensen_drop',
+            stages: 'all',
+            name: L('聖誕黃仁勳灑 4090Ti！', 'Santa Jensen GPU Drop!', 'サンタ・ジェンスン 4090Ti投下！'),
+            description: L(
+              '聖誕黃仁勳駕著顯卡雪橇飛越戰場，沿途狂灑 RTX 4090Ti！快搶撿滿血超頻！',
+              'Santa Jensen glides overhead scattering glowing RTX 4090Ti GPUs — grab them for Full HP & Overclock!',
+              'サンタ・ジェンスンが戦場を滑空しRTX 4090Tiをばら撒く！拾って全回復＆オーバークロック！'
+            ),
+            icon: '🎅',
+            color: '#22c55e',
+            durationSec: 18,
+            weight: 3,
+            minElapsedSec: 45,
+            params: { count: 7, intervalSec: 2.1, speed: 120 },
+          };
+          this.eventDirector.start(fallbackDef, this.host);
+          def = fallbackDef;
+        }
+        this.emitHud();
+        return {
+          id: def.id,
+          kind: def.kind,
+          name: def.name,
+          durationSec: def.durationSec,
+          eventObjects: this.eventDirector.objects.map((o) => ({ ...o })),
+        };
+      },
+      spawnRtx4090Ti: () => {
+        const p = this.spawnPickup('rtx_4090ti', this.playerX + 72, this.playerY, 1, true);
+        this.emitHud();
+        return p ? { id: p.id, kind: p.kind, x: p.x, y: p.y } : null;
+      },
       getPlayerStatsSnapshot: () => this.getPlayerStatsSnapshot(),
       spawnStageBoss: () => {
         const firstMidId = this.content.campaign.midBossIds[0];
@@ -5799,6 +5903,7 @@ export class GameEngine {
         backend: this.pixiReady && this.pixi ? this.pixi.backend : 'canvas2d',
         ultimateCd: this.ultimateCd,
         ultimateTriggerSeq: this.ultimateTriggerSeq,
+        overclock4090Timer: this.overclock4090Timer,
         merchantNearby: this.isPlayerNearMerchant(),
         flatAttack: this.computeStats().flatAttack,
         runGold: this.goldCollected,

@@ -1,8 +1,9 @@
 import type { TalentDef, TalentId } from '../types/game';
 
-export const TALENTS: TalentDef[] = [
+export const BASE_TALENTS: TalentDef[] = [
   {
     id: 'maxHp',
+    tier: 'base',
     name: {
       'zh-TW': '星界生命鍛造',
       en: 'Astral Vitality',
@@ -25,6 +26,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'might',
+    tier: 'base',
     name: {
       'zh-TW': '萬神殿威能',
       en: 'Pantheon Might',
@@ -47,6 +49,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'moveSpeed',
+    tier: 'base',
     name: {
       'zh-TW': '星軌疾步',
       en: 'Starlight Stride',
@@ -69,6 +72,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'magnet',
+    tier: 'base',
     name: {
       'zh-TW': '引力星環',
       en: 'Graviton Magnet',
@@ -91,6 +95,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'goldGain',
+    tier: 'base',
     name: {
       'zh-TW': '皇室鑄幣術',
       en: 'Royal Minting',
@@ -113,6 +118,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'cooldown',
+    tier: 'base',
     name: {
       'zh-TW': '時序加速紋',
       en: 'Chrono Sigil',
@@ -135,6 +141,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'armor',
+    tier: 'base',
     name: {
       'zh-TW': '星金庇護',
       en: 'Celestial Aegis',
@@ -157,6 +164,7 @@ export const TALENTS: TalentDef[] = [
   },
   {
     id: 'revival',
+    tier: 'base',
     name: {
       'zh-TW': '星界不滅恩典',
       en: 'Astral Revival',
@@ -178,6 +186,155 @@ export const TALENTS: TalentDef[] = [
     },
   },
 ];
+
+export const LEVEL_TALENTS: TalentDef[] = [
+  {
+    id: 'lv_crit_mastery',
+    tier: 'level',
+    requiredAccountLevel: 2,
+    name: {
+      'zh-TW': '星辰狙擊',
+      en: 'Astral Precision',
+      ja: '星辰の狙撃',
+    },
+    description: {
+      'zh-TW': '永久提升所有攻擊的暴擊機率，讓毀滅性一擊更頻繁觸發。',
+      en: 'Permanently increases Critical Strike Chance across all attacks.',
+      ja: '全ての攻撃のクリティカル率を恒久的に上昇させる。',
+    },
+    icon: '🎯',
+    maxRank: 5,
+    baseCost: 280,
+    costStep: 220,
+    perRankLabel: {
+      'zh-TW': '+3% 暴擊率 / 級',
+      en: '+3% Crit Chance / rank',
+      ja: 'クリティカル率 +3% / ランク',
+    },
+  },
+  {
+    id: 'lv_flat_power',
+    tier: 'level',
+    requiredAccountLevel: 3,
+    name: {
+      'zh-TW': '超頻核心出力',
+      en: 'Overclocked Core',
+      ja: 'オーバークロック出力',
+    },
+    description: {
+      'zh-TW': '永久增加所有武器的基礎固定攻擊力，直接強化每次命中傷害。',
+      en: 'Permanently adds Base Flat Attack to every weapon strike.',
+      ja: '全武器の基礎固定攻撃力を恒久的に加算する。',
+    },
+    icon: '⚡',
+    maxRank: 5,
+    baseCost: 480,
+    costStep: 380,
+    perRankLabel: {
+      'zh-TW': '+4 基礎攻擊力 / 級',
+      en: '+4 Base Flat Attack / rank',
+      ja: '基礎攻撃力 +4 / ランク',
+    },
+  },
+  {
+    id: 'lv_area_domain',
+    tier: 'level',
+    requiredAccountLevel: 4,
+    name: {
+      'zh-TW': '星域擴張法則',
+      en: 'Astral Domain',
+      ja: '星域拡張の法則',
+    },
+    description: {
+      'zh-TW': '永久擴大所有武器與技能的攻擊範圍與判定面積。',
+      en: 'Permanently expands the attack area and AoE radius of all weapons.',
+      ja: '全武器・スキルの攻撃範囲と効果面積を恒久的に拡大する。',
+    },
+    icon: '🌌',
+    maxRank: 5,
+    baseCost: 720,
+    costStep: 560,
+    perRankLabel: {
+      'zh-TW': '+6% 攻擊範圍 / 級',
+      en: '+6% Attack Area / rank',
+      ja: '攻撃範囲 +6% / ランク',
+    },
+  },
+  {
+    id: 'lv_xp_wisdom',
+    tier: 'level',
+    requiredAccountLevel: 5,
+    name: {
+      'zh-TW': '阿卡西賢者典籍',
+      en: 'Akashic Wisdom',
+      ja: 'アカシックの叡智',
+    },
+    description: {
+      'zh-TW': '永久提升局內經驗晶石獲取量，加速成型終極流派。',
+      en: 'Permanently increases in-run XP gained from all gems and defeats.',
+      ja: '出撃中の経験値獲得量を恒久的に増加させ、ビルド構築を加速する。',
+    },
+    icon: '📘',
+    maxRank: 5,
+    baseCost: 1050,
+    costStep: 800,
+    perRankLabel: {
+      'zh-TW': '+8% 經驗獲取 / 級',
+      en: '+8% XP Gain / rank',
+      ja: '経験値獲得 +8% / ランク',
+    },
+  },
+  {
+    id: 'lv_overdrive_haste',
+    tier: 'level',
+    requiredAccountLevel: 7,
+    name: {
+      'zh-TW': '神速超載回路',
+      en: 'Overdrive Haste',
+      ja: 'オーバードライブ加速',
+    },
+    description: {
+      'zh-TW': '永久縮減必殺技冷卻時間，同時大幅加快戰場移動速度。',
+      en: 'Permanently reduces Ultimate cooldown while boosting movement speed.',
+      ja: '必殺技のクールダウンを短縮し、同時に移動速度を恒久強化する。',
+    },
+    icon: '⏱',
+    maxRank: 4,
+    baseCost: 1650,
+    costStep: 1250,
+    perRankLabel: {
+      'zh-TW': '-5% 必殺冷卻 & +5% 移動速度 / 級',
+      en: '-5% Ultimate CD & +5% Move Speed / rank',
+      ja: '必殺CD -5%・移動速度 +5% / ランク',
+    },
+  },
+  {
+    id: 'lv_pantheon_apex',
+    tier: 'level',
+    requiredAccountLevel: 9,
+    name: {
+      'zh-TW': '萬神殿至高冠冕',
+      en: 'Pantheon Apex',
+      ja: 'パンテオン至高の王冠',
+    },
+    description: {
+      'zh-TW': '神域巔峰傳承：大幅強化威力與最大生命，滿級 (Lv.3) 額外 +1 投射物！',
+      en: 'Apex divine mastery: boosts Might & Max HP, granting +1 Projectile at Max Rank 3!',
+      ja: '神域の極致：攻撃威力と最大HPを大幅強化し、最大ランク3で弾数+1！',
+    },
+    icon: '👑',
+    maxRank: 3,
+    baseCost: 2800,
+    costStep: 2200,
+    perRankLabel: {
+      'zh-TW': '+12% 威力、+25 生命 / 級（滿級 +1 投射物！）',
+      en: '+12% Might, +25 Max HP / rank (+1 Projectile at Max Rank 3!)',
+      ja: '威力+12%・最大HP+25 / ランク（最大ランク3で弾数+1！）',
+    },
+  },
+];
+
+export const TALENTS: TalentDef[] = [...BASE_TALENTS, ...LEVEL_TALENTS];
 
 export function getTalentCost(talent: TalentDef, currentRank: number): number {
   return talent.baseCost + currentRank * talent.costStep;
@@ -205,7 +362,15 @@ export interface ComputedTalentBonuses {
   cooldownRed: number;
   armor: number;
   revivals: number;
+  critChanceBonus: number;
+  flatAttackBonus: number;
+  areaMulBonus: number;
+  xpGainBonus: number;
+  ultimateCdRed: number;
+  bonusProjectiles: number;
 }
+
+export type TalentBonuses = ComputedTalentBonuses;
 
 export function computeTalentBonuses(
   talents: Record<TalentId, number>,
@@ -213,14 +378,23 @@ export function computeTalentBonuses(
   const rank = (id: TalentId, max: number) =>
     Math.max(0, Math.min(max, Math.floor(talents[id] ?? 0)));
 
+  const hasteRank = rank('lv_overdrive_haste', 4);
+  const apexRank = rank('lv_pantheon_apex', 3);
+
   return {
-    maxHp: rank('maxHp', 5) * 15,
-    mightMul: rank('might', 5) * 0.08,
-    moveSpeedMul: rank('moveSpeed', 5) * 0.06,
+    maxHp: rank('maxHp', 5) * 15 + apexRank * 25,
+    mightMul: rank('might', 5) * 0.08 + apexRank * 0.12,
+    moveSpeedMul: rank('moveSpeed', 5) * 0.06 + hasteRank * 0.05,
     magnetMul: rank('magnet', 5) * 0.2,
     goldGainMul: rank('goldGain', 5) * 0.15,
     cooldownRed: rank('cooldown', 5) * 0.06,
     armor: rank('armor', 5) * 2,
     revivals: rank('revival', 2),
+    critChanceBonus: rank('lv_crit_mastery', 5) * 0.03,
+    flatAttackBonus: rank('lv_flat_power', 5) * 4,
+    areaMulBonus: rank('lv_area_domain', 5) * 0.06,
+    xpGainBonus: rank('lv_xp_wisdom', 5) * 0.08,
+    ultimateCdRed: hasteRank * 0.05,
+    bonusProjectiles: apexRank >= 3 ? 1 : 0,
   };
 }
