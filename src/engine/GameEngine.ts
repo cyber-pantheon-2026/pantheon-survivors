@@ -85,6 +85,11 @@ import { EventDirector, type EventHost } from './systems/eventDirector';
 import { HazardDirector } from './systems/hazardDirector';
 import type { DamageSourceMeta, SpecialSpawn } from './systems/host';
 import { TelegraphSystem } from './systems/telegraphs';
+import {
+  findNearestSolidLandmark,
+  resolveLandmarkCollision,
+  type LandmarkCollisionOut,
+} from './landmarks';
 
 export interface GameEngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -527,6 +532,7 @@ export class GameEngine {
   private heldChoice: UpgradeChoice | null = null;
   private currentDraftChoices: UpgradeChoice[] = [];
   private merchantShrine: MerchantShrineState | null = null;
+  private readonly landmarkHit: LandmarkCollisionOut = { x: 0, y: 0, collided: false };
   private merchantRelocateTimer = MERCHANT_RELOCATE_SEC;
   private readonly battlefieldPurchases: Record<BattlefieldShopItemId, number> = {
     bshop_flat_atk: 0,
@@ -2615,6 +2621,20 @@ export class GameEngine {
     this.extVx = 0;
     this.extVy = 0;
 
+    // Solid 3D architectural landmark collision (smooth circular slide, zero tunneling)
+    if (
+      resolveLandmarkCollision(
+        this.playerX,
+        this.playerY,
+        this.playerRadius,
+        this.merchantShrine,
+        this.landmarkHit,
+      )
+    ) {
+      this.playerX = this.landmarkHit.x;
+      this.playerY = this.landmarkHit.y;
+    }
+
     if (Math.abs(this.playerVx) > 4) {
       this.facingX = this.playerVx > 0 ? 1 : -1;
     }
@@ -2928,8 +2948,13 @@ export class GameEngine {
     const e = this.acquireEnemy();
     e.id = this.nextEntityId++;
     e.archetype = arch;
-    e.x = x;
-    e.y = y;
+    if (resolveLandmarkCollision(x, y, arch.radius + 4, this.merchantShrine, this.landmarkHit)) {
+      e.x = this.landmarkHit.x;
+      e.y = this.landmarkHit.y;
+    } else {
+      e.x = x;
+      e.y = y;
+    }
     e.radius = arch.radius;
     e.hp = maxHp;
     e.maxHp = maxHp;
@@ -2958,8 +2983,13 @@ export class GameEngine {
     const e = this.acquireEnemy();
     e.id = this.nextEntityId++;
     e.archetype = s.archetype;
-    e.x = s.x;
-    e.y = s.y;
+    if (resolveLandmarkCollision(s.x, s.y, s.radius + 4, this.merchantShrine, this.landmarkHit)) {
+      e.x = this.landmarkHit.x;
+      e.y = this.landmarkHit.y;
+    } else {
+      e.x = s.x;
+      e.y = s.y;
+    }
     e.radius = s.radius;
     e.hp = s.hp;
     e.maxHp = s.hp;
@@ -3184,6 +3214,10 @@ export class GameEngine {
       if (tooClose) continue;
       const kind = PROP_KINDS[Math.floor(this.rng() * PROP_KINDS.length)];
       const spec = PROP_SPECS[kind];
+      // Skip spawning destructible props inside solid 3D landmark footprints
+      if (resolveLandmarkCollision(x, y, spec.radius + 12, this.merchantShrine, this.landmarkHit)) {
+        continue;
+      }
       const hp = Math.max(10, Math.round(spec.hp * (1 + (this.rampNow.hpMul - 1) * 0.25)));
       this.props.push({
         id: this.nextEntityId++,
@@ -4495,6 +4529,10 @@ export class GameEngine {
       e.vy = moveY + e.knockY;
       e.x += e.vx * dt;
       e.y += e.vy * dt;
+      if (resolveLandmarkCollision(e.x, e.y, e.radius * 0.85, this.merchantShrine, this.landmarkHit)) {
+        e.x = this.landmarkHit.x;
+        e.y = this.landmarkHit.y;
+      }
       e.knockX *= kbDecay;
       e.knockY *= kbDecay;
 
@@ -4901,8 +4939,13 @@ export class GameEngine {
     const p = this.pickupPool.acquire();
     p.id = this.nextEntityId++;
     p.kind = kind;
-    p.x = x;
-    p.y = y;
+    if (resolveLandmarkCollision(x, y, 14, this.merchantShrine, this.landmarkHit)) {
+      p.x = this.landmarkHit.x;
+      p.y = this.landmarkHit.y;
+    } else {
+      p.x = x;
+      p.y = y;
+    }
     p.value = value;
     p.bobPhase = this.rng() * Math.PI * 2;
     p.magnetized = false;
@@ -5896,6 +5939,18 @@ export class GameEngine {
           level: lv,
           xpRequired: xpRequiredForLevel(lv),
         })),
+      triggerUpgradeDraft: () => {
+        this.triggerUpgradeDraft();
+        return this.getDraftState();
+      },
+      findNearestSolidLandmark: () =>
+        findNearestSolidLandmark(this.playerX, this.playerY, this.merchantShrine),
+      getPlayerPos: () => ({ x: this.playerX, y: this.playerY, radius: this.playerRadius }),
+      setPlayerPos: (x: number, y: number) => {
+        this.playerX = x;
+        this.playerY = y;
+        this.emitHud();
+      },
       getState: () => ({
         enemies: this.enemies.length,
         visibleEnemies: this.findVisibleEnemies(),

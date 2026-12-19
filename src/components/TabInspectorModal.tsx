@@ -16,7 +16,7 @@ import {
   GEAR_SLOT_LABELS,
   GEAR_SLOT_ORDER,
 } from '../data/battlefieldGear';
-import { PASSIVES, WEAPONS, WEAPON_LIST } from '../data/weapons';
+import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
@@ -31,6 +31,7 @@ export interface TabInspectorModalProps {
   runLevel: number;
   account: AccountProgress;
   save: SaveData;
+  isOverDraft?: boolean;
   onClose: () => void;
 }
 
@@ -111,6 +112,7 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
   runLevel,
   account,
   save,
+  isOverDraft = false,
   onClose,
 }) => {
   const { pick } = useI18n();
@@ -234,10 +236,13 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
 
   const weaponMap = new Map(weapons.map((w) => [w.id, w]));
   const passiveMap = new Map(passives.map((p) => [p.id, p]));
+  const ownedRecipeWeapons = weapons
+    .map((slot) => WEAPONS[slot.id])
+    .filter((w): w is NonNullable<typeof w> => Boolean(w));
 
   return (
     <div
-      className="modal-backdrop"
+      className="modal-backdrop modal-backdrop--inspector"
       role="dialog"
       aria-modal="true"
       aria-label={pick({
@@ -487,28 +492,28 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
             </div>
           </section>
 
-          {/* Section 3: ULTRA Evolution Recipe Matrix */}
+          {/* Section 3: ULTRA Evolution Recipe Matrix (Equipped Weapons Only) */}
           <section className="tab-inspector__section">
             <div className="tab-inspector__section-head">
               <h3 className="tab-inspector__section-title">
                 ★{' '}
                 {pick({
-                  'zh-TW': 'ULTRA 超限進化合成配方表',
-                  en: 'ULTRA Evolution Recipe Matrix',
-                  ja: 'ULTRA 超限進化レシピ一覧',
+                  'zh-TW': `持有武器 ULTRA 超限配方 (${ownedRecipeWeapons.length})`,
+                  en: `Equipped Weapons ULTRA Recipes (${ownedRecipeWeapons.length})`,
+                  ja: `所持武器 ULTRA 進化レシピ (${ownedRecipeWeapons.length})`,
                 })}
               </h3>
               <span className="tab-inspector__section-meta">
                 {pick({
-                  'zh-TW': '武器 Lv.6 + 對應被動秘寶 + 軍械商店藍圖',
-                  en: 'Weapon Lv.6 + Synergy Passive + Shop Blueprint',
-                  ja: '武器 Lv.6 + 対応パッシブ + ショップ設計図',
+                  'zh-TW': '僅顯示目前已持有武器 · 武器 Lv.6 + 對應被動秘寶 + 軍械藍圖',
+                  en: 'Equipped weapons only · Lv.6 + Synergy Passive + Shop Blueprint',
+                  ja: '所持武器のみ表示 · 武器 Lv.6 + 対応パッシブ + 設計図',
                 })}
               </span>
             </div>
 
             <div className="ultra-recipe-grid">
-              {WEAPON_LIST.map((weapon) => {
+              {ownedRecipeWeapons.map((weapon) => {
                 const ownedWeapon = weaponMap.get(weapon.id);
                 const synergyDef = weapon.synergyPassive
                   ? PASSIVES[weapon.synergyPassive]
@@ -626,11 +631,17 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
         <div className="modal-footer">
           <div className="bshop-footer-hint">
             <span className="bshop-keycap">TAB</span> / <span className="bshop-keycap">ESC</span>{' '}
-            {pick({
-              'zh-TW': '關閉戰況面板並恢復戰鬥',
-              en: 'Close inspector & resume battle',
-              ja: 'ステータス画面を閉じて戦闘再開',
-            })}
+            {isOverDraft
+              ? pick({
+                  'zh-TW': '關閉戰況面板並返回升級抽卡',
+                  en: 'Close inspector & return to upgrade draft',
+                  ja: 'ステータス画面を閉じてカード選択へ戻る',
+                })
+              : pick({
+                  'zh-TW': '關閉戰況面板並恢復戰鬥',
+                  en: 'Close inspector & resume battle',
+                  ja: 'ステータス画面を閉じて戦闘再開',
+                })}
           </div>
 
           <button
@@ -641,7 +652,9 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
               onClose();
             }}
           >
-            ⚔ {pick({ 'zh-TW': '返回戰鬥', en: 'Resume Battle', ja: '戦闘に戻る' })}
+            {isOverDraft
+              ? `↩ ${pick({ 'zh-TW': '返回抽卡', en: 'Return to Draft', ja: '選択に戻る' })}`
+              : `⚔ ${pick({ 'zh-TW': '返回戰鬥', en: 'Resume Battle', ja: '戦闘に戻る' })}`}
           </button>
         </div>
       </div>

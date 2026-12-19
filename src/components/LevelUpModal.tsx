@@ -7,6 +7,8 @@ import { soundEngine } from '../systems/soundEngine';
 export interface LevelUpModalProps {
   level: number;
   draftState: DraftState;
+  inspectorOpen?: boolean;
+  onOpenInspector?: () => void;
   onSelect: (choice: UpgradeChoice) => void;
   onReroll: () => void;
   onHold: (choiceId: string) => void;
@@ -15,6 +17,8 @@ export interface LevelUpModalProps {
 export const LevelUpModal: React.FC<LevelUpModalProps> = ({
   level,
   draftState,
+  inspectorOpen = false,
+  onOpenInspector,
   onSelect,
   onReroll,
   onHold,
@@ -23,6 +27,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
   const { choices, rerollsLeft, rerollsMax, holdsLeft, holdsMax, heldChoiceId } = draftState;
 
   useEffect(() => {
+    if (inspectorOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '1' && choices[0]) {
@@ -44,7 +49,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [choices, rerollsLeft, onSelect, onReroll]);
+  }, [choices, rerollsLeft, inspectorOpen, onSelect, onReroll]);
 
   const renderLevelProgress = (choice: UpgradeChoice): string | null => {
     if (choice.kind === 'weapon_ultra') {
@@ -95,9 +100,9 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
         </h2>
         <p className="tarot-sub">
           {pick({
-            'zh-TW': '選擇一張星界塔羅牌強化你的武裝（按鍵 1 / 2 / 3 選擇 · R 重抽）',
-            en: 'Choose a tarot blessing to empower your build (Press 1, 2, or 3 · R to Reroll)',
-            ja: 'タロットカードを1枚選んで武装を強化（キー 1 / 2 / 3 で選択・R でリロール）',
+            'zh-TW': '選擇一張星界塔羅牌強化你的武裝（按鍵 1 / 2 / 3 選擇 · R 重抽 · TAB 查看屬性與合成表）',
+            en: 'Choose a tarot blessing to empower your build (1 / 2 / 3 to pick · R to Reroll · TAB for Stats & Recipes)',
+            ja: 'タロットカードを1枚選んで武装を強化（1 / 2 / 3 選択・R リロール・TAB ステータス＆合成表）',
           })}
         </p>
 
@@ -303,6 +308,30 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
               })}
             </span>
           </div>
+
+          {onOpenInspector && (
+            <button
+              type="button"
+              className="btn-velvet tarot-inspector-btn"
+              title={pick({
+                'zh-TW': '查看目前屬性、裝備與持有武器的 ULTRA 合成配方（快捷鍵 TAB）',
+                en: 'Inspect current stats, gear, and ULTRA recipes for equipped weapons (Hotkey TAB)',
+                ja: '現在のステータス・装備・所持武器の ULTRA 進化レシピを確認（ショートカット TAB）',
+              })}
+              onClick={onOpenInspector}
+            >
+              <span className="tarot-reroll-btn__key" aria-hidden="true">
+                TAB
+              </span>
+              <span className="tarot-reroll-btn__label">
+                {pick({
+                  'zh-TW': '屬性／合成表',
+                  en: 'Stats / Recipes',
+                  ja: '属性／合成表',
+                })}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

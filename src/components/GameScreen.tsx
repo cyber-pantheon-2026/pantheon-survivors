@@ -311,13 +311,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   }, [backgroundRun]);
 
   const blockingOverlay = Boolean(draftState || chest || bossLootOffer || resultState);
+  const inspectorBlocked = Boolean(chest || bossLootOffer || resultState);
 
   const setInspector = useCallback(
     (open: boolean) => {
       const engine = engineRef.current;
       if (!engine) return;
       if (open) {
-        if (blockingOverlay || paused || bshopOpen) return;
+        if (inspectorBlocked || paused || bshopOpen) return;
         engine.setInspectorOpen(true);
         store.flushNow();
         setInspectorOpen(true);
@@ -327,7 +328,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         setInspectorOpen(false);
       }
     },
-    [blockingOverlay, paused, bshopOpen, store],
+    [inspectorBlocked, paused, bshopOpen, store],
   );
 
   const toggleInspector = useCallback(() => {
@@ -402,7 +403,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Tab') {
         e.preventDefault();
-        if (e.repeat || blockingOverlay || paused || bshopOpen) return;
+        if (e.repeat || inspectorBlocked || paused || bshopOpen) return;
         soundEngine.unlock();
         soundEngine.playUiClick();
         toggleInspector();
@@ -421,11 +422,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         return;
       }
       if (e.key === 'Escape') {
+        if (inspectorOpen) {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setInspector(false);
+          return;
+        }
         if (blockingOverlay) return;
         e.preventDefault();
-        if (inspectorOpen) {
-          setInspector(false);
-        } else if (bshopOpen) {
+        if (bshopOpen) {
           setBattlefieldShop(false);
         } else {
           togglePause();
@@ -448,6 +453,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     toggleBattlefieldShop,
     setBattlefieldShop,
     blockingOverlay,
+    inspectorBlocked,
     paused,
     bshopOpen,
     inspectorOpen,
@@ -561,13 +567,19 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <LevelUpModal
           level={snap.level}
           draftState={draftState}
+          inspectorOpen={inspectorOpen}
+          onOpenInspector={() => {
+            soundEngine.unlock();
+            soundEngine.playUiClick();
+            setInspector(true);
+          }}
           onSelect={handleSelectUpgrade}
           onReroll={handleRerollDraft}
           onHold={handleHoldDraftCard}
         />
       )}
 
-      {inspectorOpen && statsSnapshot && !paused && !bshopOpen && !blockingOverlay && (
+      {inspectorOpen && statsSnapshot && !paused && !bshopOpen && !inspectorBlocked && (
         <TabInspectorModal
           character={character}
           stats={statsSnapshot}
@@ -579,6 +591,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           runLevel={snap.level}
           account={account}
           save={save}
+          isOverDraft={Boolean(draftState && draftState.choices.length > 0)}
           onClose={() => setInspector(false)}
         />
       )}
