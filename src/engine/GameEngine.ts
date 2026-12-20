@@ -4160,8 +4160,17 @@ export class GameEngine {
     } else if (def.kind === 'meteor_rain') {
       const nPool = this.findVisibleEnemies();
       const poolArr = this.targetsOut;
-      const zoneRadius = 74 * areaScale * (isUltra ? 1.15 : 1);
-      for (let i = 0; i < count; i++) {
+      const zoneRadius = 74 * areaScale * (isUltra ? 1.1 : 1);
+      // Keep screen crisp and uncluttered (~50% fewer simultaneous meteor zones, capped at 8 active)
+      const meteorCount = Math.min(isUltra ? 4 : 3, Math.max(1, spec.count + Math.floor(stats.projectileBonus * 0.35)));
+      let activeZones = 0;
+      for (let k = 0; k < this.effects.length; k++) {
+        if (this.effects[k].kind === 'meteor_zone' || this.effects[k].kind === 'meteor_fall') {
+          activeZones += 1;
+        }
+      }
+      const allowedNew = Math.max(1, Math.min(meteorCount, 9 - activeZones));
+      for (let i = 0; i < allowedNew; i++) {
         let tx: number;
         let ty: number;
         if (nPool > 0) {
@@ -4182,7 +4191,7 @@ export class GameEngine {
           ef.targetY = ty;
           ef.damage = dmg;
           ef.zoneRadius = zoneRadius;
-          ef.zoneDuration = Math.max(1.8, spec.duration);
+          ef.zoneDuration = Math.max(1.8, Math.min(3.4, spec.duration));
         }
       }
     } else if (def.kind === 'boomerang') {
@@ -4300,9 +4309,26 @@ export class GameEngine {
     } else if (def.kind === 'gravity_vortex') {
       const nPool = this.findVisibleEnemies();
       const poolArr = this.targetsOut;
-      const vortexRadius = 128 * areaScale * (isUltra ? 1.15 : 1);
-      const vortexCount = Math.min(isUltra ? 5 : 4, count);
-      for (let i = 0; i < vortexCount; i++) {
+      const vortexRadius = 122 * areaScale * (isUltra ? 1.1 : 1);
+      // Keep black holes crisp (~50% fewer on screen, hard cap of 3 active vortices at once)
+      const MAX_ACTIVE_VORTICES = 3;
+      const desiredSpawn = Math.min(isUltra ? 2 : 2, Math.max(1, spec.count));
+      let activeVortices = 0;
+      for (let k = 0; k < this.effects.length; k++) {
+        if (this.effects[k].kind === 'gravity_vortex') activeVortices += 1;
+      }
+      // If cap would be exceeded, trim the oldest vortex cleanly so new ones stay fresh without clutter
+      const overflow = activeVortices + desiredSpawn - MAX_ACTIVE_VORTICES;
+      if (overflow > 0) {
+        let trimmed = 0;
+        for (let k = 0; k < this.effects.length && trimmed < overflow; k++) {
+          if (this.effects[k].kind === 'gravity_vortex') {
+            this.effects[k].life = Math.min(this.effects[k].life, 0.05);
+            trimmed += 1;
+          }
+        }
+      }
+      for (let i = 0; i < desiredSpawn; i++) {
         let tx: number;
         let ty: number;
         if (nPool > 0) {
@@ -4323,13 +4349,13 @@ export class GameEngine {
           0,
           vortexRadius,
           Math.PI * 2,
-          Math.max(2.2, spec.duration),
+          Math.max(2.2, Math.min(3.5, spec.duration)),
           def.color,
           accent
         );
         if (ef) {
           ef.damage = dmg;
-          ef.tickTimer = 0.25;
+          ef.tickTimer = 0.45;
         }
       }
     } else if (def.kind === 'aegis_shield') {
@@ -4600,27 +4626,29 @@ export class GameEngine {
       if (ef.kind === 'gravity_vortex') {
         const pullR = ef.radius * 1.25;
         const nPull = this.hash.query(ef.x, ef.y, pullR, out);
-        // Pull nearby non-boss enemies inward toward singularity center
+        // Gently, smoothly draw nearby non-boss enemies inward (crowd-control herding, no violent yanking)
         for (let j = 0; j < nPull; j++) {
           const e = out[j];
           if (e.hp <= 0 || e.bossKind || e.role || this.eventDirector.isWallUnit(e.id)) continue;
           const dx = ef.x - e.x;
           const dy = ef.y - e.y;
           const dist = Math.hypot(dx, dy);
-          if (dist > 14 && dist <= pullR + e.radius) {
-            const pullStrength = (e.elite ? 85 : 175) * dt;
-            const stepPull = Math.min(dist - 10, pullStrength);
+          if (dist > 22 && dist <= pullR + e.radius) {
+            const distFactor = Math.min(1, Math.max(0.35, (dist - 20) / Math.max(40, pullR)));
+            const basePull = e.elite ? 34 : 74;
+            const pullStrength = basePull * distFactor * dt;
+            const stepPull = Math.min(dist - 20, pullStrength);
             e.x += (dx / dist) * stepPull;
             e.y += (dy / dist) * stepPull;
           }
         }
-        // Periodic void burn ticks
-        ef.tickTimer = (ef.tickTimer ?? 0.4) - dt;
+        // Periodic modest void burn ticks (utility crowd-control + support damage)
+        ef.tickTimer = (ef.tickTimer ?? 0.45) - dt;
         if (ef.tickTimer <= 0) {
-          ef.tickTimer = 0.4;
-          const baseDmg = ef.damage ?? 20;
-          const tickDmg = Math.max(1, Math.round(baseDmg * 0.45));
-          const burnDps = Math.max(5, Math.round(baseDmg * 0.42));
+          ef.tickTimer = 0.45;
+          const baseDmg = ef.damage ?? 14;
+          const tickDmg = Math.max(1, Math.round(baseDmg * 0.3));
+          const burnDps = Math.max(3, Math.round(baseDmg * 0.25));
           for (let j = 0; j < nPull; j++) {
             const e = out[j];
             if (e.hp <= 0) continue;
@@ -4628,16 +4656,16 @@ export class GameEngine {
             const dy = e.y - ef.y;
             const rr = ef.radius + e.radius;
             if (dx * dx + dy * dy <= rr * rr) {
-              this.applyBurn(e, 2.8, burnDps);
+              this.applyBurn(e, 2.4, burnDps);
               this.damageEnemy(e, tickDmg, 0, 0, '#c084fc');
             }
           }
           this.damagePropsInCircle(ef.x, ef.y, ef.radius, tickDmg);
         }
-        // Final implosion burst on expiry
+        // Modest final implosion burst on expiry
         if (ef.life <= 0) {
-          const implodeR = ef.radius * 1.15;
-          const implodeDmg = Math.max(1, Math.round((ef.damage ?? 20) * 1.85));
+          const implodeR = ef.radius * 1.1;
+          const implodeDmg = Math.max(1, Math.round((ef.damage ?? 14) * 1.1));
           const nImp = this.hash.query(ef.x, ef.y, implodeR, out);
           for (let j = 0; j < nImp; j++) {
             const e = out[j];
@@ -4646,8 +4674,8 @@ export class GameEngine {
             const dy = e.y - ef.y;
             const dist = Math.hypot(dx, dy) || 1;
             if (dist <= implodeR + e.radius) {
-              this.applyBurn(e, 3.2, Math.max(6, Math.round(implodeDmg * 0.35)));
-              this.damageEnemy(e, implodeDmg, (dx / dist) * 240, (dy / dist) * 240, '#e9d5ff');
+              this.applyBurn(e, 2.6, Math.max(4, Math.round(implodeDmg * 0.24)));
+              this.damageEnemy(e, implodeDmg, (dx / dist) * 150, (dy / dist) * 150, '#e9d5ff');
             }
           }
           this.damagePropsInCircle(ef.x, ef.y, implodeR, implodeDmg);
@@ -4661,16 +4689,16 @@ export class GameEngine {
       if (ef.kind === 'ult_abyssal_singularity') {
         const pullR = 460;
         const nPull = this.hash.query(ef.x, ef.y, pullR, out);
-        // Relentlessly pull all enemies within 460px toward the singularity core
+        // Smoothly pull enemies within 460px toward the DeepSeek ultimate singularity core
         for (let j = 0; j < nPull; j++) {
           const e = out[j];
           if (e.hp <= 0 || e.role || this.eventDirector.isWallUnit(e.id)) continue;
           const dx = ef.x - e.x;
           const dy = ef.y - e.y;
           const dist = Math.hypot(dx, dy);
-          if (dist > 14 && dist <= pullR + e.radius) {
-            const pullStrength = (e.bossKind ? 45 : e.elite ? 170 : 340) * dt;
-            const stepPull = Math.min(dist - 10, pullStrength);
+          if (dist > 20 && dist <= pullR + e.radius) {
+            const pullStrength = (e.bossKind ? 22 : e.elite ? 72 : 145) * dt;
+            const stepPull = Math.min(dist - 18, pullStrength);
             e.x += (dx / dist) * stepPull;
             e.y += (dy / dist) * stepPull;
           }

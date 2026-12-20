@@ -8,7 +8,12 @@ import type {
   ShopItemId,
 } from '../types/game';
 import { GAME_SPEED_TIERS } from '../types/game';
-import { SHOP_ITEMS, getShopItemCost, getShopItemRank } from '../data/shop';
+import {
+  SHOP_ITEMS,
+  getShopItemCost,
+  getShopItemRank,
+  isShopItemPrerequisitesMet,
+} from '../data/shop';
 import { FUSION_RECIPES, PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
@@ -85,17 +90,22 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   );
   const consumables = save.shop?.consumables ?? {};
 
+  const visibleShopItems = useMemo(
+    () => SHOP_ITEMS.filter((item) => isShopItemPrerequisitesMet(item, ownedSet)),
+    [ownedSet],
+  );
+
   const filteredItems = useMemo(
     () =>
       activeTab === 'all'
-        ? SHOP_ITEMS
-        : SHOP_ITEMS.filter((item) => item.category === activeTab),
-    [activeTab],
+        ? visibleShopItems
+        : visibleShopItems.filter((item) => item.category === activeTab),
+    [activeTab, visibleShopItems],
   );
 
-  const countByTab = useMemo(() => {
-    const counts: Record<ShopFilterTab, number> = {
-      all: SHOP_ITEMS.length,
+  const hiddenByTab = useMemo(() => {
+    const hidden: Record<ShopFilterTab, number> = {
+      all: 0,
       skill: 0,
       fusion: 0,
       relic: 0,
@@ -105,10 +115,30 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       modifier: 0,
     };
     for (const item of SHOP_ITEMS) {
+      if (!isShopItemPrerequisitesMet(item, ownedSet)) {
+        hidden.all += 1;
+        hidden[item.category] = (hidden[item.category] ?? 0) + 1;
+      }
+    }
+    return hidden;
+  }, [ownedSet]);
+
+  const countByTab = useMemo(() => {
+    const counts: Record<ShopFilterTab, number> = {
+      all: visibleShopItems.length,
+      skill: 0,
+      fusion: 0,
+      relic: 0,
+      armory: 0,
+      ultra: 0,
+      consumable: 0,
+      modifier: 0,
+    };
+    for (const item of visibleShopItems) {
       counts[item.category] = (counts[item.category] ?? 0) + 1;
     }
     return counts;
-  }, []);
+  }, [visibleShopItems]);
 
   const ownedPermanentCount = useMemo(
     () =>
@@ -589,7 +619,34 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             })}
           </div>
 
-          <div className="shop-grid">{filteredItems.map(renderCard)}</div>
+          <div className="shop-grid">
+            {filteredItems.map(renderCard)}
+          </div>
+
+          {hiddenByTab[activeTab] > 0 && (
+            <div className="shop-tier-mystery-banner" role="status">
+              <span aria-hidden="true">🔒</span>
+              <span>
+                {activeTab === 'fusion'
+                  ? pick({
+                      'zh-TW': `尚有 ${hiddenByTab.fusion} 項雙 ULTRA 終極融合秘典尚未現身——請先於「超限藍圖」同時購得組成雙武器的 ULTRA 解鎖！`,
+                      en: `${hiddenByTab.fusion} Dual-ULTRA Fusion Tomes remain hidden — purchase BOTH constituent weapons' ULTRA blueprints first!`,
+                      ja: `残り ${hiddenByTab.fusion} 件の双ULTRA融合秘典が未開放——構成武器2種のULTRA設計図を先に購入すると出現します！`,
+                    })
+                  : activeTab === 'ultra'
+                    ? pick({
+                        'zh-TW': `尚有 ${hiddenByTab.ultra} 項 AI 娘專屬超限藍圖待前置解鎖——請先於「新技能」購買對應基礎武裝！`,
+                        en: `${hiddenByTab.ultra} AI-Girl ULTRA Blueprints remain hidden — unlock their base skill in the New Skills tab first!`,
+                        ja: `残り ${hiddenByTab.ultra} 件のAIヒロイン専用ULTRA設計図が未開放——先に「新スキル」で基礎武装を購入してください！`,
+                      })
+                    : pick({
+                        'zh-TW': `尚有 ${hiddenByTab.all} 項高階科技（專屬 ULTRA 藍圖與雙 ULTRA 融合秘典）待前置解鎖後現身！`,
+                        en: `${hiddenByTab.all} higher-tier tech items (ULTRA blueprints & Dual-ULTRA Fusions) will unlock once prerequisites are owned!`,
+                        ja: `残り ${hiddenByTab.all} 件の高階テクノロジー（専用ULTRA設計図・双ULTRA融合秘典）が前提解放後に出現します！`,
+                      })}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="modal-footer">

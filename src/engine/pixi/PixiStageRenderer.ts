@@ -255,6 +255,7 @@ export class PixiGameRenderer {
   private merchantPromptTex: Texture | null = null;
   private merchantPromptSource: CanvasSource | null = null;
   private enemyLayer!: Container;
+  private bossLayer!: Container;
   private playerSprite!: Sprite;
   private playerFlashSprite!: Sprite;
   private playerBehindGhostSprite!: Sprite;
@@ -272,6 +273,7 @@ export class PixiGameRenderer {
 
   // Pre-allocated Sprite pools
   private enemyPool: Sprite[] = [];
+  private bossPool: Sprite[] = [];
   private pickupPool: Sprite[] = [];
   private projGlowPool: Sprite[] = [];
   private projPool: Sprite[] = [];
@@ -496,6 +498,7 @@ export class PixiGameRenderer {
     this.santaJensenSprite.anchor.set(0.5, 0.5);
     this.santaJensenSprite.visible = false;
     this.enemyLayer = new Container();
+    this.bossLayer = new Container();
     this.playerSprite = new Sprite(Texture.EMPTY);
     this.playerSprite.anchor.set(0.5, 1);
     this.playerFlashSprite = new Sprite(Texture.EMPTY);
@@ -519,15 +522,17 @@ export class PixiGameRenderer {
       this.propLayer,
       this.merchantBadgeSprite,
       this.enemyLayer,
+      this.projGlowLayer,
+      this.orbitalLayer,
+      this.projectileLayer,
+      this.worldFxGfx,
+      // Keep colossal Bosses & Player crisply ABOVE ground vortices, meteor pools & player combat FX!
+      this.bossLayer,
       this.playerSprite,
       this.playerFlashSprite,
       this.landmarkForeLayer,
       this.playerBehindGhostSprite,
-      this.projGlowLayer,
-      this.orbitalLayer,
-      this.projectileLayer,
       this.enemyProjLayer,
-      this.worldFxGfx,
       this.santaJensenSprite,
       this.merchantPromptSprite
     );
@@ -538,14 +543,15 @@ export class PixiGameRenderer {
     this.landmarkShadowPool = this.makeSpritePool(this.landmarkShadowLayer, LANDMARK_POOL_CAP, false);
     this.landmarkPool = this.makeSpritePool(this.landmarkLayer, LANDMARK_POOL_CAP, false);
     this.landmarkForePool = this.makeSpritePool(this.landmarkForeLayer, 24, false);
-    this.groundGlowPool = this.makeSpritePool(this.groundGlowLayer, GROUND_GLOW_POOL_CAP, true);
+    this.groundGlowPool = this.makeSpritePool(this.groundGlowLayer, GROUND_GLOW_POOL_CAP, false);
     this.pickupPool = this.makeSpritePool(this.pickupLayer, PICKUP_POOL_CAP, false);
     this.shadowPool = this.makeSpritePool(this.shadowLayer, SHADOW_POOL_CAP, false);
     this.propPool = this.makeSpritePool(this.propLayer, PROP_POOL_CAP, false);
     this.enemyPool = this.makeSpritePool(this.enemyLayer, ENEMY_POOL_CAP, false);
-    this.projGlowPool = this.makeSpritePool(this.projGlowLayer, PROJ_POOL_CAP + ORBITAL_POOL_CAP, true);
-    this.orbitalPool = this.makeSpritePool(this.orbitalLayer, ORBITAL_POOL_CAP, true);
-    this.projPool = this.makeSpritePool(this.projectileLayer, PROJ_POOL_CAP, true);
+    this.bossPool = this.makeSpritePool(this.bossLayer, 24, false);
+    this.projGlowPool = this.makeSpritePool(this.projGlowLayer, PROJ_POOL_CAP + ORBITAL_POOL_CAP, false);
+    this.orbitalPool = this.makeSpritePool(this.orbitalLayer, ORBITAL_POOL_CAP, false);
+    this.projPool = this.makeSpritePool(this.projectileLayer, PROJ_POOL_CAP, false);
     this.enemyProjPool = this.makeSpritePool(this.enemyProjLayer, ENEMY_PROJ_POOL_CAP, false);
 
     // 3) GPU Atmosphere
@@ -1207,7 +1213,8 @@ export class PixiGameRenderer {
       glow.rotation = 0;
     }
 
-    // 2) Primary rotating translucent arcane magic circle sprite
+    // 2) Primary rotating translucent arcane magic circle sprite (normal blend, zero whiteout!)
+    const fxAlphaMul = state.world?.reduceEffects ? 0.5 : 1;
     const outerRing = nextGlow();
     if (outerRing) {
       outerRing.visible = true;
@@ -1217,7 +1224,7 @@ export class PixiGameRenderer {
       outerRing.width = drawR * 2.14;
       outerRing.height = drawR * 2.14;
       outerRing.tint = starlightTex ? 0xffffff : accHex;
-      outerRing.alpha = starlightTex ? 0.62 : 0.66;
+      outerRing.alpha = (starlightTex ? 0.36 : 0.38) * fxAlphaMul;
       outerRing.rotation = time * 0.22;
     }
 
@@ -1231,7 +1238,7 @@ export class PixiGameRenderer {
       innerRing.width = drawR * 1.32;
       innerRing.height = drawR * 1.32;
       innerRing.tint = colHex;
-      innerRing.alpha = 0.32;
+      innerRing.alpha = 0.2 * fxAlphaMul;
       innerRing.rotation = -time * 0.36;
     }
 
@@ -1282,6 +1289,7 @@ export class PixiGameRenderer {
     const starlightTex = textures.getCustomVfxTexture('aura_starlight_circle');
     const frostTex = textures.getCustomVfxTexture('aura_frost_nova');
     const crimsonTex = textures.getCustomVfxTexture('aura_crimson_storm');
+    const fxAlphaMul = state.world?.reduceEffects ? 0.48 : 1;
 
     for (let i = 0; i < n; i++) {
       const ef = effects[i];
@@ -1291,18 +1299,19 @@ export class PixiGameRenderer {
       const progress = Math.max(0, Math.min(1, 1 - life / maxLife));
 
       if (ef.kind === 'meteor_zone') {
-        const fade = Math.max(0, Math.min(1, life / 0.5, progress * 5 + 0.2));
+        const fade = Math.max(0, Math.min(1, life / 0.5, progress * 5 + 0.2)) * fxAlphaMul;
         const r = ef.radius;
+        // Normal-blended translucent ground fire pool (alpha 0.22-0.34, never white-outs!)
         const glow = nextGlow();
         if (glow) {
           glow.visible = true;
           glow.texture = textures.whiteGlow64;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = r * 2.15;
-          glow.height = r * 2.15;
+          glow.width = r * 1.9;
+          glow.height = r * 1.9;
           glow.tint = parseHexColor(ef.color, 0xf59e0b);
-          glow.alpha = fade * 0.45;
+          glow.alpha = fade * 0.22;
           glow.rotation = 0;
         }
         const swirl = nextGlow();
@@ -1311,10 +1320,10 @@ export class PixiGameRenderer {
           swirl.texture = crimsonTex ?? textures.runeRingTex;
           swirl.x = ef.x;
           swirl.y = ef.y;
-          swirl.width = r * 2.05;
-          swirl.height = r * 2.05;
+          swirl.width = r * 1.84;
+          swirl.height = r * 1.84;
           swirl.tint = parseHexColor(ef.accentColor, 0xfbbf24);
-          swirl.alpha = fade * (0.42 + 0.14 * Math.sin(time * 6 + ef.id));
+          swirl.alpha = fade * (0.28 + 0.06 * Math.sin(time * 6 + ef.id));
           swirl.rotation = time * 0.8 + ef.id;
         }
       } else if (ef.kind === 'sanctuary_pulse' || ef.kind === 'revive_nova' || ef.kind === 'chest_burst') {
@@ -1504,24 +1513,24 @@ export class PixiGameRenderer {
           spk.rotation = a;
         }
       } else if (ef.kind === 'gravity_vortex') {
-        const fade = Math.max(0, Math.min(1, life / 0.35, progress * 6 + 0.2));
+        const fade = Math.max(0, Math.min(1, life / 0.35, progress * 6 + 0.2)) * fxAlphaMul;
         const r = ef.radius;
         const isUltra = r >= 165 || isFusionPlasmaColors(ef.color, ef.accentColor);
         const colHex = parseHexColor(ef.color, 0xa855f7);
         const accHex = parseHexColor(ef.accentColor, 0xe9d5ff);
 
-        // Dual counter-spinning luminous vortex sprites (zero hard circular stroke borders!)
+        // Normal-blended translucent ground vortex beneath Bosses & Player (deep violet, zero whiteout!)
         const outerSwirl = nextGlow();
         if (outerSwirl) {
           outerSwirl.visible = true;
           outerSwirl.texture = crimsonTex ?? textures.vortexTex;
           outerSwirl.x = ef.x;
           outerSwirl.y = ef.y;
-          outerSwirl.width = r * 2.12;
-          outerSwirl.height = r * 2.12;
+          outerSwirl.width = r * 1.95;
+          outerSwirl.height = r * 1.95;
           outerSwirl.tint = colHex;
-          outerSwirl.alpha = fade * (isUltra ? 0.72 : 0.62);
-          outerSwirl.rotation = -time * (isUltra ? 2.6 : 2.1) - ef.id;
+          outerSwirl.alpha = fade * (isUltra ? 0.34 : 0.28);
+          outerSwirl.rotation = -time * (isUltra ? 2.2 : 1.8) - ef.id;
         }
         const innerSwirl = nextGlow();
         if (innerSwirl) {
@@ -1529,25 +1538,25 @@ export class PixiGameRenderer {
           innerSwirl.texture = textures.vortexTex;
           innerSwirl.x = ef.x;
           innerSwirl.y = ef.y;
-          innerSwirl.width = r * 1.42;
-          innerSwirl.height = r * 1.42;
+          innerSwirl.width = r * 1.24;
+          innerSwirl.height = r * 1.24;
           innerSwirl.tint = isUltra ? 0xfde68a : accHex;
-          innerSwirl.alpha = fade * 0.56;
-          innerSwirl.rotation = time * 3.1 + ef.id;
+          innerSwirl.alpha = fade * 0.24;
+          innerSwirl.rotation = time * 2.6 + ef.id;
         }
         // Soft feathered dark gravity well core (no hard border stroke)
-        g.circle(ef.x, ef.y, r * 0.26).fill({ color: 0x090214, alpha: 0.35 * fade });
-        g.circle(ef.x, ef.y, r * 0.18).fill({ color: 0x090214, alpha: 0.72 * fade });
+        g.circle(ef.x, ef.y, r * 0.24).fill({ color: 0x090214, alpha: 0.24 * fade });
+        g.circle(ef.x, ef.y, r * 0.16).fill({ color: 0x090214, alpha: 0.52 * fade });
         const coreHalo = nextGlow();
         if (coreHalo) {
           coreHalo.visible = true;
           coreHalo.texture = textures.whiteGlow64;
           coreHalo.x = ef.x;
           coreHalo.y = ef.y;
-          coreHalo.width = r * 0.85;
-          coreHalo.height = r * 0.85;
+          coreHalo.width = r * 0.68;
+          coreHalo.height = r * 0.68;
           coreHalo.tint = isUltra ? 0xfde68a : accHex;
-          coreHalo.alpha = fade * 0.42;
+          coreHalo.alpha = fade * 0.2;
           coreHalo.rotation = 0;
         }
       } else if (ef.kind === 'ult_supernova') {
@@ -2747,16 +2756,24 @@ export class PixiGameRenderer {
       }
     }
 
-    // Bosses & special event role enemies (drawn on top)
-    for (let i = 0; i < bosses.length && used < ENEMY_POOL_CAP; i++) {
+    // Bosses (on dedicated bossLayer ABOVE ground/player FX!) & special event role enemies
+    let bossUsed = 0;
+    for (let i = 0; i < bosses.length; i++) {
       const e = bosses[i];
-      const sp = this.enemyPool[used++];
+      const isBossUnit = !e.role;
+      let sp: Sprite | undefined;
+      if (isBossUnit) {
+        if (bossUsed >= this.bossPool.length) continue;
+        sp = this.bossPool[bossUsed++];
+      } else {
+        if (used >= ENEMY_POOL_CAP) continue;
+        sp = this.enemyPool[used++];
+      }
       const r = e.radius;
       const [sxRaw, syRaw] = fx.enemySprings.xy(e.id);
       const sx = sxRaw > 1.6 ? 1.6 : sxRaw < 0.55 ? 0.55 : sxRaw || 1;
       const sy = syRaw > 1.6 ? 1.6 : syRaw < 0.55 ? 0.55 : syRaw || 1;
 
-      const isBossUnit = !e.role;
       const isFinalUnit = e.bossKind === 'final' || (!e.bossKind && !!e.archetype.isBoss);
       // Titanic 5x-8x visual height for mid/final bosses while keeping physical hitbox fair
       const bossVisualH = isBossUnit ? r * (isFinalUnit ? 5.2 : 4.5) : r * 2.2;
@@ -2909,7 +2926,8 @@ export class PixiGameRenderer {
     }
 
     for (let i = used; i < ENEMY_POOL_CAP; i++) this.enemyPool[i].visible = false;
-    return used;
+    for (let i = bossUsed; i < this.bossPool.length; i++) this.bossPool[i].visible = false;
+    return used + bossUsed;
   }
 
   private resolveEnemyTint(e: EnemyEntity): number {
@@ -3536,17 +3554,17 @@ export class PixiGameRenderer {
         const ty = ef.startY + (ef.targetY - ef.startY) * tailT;
         const zr = (ef.zoneRadius ?? 64) * (1 - 0.2 * t);
         if (validCircle(ef.targetX, ef.targetY, zr)) {
-          g.circle(ef.targetX, ef.targetY, zr).stroke({
-            width: 2,
+          // Soft translucent landing glow (no hard prototype outline!)
+          g.circle(ef.targetX, ef.targetY, zr * 0.65).fill({
             color: parseHexColor(ef.color, 0xf97316),
-            alpha: 0.35 + 0.45 * t,
+            alpha: 0.08 + 0.12 * t,
           });
         }
-        g.moveTo(tx, ty).lineTo(cx, cy).stroke({ width: 11, color: 0xf59e0b, alpha: 0.45, cap: 'round' });
+        g.moveTo(tx, ty).lineTo(cx, cy).stroke({ width: 8, color: 0xf59e0b, alpha: 0.3, cap: 'round' });
         g.moveTo((tx + cx) * 0.5, (ty + cy) * 0.5)
           .lineTo(cx, cy)
-          .stroke({ width: 5, color: 0xfef08a, alpha: 0.9, cap: 'round' });
-        g.circle(cx, cy, 6).fill({ color: 0xffffff, alpha: 1 });
+          .stroke({ width: 3.5, color: 0xfef08a, alpha: 0.68, cap: 'round' });
+        g.circle(cx, cy, 4.5).fill({ color: 0xffffff, alpha: 0.88 });
       } else if (ef.kind === 'ult_supernova') {
         this.drawUltSupernovaGfx(g, ef, time);
       } else if (ef.kind === 'ult_dragon_judgment') {
@@ -4408,6 +4426,7 @@ export class PixiGameRenderer {
 
     // 5) Clear all pools, scratch buffers, GPU FX items & offscreen canvas caches
     this.enemyPool.length = 0;
+    this.bossPool.length = 0;
     this.pickupPool.length = 0;
     this.projGlowPool.length = 0;
     this.projPool.length = 0;

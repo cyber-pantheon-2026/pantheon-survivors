@@ -20,6 +20,7 @@ import {
   getShopItemCost,
   getShopItemRank,
   getTotalSpentShopGold,
+  isShopItemPrerequisitesMet,
 } from '../data/shop';
 import { STAGES } from '../data/stages';
 import {
@@ -935,6 +936,8 @@ export function purchaseShopItem(save: SaveData, itemId: ShopItemId): SaveData |
   if (account.level < (def.requiredAccountLevel ?? 1)) return null;
 
   const currentShop = sanitizeShopState(save.shop);
+  const ownedSet = new Set<ShopItemId>(currentShop.owned);
+  if (!isShopItemPrerequisitesMet(def, ownedSet)) return null;
   const currentRank = getShopItemRank(currentShop, itemId);
   if (currentRank >= def.maxQuantity) return null;
 

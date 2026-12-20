@@ -7,6 +7,7 @@ import {
   type ShopSaveState,
   type WeaponId,
 } from '../types/game';
+import { FUSION_RECIPES, WEAPONS } from './weapons';
 
 export interface ShopBonuses {
   startingXpBonus: number;
@@ -643,7 +644,309 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     requiredAccountLevel: 12,
   },
 
-  // ----------------------------------------- 12 AI-Girl Reference Skills
+  // ----------------------------- 12 ULTRA Blueprints for New AI-Girl Skills (Tier 2)
+  {
+    id: 'ultra_deepseek_cot',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：深淵思考鏈・全知脈衝',
+      en: 'ULTRA Blueprint: Omniscient CoT Pulse',
+      ja: 'ULTRA設計図：深淵思考・全知パルス',
+    },
+    description: {
+      'zh-TW': '解鎖「DeepSeek 鯨靈思考鏈」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「時光沙漏」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for DeepSeek CoT Whale Wave! Reach Lv.6 + Chrono Hourglass in-run.',
+      ja: '「DeepSeek 鯨霊思考チェーン」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「時の砂時計」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖鯨靈思考鏈 ULTRA · 需搭配時光沙漏',
+      en: 'Unlocks DeepSeek CoT ULTRA · Pairs w/ Chrono Hourglass',
+      ja: '鯨霊思考チェーン ULTRA 解放・共鳴：時の砂時計',
+    },
+    icon: '🐋',
+    accentColor: '#38bdf8',
+    cost: 2400,
+    maxQuantity: 1,
+    ultraWeaponId: 'deepseek_cot_wave',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'ultra_kimi_moon',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：銀月長文神域',
+      en: 'ULTRA Blueprint: Infinite Moon Context',
+      ja: 'ULTRA設計図：銀月長文神域',
+    },
+    description: {
+      'zh-TW': '解鎖「Kimi 月神長文結界」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「聖盾聖杯」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Kimi Lunar Domain! Reach Lv.6 + Aegis Chalice in-run.',
+      ja: '「Kimi 月神の長文結界」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「イージスの聖杯」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖月神長文結界 ULTRA · 需搭配聖盾聖杯',
+      en: 'Unlocks Kimi Lunar Domain ULTRA · Pairs w/ Aegis Chalice',
+      ja: '月神の長文結界 ULTRA 解放・共鳴：聖盾聖杯',
+    },
+    icon: '🌙',
+    accentColor: '#60a5fa',
+    cost: 2600,
+    maxQuantity: 1,
+    ultraWeaponId: 'kimi_moon_domain',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'ultra_qwen_matrix',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：千問萬象星軌陣',
+      en: 'ULTRA Blueprint: Omniversal Qwen Matrix',
+      ja: 'ULTRA設計図：千問万象星軌陣',
+    },
+    description: {
+      'zh-TW': '解鎖「Qwen 千問星矩陣」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「星輝王冠」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Qwen Star Matrix! Reach Lv.6 + Starlight Crown in-run.',
+      ja: '「Qwen 千問スターマトリクス」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「星輝の王冠」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖千問星矩陣 ULTRA · 需搭配星輝王冠',
+      en: 'Unlocks Qwen Star Matrix ULTRA · Pairs w/ Starlight Crown',
+      ja: '千問星矩陣 ULTRA 解放・共鳴：星輝王冠',
+    },
+    icon: '❖',
+    accentColor: '#6366f1',
+    cost: 2800,
+    maxQuantity: 1,
+    ultraWeaponId: 'qwen_star_matrix',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'ultra_grok_whip',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：深淵玫瑰暗影絕鞭',
+      en: 'ULTRA Blueprint: Abyssal Rose Shadow Lash',
+      ja: 'ULTRA設計図：深淵薔薇の暗影絶鞭',
+    },
+    description: {
+      'zh-TW': '解鎖「Grok 哥德暗影鞭」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「熾焰餘燼」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Grok Shadow Whip! Reach Lv.6 + Inferno Ember in-run.',
+      ja: '「Grok ゴシック・シャドウウィップ」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「熾炎の残り火」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖哥德暗影鞭 ULTRA · 需搭配熾焰餘燼',
+      en: 'Unlocks Grok Shadow Whip ULTRA · Pairs w/ Inferno Ember',
+      ja: '哥德暗影鞭 ULTRA 解放・共鳴：熾焰餘燼',
+    },
+    icon: '🥀',
+    accentColor: '#a855f7',
+    cost: 3000,
+    maxQuantity: 1,
+    ultraWeaponId: 'grok_gothic_whip',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'ultra_minimax_conch',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：海神音律超頻脈衝',
+      en: 'ULTRA Blueprint: Oceanic Harmonic Nova',
+      ja: 'ULTRA設計図：海神音律オーバーパルス',
+    },
+    description: {
+      'zh-TW': '解鎖「MiniMax 海螺共振波」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「永凍冰晶」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for MiniMax Conch Pulse! Reach Lv.6 + Frost Crystal in-run.',
+      ja: '「MiniMax 法螺共鳴波」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「永凍氷晶」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖海螺共振波 ULTRA · 需搭配永凍冰晶',
+      en: 'Unlocks Conch Pulse ULTRA · Pairs w/ Frost Crystal',
+      ja: '法螺共鳴波 ULTRA 解放・共鳴：永凍氷晶',
+    },
+    icon: '🐚',
+    accentColor: '#ec4899',
+    cost: 3100,
+    maxQuantity: 1,
+    ultraWeaponId: 'minimax_conch_pulse',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'ultra_doubao_star',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：超元氣星爆彈跳輪',
+      en: 'ULTRA Blueprint: Hyper Doubao Starburst',
+      ja: 'ULTRA設計図：超元気スターバースト輪',
+    },
+    description: {
+      'zh-TW': '解鎖「Doubao 豆包彈跳星」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「疾風羽靴」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Doubao Bouncing Star! Reach Lv.6 + Hermes Wings in-run.',
+      ja: '「Doubao 豆包バウンススター」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「ヘルメスの翼」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖豆包彈跳星 ULTRA · 需搭配疾風羽靴',
+      en: 'Unlocks Doubao Star ULTRA · Pairs w/ Hermes Wings',
+      ja: '豆包バウンススター ULTRA 解放・共鳴：疾風羽靴',
+    },
+    icon: '⭐',
+    accentColor: '#f472b6',
+    cost: 3200,
+    maxQuantity: 1,
+    ultraWeaponId: 'doubao_bounce_star',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'ultra_perplexity_arrow',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：真理索引貫星箭',
+      en: 'ULTRA Blueprint: Verity Index Piercer',
+      ja: 'ULTRA設計図：真理索引貫星矢',
+    },
+    description: {
+      'zh-TW': '解鎖「Perplexity 檢索鎖定箭」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「時光沙漏」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Perplexity Seeker Arrow! Reach Lv.6 + Chrono Hourglass in-run.',
+      ja: '「Perplexity 検索ロックオン矢」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「時の砂時計」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖檢索鎖定箭 ULTRA · 需搭配時光沙漏',
+      en: 'Unlocks Seeker Arrow ULTRA · Pairs w/ Chrono Hourglass',
+      ja: '検索ロックオン矢 ULTRA 解放・共鳴：時の砂時計',
+    },
+    icon: '🏹',
+    accentColor: '#2dd4bf',
+    cost: 3400,
+    maxQuantity: 1,
+    ultraWeaponId: 'perplexity_seeker_arrow',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'ultra_midjourney_brush',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：創世幻彩神筆',
+      en: 'ULTRA Blueprint: Genesis Prism Canvas',
+      ja: 'ULTRA設計図：創世幻彩の神筆',
+    },
+    description: {
+      'zh-TW': '解鎖「Midjourney 幻光畫筆」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「秘寶羅盤」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Midjourney Prism Brush! Reach Lv.6 + Magnet Compass in-run.',
+      ja: '「Midjourney 幻光プリズム筆」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「秘宝の羅針盤」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖幻光畫筆 ULTRA · 需搭配秘寶羅盤',
+      en: 'Unlocks Prism Brush ULTRA · Pairs w/ Magnet Compass',
+      ja: '幻光プリズム筆 ULTRA 解放・共鳴：秘宝の羅針盤',
+    },
+    icon: '🎨',
+    accentColor: '#fb923c',
+    cost: 3600,
+    maxQuantity: 1,
+    ultraWeaponId: 'midjourney_prism_brush',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'ultra_sora_film',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：終幕時空星隕影界',
+      en: 'ULTRA Blueprint: Final Cut Chrono Meteor',
+      ja: 'ULTRA設計図：終幕時空フィルム星隕',
+    },
+    description: {
+      'zh-TW': '解鎖「Sora 膠捲時空斬」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「命運魔典」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Sora Film Slash! Reach Lv.6 + Fortune Grimoire in-run.',
+      ja: '「Sora 時空フィルム斬」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「運命の魔導書」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖膠捲時空斬 ULTRA · 需搭配命運魔典',
+      en: 'Unlocks Sora Film ULTRA · Pairs w/ Fortune Grimoire',
+      ja: '時空フィルム斬 ULTRA 解放・共鳴：運命の魔導書',
+    },
+    icon: '🎞',
+    accentColor: '#f59e0b',
+    cost: 3800,
+    maxQuantity: 1,
+    ultraWeaponId: 'sora_film_slash',
+    requiredAccountLevel: 5,
+  },
+  {
+    id: 'ultra_cursor_blade',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：量子重構瞬殺光標',
+      en: 'ULTRA Blueprint: Quantum Refactor Strike',
+      ja: 'ULTRA設計図：量子リファクタ瞬殺カーソル',
+    },
+    description: {
+      'zh-TW': '解鎖「Cursor 游標斬擊」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「時光沙漏」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Cursor Blade Strike! Reach Lv.6 + Chrono Hourglass in-run.',
+      ja: '「Cursor カーソル雷斬」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「時の砂時計」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖游標斬擊 ULTRA · 需搭配時光沙漏',
+      en: 'Unlocks Cursor Blade ULTRA · Pairs w/ Chrono Hourglass',
+      ja: 'カーソル雷斬 ULTRA 解放・共鳴：時の砂時計',
+    },
+    icon: '⚡',
+    accentColor: '#22d3ee',
+    cost: 4000,
+    maxQuantity: 1,
+    ultraWeaponId: 'cursor_blade_strike',
+    requiredAccountLevel: 5,
+  },
+  {
+    id: 'ultra_mistral_gale',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：極速烈風大漩渦',
+      en: 'ULTRA Blueprint: Tempest Mistral Maelstrom',
+      ja: 'ULTRA設計図：極速烈風・大旋渦',
+    },
+    description: {
+      'zh-TW': '解鎖「Mistral 疾風法環」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「秘寶羅盤」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Mistral Gale Ring! Reach Lv.6 + Magnet Compass in-run.',
+      ja: '「Mistral 疾風法環」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「秘宝の羅針盤」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖疾風法環 ULTRA · 需搭配秘寶羅盤',
+      en: 'Unlocks Mistral Gale ULTRA · Pairs w/ Magnet Compass',
+      ja: '疾風法環 ULTRA 解放・共鳴：秘宝の羅針盤',
+    },
+    icon: '🌀',
+    accentColor: '#fb7185',
+    cost: 4100,
+    maxQuantity: 1,
+    ultraWeaponId: 'mistral_gale_ring',
+    requiredAccountLevel: 5,
+  },
+  {
+    id: 'ultra_copilot_drones',
+    category: 'ultra',
+    name: {
+      'zh-TW': '超限藍圖：蒼穹聯動機翼護衛陣',
+      en: 'ULTRA Blueprint: Aegis Wing Squadron',
+      ja: 'ULTRA設計図：蒼穹連動ウィング護衛陣',
+    },
+    description: {
+      'zh-TW': '解鎖「Copilot 翼刃無人機」Lv.6 → ULTRA 終極覺醒！局內達成 Lv.6 並持有「聖盾聖杯」即可超限進化。',
+      en: 'Unlocks Lv.6 → ULTRA Evolution for Copilot Wing Drones! Reach Lv.6 + Aegis Chalice in-run.',
+      ja: '「Copilot 翼刃ドローン」の Lv.6 → ULTRA 覚醒を解放！戦闘中にLv.6＋「イージスの聖杯」所持で進化。',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖翼刃無人機 ULTRA · 需搭配聖盾聖杯',
+      en: 'Unlocks Wing Drones ULTRA · Pairs w/ Aegis Chalice',
+      ja: '翼刃ドローン ULTRA 解放・共鳴：聖盾聖杯',
+    },
+    icon: '🛸',
+    accentColor: '#38bdf8',
+    cost: 4200,
+    maxQuantity: 1,
+    ultraWeaponId: 'copilot_wing_drones',
+    requiredAccountLevel: 6,
+  },
+
+  // ----------------------------------------- 12 AI-Girl Reference Skills (Tier 1)
   {
     id: 'skill_deepseek_cot',
     category: 'skill',
@@ -653,14 +956,14 @@ export const SHOP_ITEMS: ShopItemDef[] = [
       ja: '秘技解放：DeepSeek 鯨霊思考チェーン',
     },
     description: {
-      'zh-TW': '永久解鎖 DeepSeek 致敬武裝「鯨靈思考鏈」加入戰場抽牌庫，並自帶 ULTRA 覺醒資格！',
-      en: 'Permanently unlocks DeepSeek tribute weapon "DeepSeek CoT Whale Wave" in battle drafts with built-in ULTRA access!',
-      ja: 'DeepSeek オマージュ武装「鯨霊思考チェーン」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      'zh-TW': '永久解鎖 DeepSeek 致敬武裝「鯨靈思考鏈」加入戰場抽牌庫，並開放專屬 ULTRA 超限藍圖購買資格！',
+      en: 'Permanently unlocks DeepSeek tribute weapon "DeepSeek CoT Whale Wave" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'DeepSeek オマージュ武装「鯨霊思考チェーン」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 深海推理雷柱 · 含 ULTRA',
-      en: 'Unlocks Weapon · Shock Surge · Incl. ULTRA',
-      ja: '新武器解放・深海推論雷柱・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 深海推理雷柱 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Shock Surge · Unlocks ULTRA Tier',
+      ja: '新武器解放・深海推論雷柱・購入後ULTRA解放',
     },
     icon: '🐋',
     accentColor: '#38bdf8',
@@ -679,13 +982,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Kimi 致敬武裝「月神長文結界」加入戰場抽牌庫，展開超廣域銀月淨化光環！',
-      en: 'Permanently unlocks Kimi tribute weapon "Kimi Lunar Long-Context Domain" in battle drafts with built-in ULTRA access!',
-      ja: 'Kimi オマージュ武装「月神の長文結界」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Kimi tribute weapon "Kimi Lunar Long-Context Domain" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Kimi オマージュ武装「月神の長文結界」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 超巨幅銀月聖域 · 含 ULTRA',
-      en: 'Unlocks Weapon · Massive Lunar Aura · Incl. ULTRA',
-      ja: '新武器解放・広域銀月結界・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 超巨幅銀月聖域 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Massive Lunar Aura · Unlocks ULTRA Tier',
+      ja: '新武器解放・広域銀月結界・購入後ULTRA解放',
     },
     icon: '🌙',
     accentColor: '#60a5fa',
@@ -704,13 +1007,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Qwen 致敬武裝「千問星矩陣」加入戰場抽牌庫，召喚環繞星核與多軌追蹤星彈！',
-      en: 'Permanently unlocks Qwen tribute weapon "Qwen Star Matrix" in battle drafts with built-in ULTRA access!',
-      ja: 'Qwen オマージュ武装「千問スターマトリクス」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Qwen tribute weapon "Qwen Star Matrix" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Qwen オマージュ武装「千問スターマトリクス」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 星曜環繞矩陣 · 含 ULTRA',
-      en: 'Unlocks Weapon · Orbital Matrix · Incl. ULTRA',
-      ja: '新武器解放・星曜周回陣・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 星曜環繞矩陣 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Orbital Matrix · Unlocks ULTRA Tier',
+      ja: '新武器解放・星曜周回陣・購入後ULTRA解放',
     },
     icon: '❖',
     accentColor: '#6366f1',
@@ -729,13 +1032,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Grok 致敬武裝「哥德暗影鞭」加入戰場抽牌庫，揮灑紫紅薔薇巨鞭與穿透緋刃波！',
-      en: 'Permanently unlocks Grok tribute weapon "Grok Gothic Shadow Whip" in battle drafts with built-in ULTRA access!',
-      ja: 'Grok オマージュ武装「ゴシック・シャドウウィップ」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Grok tribute weapon "Grok Gothic Shadow Whip" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Grok オマージュ武装「ゴシック・シャドウウィップ」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 紫紅暗影弧鞭 · 含 ULTRA',
-      en: 'Unlocks Weapon · Gothic Arc Whip · Incl. ULTRA',
-      ja: '新武器解放・紫紅暗影弧鞭・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 紫紅暗影弧鞭 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Gothic Arc Whip · Unlocks ULTRA Tier',
+      ja: '新武器解放・紫紅暗影弧鞭・購入後ULTRA解放',
     },
     icon: '🥀',
     accentColor: '#a855f7',
@@ -754,13 +1057,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 MiniMax 致敬武裝「海螺共振波」加入戰場抽牌庫，釋放凍結共振新星與環狀音晶！',
-      en: 'Permanently unlocks MiniMax tribute weapon "MiniMax Conch Resonance Pulse" in battle drafts with built-in ULTRA access!',
-      ja: 'MiniMax オマージュ武装「法螺共鳴波」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks MiniMax tribute weapon "MiniMax Conch Resonance Pulse" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'MiniMax オマージュ武装「法螺共鳴波」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 凍結共振新星 · 含 ULTRA',
-      en: 'Unlocks Weapon · Sonic Freeze Nova · Incl. ULTRA',
-      ja: '新武器解放・凍結共鳴ノヴァ・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 凍結共振新星 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Sonic Freeze Nova · Unlocks ULTRA Tier',
+      ja: '新武器解放・凍結共鳴ノヴァ・購入後ULTRA解放',
     },
     icon: '🐚',
     accentColor: '#ec4899',
@@ -779,13 +1082,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Doubao 致敬武裝「豆包彈跳星」加入戰場抽牌庫，拋出往復高速切割的粉金星輪！',
-      en: 'Permanently unlocks Doubao tribute weapon "Doubao Bouncing Star" in battle drafts with built-in ULTRA access!',
-      ja: 'Doubao オマージュ武装「豆包バウンススター」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Doubao tribute weapon "Doubao Bouncing Star" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Doubao オマージュ武装「豆包バウンススター」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 往復迴旋星輪 · 含 ULTRA',
-      en: 'Unlocks Weapon · Return Star-Wheel · Incl. ULTRA',
-      ja: '新武器解放・往復星輪・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 往復迴旋星輪 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Return Star-Wheel · Unlocks ULTRA Tier',
+      ja: '新武器解放・往復星輪・購入後ULTRA解放',
     },
     icon: '⭐',
     accentColor: '#f472b6',
@@ -804,13 +1107,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Perplexity 致敬武裝「檢索鎖定箭」加入戰場抽牌庫，極速鎖定強敵貫穿狙殺！',
-      en: 'Permanently unlocks Perplexity tribute weapon "Perplexity Seeker Arrow" in battle drafts with built-in ULTRA access!',
-      ja: 'Perplexity オマージュ武装「検索ロックオン矢」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Perplexity tribute weapon "Perplexity Seeker Arrow" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Perplexity オマージュ武装「検索ロックオン矢」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 精準鎖敵貫穿箭 · 含 ULTRA',
-      en: 'Unlocks Weapon · Priority Piercer · Incl. ULTRA',
-      ja: '新武器解放・精密追尾貫通矢・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 精準鎖敵貫穿箭 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Priority Piercer · Unlocks ULTRA Tier',
+      ja: '新武器解放・精密追尾貫通矢・購入後ULTRA解放',
     },
     icon: '🏹',
     accentColor: '#2dd4bf',
@@ -829,13 +1132,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Midjourney 致敬武裝「幻光畫筆」加入戰場抽牌庫，揮灑極彩光束橫掃全場！',
-      en: 'Permanently unlocks Midjourney tribute weapon "Midjourney Prism Brush" in battle drafts with built-in ULTRA access!',
-      ja: 'Midjourney オマージュ武装「幻光プリズム筆」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Midjourney tribute weapon "Midjourney Prism Brush" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Midjourney オマージュ武装「幻光プリズム筆」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 極彩穿透光束 · 含 ULTRA',
-      en: 'Unlocks Weapon · Prismatic Beam · Incl. ULTRA',
-      ja: '新武器解放・極彩貫通ビーム・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 極彩穿透光束 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Prismatic Beam · Unlocks ULTRA Tier',
+      ja: '新武器解放・極彩貫通ビーム・購入後ULTRA解放',
     },
     icon: '🖌',
     accentColor: '#f59e0b',
@@ -854,13 +1157,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Sora 致敬武裝「膠捲時空斬」加入戰場抽牌庫，自高空降下燃燒時空影格星隕！',
-      en: 'Permanently unlocks Sora tribute weapon "Sora Chrono Film Slash" in battle drafts with built-in ULTRA access!',
-      ja: 'Sora オマージュ武装「時空フィルム斬」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Sora tribute weapon "Sora Chrono Film Slash" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Sora オマージュ武装「時空フィルム斬」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 時空膠捲火隕 · 含 ULTRA',
-      en: 'Unlocks Weapon · Chrono Reel Rain · Incl. ULTRA',
-      ja: '新武器解放・時空フィルム流星・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 時空膠捲火隕 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Chrono Reel Rain · Unlocks ULTRA Tier',
+      ja: '新武器解放・時空フィルム流星・購入後ULTRA解放',
     },
     icon: '🎞',
     accentColor: '#fb923c',
@@ -879,13 +1182,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Cursor 致敬武裝「游標斬擊」加入戰場抽牌庫，多游標瞬時鎖定並降下青光電漿斬！',
-      en: 'Permanently unlocks Cursor tribute weapon "Cursor Blade Strike" in battle drafts with built-in ULTRA access!',
-      ja: 'Cursor オマージュ武装「カーソル斬撃」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Cursor tribute weapon "Cursor Blade Strike" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Cursor オマージュ武装「カーソル斬撃」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 多游標電漿斬 · 含 ULTRA',
-      en: 'Unlocks Weapon · Multi-Cursor Plasma · Incl. ULTRA',
-      ja: '新武器解放・多カーソル電漿斬・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 多游標電漿斬 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Multi-Cursor Plasma · Unlocks ULTRA Tier',
+      ja: '新武器解放・多カーソル電漿斬・購入後ULTRA解放',
     },
     icon: '⚡',
     accentColor: '#22d3ee',
@@ -904,13 +1207,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Mistral 致敬武裝「疾風法環」加入戰場抽牌庫，強力捲聚敵群並觸發烈風爆裂！',
-      en: 'Permanently unlocks Mistral tribute weapon "Mistral Gale Ring" in battle drafts with built-in ULTRA access!',
-      ja: 'Mistral オマージュ武装「疾風法環」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Mistral tribute weapon "Mistral Gale Ring" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Mistral オマージュ武装「疾風法環」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 緋橙烈風漩渦 · 含 ULTRA',
-      en: 'Unlocks Weapon · Gale Vortex · Incl. ULTRA',
-      ja: '新武器解放・緋橙烈風渦・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 緋橙烈風漩渦 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Gale Vortex · Unlocks ULTRA Tier',
+      ja: '新武器解放・緋橙烈風渦・購入後ULTRA解放',
     },
     icon: '🌀',
     accentColor: '#fb7185',
@@ -929,13 +1232,13 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     },
     description: {
       'zh-TW': '永久解鎖 Copilot 致敬武裝「翼刃無人機」加入戰場抽牌庫，自律護盾格擋並齊射連鎖雷網！',
-      en: 'Permanently unlocks Copilot tribute weapon "Copilot Wing Drones" in battle drafts with built-in ULTRA access!',
-      ja: 'Copilot オマージュ武装「翼刃ドローン」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+      en: 'Permanently unlocks Copilot tribute weapon "Copilot Wing Drones" in battle drafts (also reveals its ULTRA Blueprint in the Shop)!',
+      ja: 'Copilot オマージュ武装「翼刃ドローン」を戦闘抽選プールへ永久追加（購入後に専用ULTRA設計図が解放）！',
     },
     effectLabel: {
-      'zh-TW': '解鎖新武器 · 自律護航連鎖雷 · 含 ULTRA',
-      en: 'Unlocks Weapon · Escort Shield Chain · Incl. ULTRA',
-      ja: '新武器解放・自律護衛連鎖雷・ULTRA対応',
+      'zh-TW': '解鎖新武器 · 自律護航連鎖雷 · 購後開放 ULTRA 藍圖',
+      en: 'Unlocks Weapon · Escort Shield Chain · Unlocks ULTRA Tier',
+      ja: '新武器解放・自律護衛連鎖雷・購入後ULTRA解放',
     },
     icon: '✈',
     accentColor: '#34d399',
@@ -1395,8 +1698,6 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
       bonuses.unlockedUltras.add(item.ultraWeaponId);
     } else if (item.category === 'skill' && item.skillUnlockWeaponId) {
       bonuses.unlockedSkills.add(item.skillUnlockWeaponId);
-      // Shop-unlocked AI-Girl weapons include built-in ULTRA access without a separate ultra_* blueprint.
-      bonuses.unlockedUltras.add(item.skillUnlockWeaponId);
     } else if (item.category === 'fusion' && item.fusionUnlockId) {
       bonuses.unlockedFusions.add(item.fusionUnlockId);
     }
@@ -1430,4 +1731,37 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
   }
 
   return bonuses;
+}
+
+/**
+ * 3-Tier Progressive Tech-Tree visibility & prerequisite check for Armory Shop items:
+ * - Tier 1 (`skill`): Always visible.
+ * - Tier 2 (`ultra`): Visible only if its base weapon is already owned (default weapons or purchased `skill_*`).
+ * - Tier 3 (`fusion`): Visible only if BOTH constituent weapons' ULTRA blueprints are already owned.
+ */
+export function isShopItemPrerequisitesMet(
+  item: ShopItemDef,
+  ownedSet: ReadonlySet<ShopItemId>,
+): boolean {
+  if (ownedSet.has(item.id)) return true;
+
+  if (item.category === 'ultra' && item.ultraWeaponId) {
+    const weapon = WEAPONS[item.ultraWeaponId];
+    if (weapon?.shopUnlockId) {
+      return ownedSet.has(weapon.shopUnlockId);
+    }
+    return true;
+  }
+
+  if (item.category === 'fusion' && item.fusionUnlockId) {
+    const recipe = FUSION_RECIPES[item.fusionUnlockId];
+    if (!recipe) return false;
+    const wA = WEAPONS[recipe.weaponA];
+    const wB = WEAPONS[recipe.weaponB];
+    const ultraAOk = wA?.ultraBlueprintId ? ownedSet.has(wA.ultraBlueprintId) : true;
+    const ultraBOk = wB?.ultraBlueprintId ? ownedSet.has(wB.ultraBlueprintId) : true;
+    return ultraAOk && ultraBOk;
+  }
+
+  return true;
 }

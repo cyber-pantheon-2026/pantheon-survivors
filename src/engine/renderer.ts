@@ -470,16 +470,15 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
 
   if (mzCount > 0) {
     const glow = getGlowSprite('#f59e0b', 0.2, 128);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < mzCount; i++) {
       const ef = scratchMeteorZones[i];
       const progress = 1 - ef.life / ef.maxLife;
       const fade = Math.min(1, ef.life / 0.5, progress * 5 + 0.2);
       const r = ef.radius;
-      ctx.globalAlpha = fade * 0.75;
+      ctx.globalAlpha = fade * 0.24;
       ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
     }
-    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
 
@@ -496,10 +495,10 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       const fade = Math.min(1, ef.life / 0.5, progress * 5 + 0.2);
       const r = ef.radius;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'source-over';
       ctx.translate(ef.x, ef.y);
       ctx.rotate(time * 0.8 + ef.id);
-      ctx.globalAlpha = fade * (0.45 + 0.14 * Math.sin(time * 6 + ef.id));
+      ctx.globalAlpha = fade * (0.28 + 0.06 * Math.sin(time * 6 + ef.id));
       if (crimsonImg) {
         ctx.drawImage(crimsonImg, -r, -r, r * 2, r * 2);
       } else {
@@ -598,14 +597,14 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       const fade = Math.min(1, ef.life / 0.35, progress * 6 + 0.2);
       const r = ef.radius;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = fade * 0.45;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = fade * 0.24;
       const glow = getGlowSprite(ef.color || '#a855f7', 0.18, 128);
       ctx.drawImage(glow, ef.x - r * 1.05, ef.y - r * 1.05, r * 2.1, r * 2.1);
       ctx.save();
       ctx.translate(ef.x, ef.y);
       ctx.rotate(-time * 2.2 - ef.id);
-      ctx.globalAlpha = fade * 0.68;
+      ctx.globalAlpha = fade * 0.32;
       if (crimsonImg) {
         ctx.drawImage(crimsonImg, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
       } else {

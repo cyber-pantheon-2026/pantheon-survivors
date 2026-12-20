@@ -583,9 +583,7 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                   : undefined;
                 const blueprintUnlocked = weapon.ultraBlueprintId
                   ? ownedShopIds.includes(weapon.ultraBlueprintId)
-                  : weapon.shopUnlockId
-                    ? ownedShopIds.includes(weapon.shopUnlockId)
-                    : true;
+                  : true;
                 const isFused = Boolean(ownedWeapon?.isFusion);
                 const isEvolved = Boolean(ownedWeapon?.isUltra);
                 const isReady =
@@ -696,28 +694,38 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
             </div>
           </section>
 
-          {/* Section 4: Dual-ULTRA Fusion Recipes */}
-          <section className="tab-inspector__section tab-inspector__section--recipes" style={{ marginTop: '0.85rem' }}>
+          {/* Section 4: Dual-ULTRA Fusion Recipes (Only owned recipes relevant to this run!) */}
+          {(() => {
+            const relevantFusionRecipes = FUSION_RECIPE_LIST.filter(
+              (r) =>
+                ownedShopIds.includes(r.shopItemId) &&
+                (weaponMap.has(r.weaponA) ||
+                  weaponMap.has(r.weaponB) ||
+                  weapons.some((w) => w.fusionId === r.id)),
+            );
+            if (relevantFusionRecipes.length === 0) return null;
+            return (
+          <section className="tab-inspector__section tab-inspector__section--recipes" style={{ marginTop: '0.55rem' }}>
             <div className="tab-inspector__section-head">
               <h3 className="tab-inspector__section-title">
                 🔥{' '}
                 {pick({
-                  'zh-TW': `雙ULTRA 終極融合配方 (${FUSION_RECIPE_LIST.filter((r) => ownedShopIds.includes(r.shopItemId)).length}/${FUSION_RECIPE_LIST.length})`,
-                  en: `Dual-ULTRA Fusion Recipes (${FUSION_RECIPE_LIST.filter((r) => ownedShopIds.includes(r.shopItemId)).length}/${FUSION_RECIPE_LIST.length})`,
-                  ja: `双ULTRA 究極融合レシピ (${FUSION_RECIPE_LIST.filter((r) => ownedShopIds.includes(r.shopItemId)).length}/${FUSION_RECIPE_LIST.length})`,
+                  'zh-TW': `本局可觸發融合配方 (${relevantFusionRecipes.length})`,
+                  en: `Active Fusion Recipes (${relevantFusionRecipes.length})`,
+                  ja: `本戦の融合レシピ (${relevantFusionRecipes.length})`,
                 })}
               </h3>
               <span className="tab-inspector__section-meta">
                 {pick({
-                  'zh-TW': '雙武器皆 ULTRA + 商店融合秘典 → 融合並空出 1 武器欄',
-                  en: 'Both ULTRA + Shop Fusion Recipe → Merges & frees 1 slot',
-                  ja: '両武器 ULTRA + 融合秘典 → 合体＆武器枠+1解放',
+                  'zh-TW': '僅顯示已購秘典且持有任一前置武器 · 雙 ULTRA 融合並空出 1 欄',
+                  en: 'Owned tomes w/ held component · Dual ULTRA merges & frees 1 slot',
+                  ja: '所持秘典＆前提武器所持のみ表示 · 双ULTRA合体＆枠+1解放',
                 })}
               </span>
             </div>
 
             <div className="ultra-recipe-grid">
-              {FUSION_RECIPE_LIST.map((recipe) => {
+              {relevantFusionRecipes.map((recipe) => {
                 const defA = WEAPONS[recipe.weaponA];
                 const defB = WEAPONS[recipe.weaponB];
                 const slotA = weaponMap.get(recipe.weaponA);
@@ -842,6 +850,8 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
               })}
             </div>
           </section>
+            );
+          })()}
           </aside>
         </div>
 

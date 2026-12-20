@@ -80,7 +80,20 @@ export type ShopItemId =
   | 'ultra_crimson_scythe'
   | 'ultra_gravity_singularity'
   | 'ultra_aegis_mirrors'
-  // 12 Shop-Unlockable AI-Girl Reference Skills (2,000–4,500 G)
+  // 12 ULTRA Blueprints for the 12 Shop-Unlockable AI-Girl Reference Skills (Tier 2)
+  | 'ultra_deepseek_cot'
+  | 'ultra_kimi_moon'
+  | 'ultra_qwen_matrix'
+  | 'ultra_grok_whip'
+  | 'ultra_minimax_conch'
+  | 'ultra_doubao_star'
+  | 'ultra_perplexity_arrow'
+  | 'ultra_midjourney_brush'
+  | 'ultra_sora_film'
+  | 'ultra_cursor_blade'
+  | 'ultra_mistral_gale'
+  | 'ultra_copilot_drones'
+  // 12 Shop-Unlockable AI-Girl Reference Skills (2,000–4,500 G, Tier 1)
   | 'skill_deepseek_cot'
   | 'skill_kimi_moon'
   | 'skill_qwen_matrix'
