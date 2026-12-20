@@ -62,53 +62,40 @@ export function drawCrescentSlash(ctx: CanvasRenderingContext2D, ef: EffectEntit
   const a0 = start + ef.arcSpan * tail;
   const a1 = start + ef.arcSpan * head;
   const r = ef.radius * (0.9 + 0.14 * ease.outQuad(p));
-  const thick = ef.radius * (tidal ? 0.34 : 0.26) * (1 - p * 0.35);
+  const isLargeArc = ef.radius >= 165;
+  const rawThick = ef.radius * (tidal ? 0.18 : 0.16);
+  const thick = Math.min(isLargeArc ? 34 : 42, rawThick) * (1 - p * 0.35);
   const fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+  const arcAlphaMul = isLargeArc ? 0.24 : 0.48;
 
   ctx.save();
   ctx.translate(ef.x, ef.y);
 
-  // 1) afterimage ghost — wider, faint, lags behind (normal blend, gives volume)
-  ctx.globalAlpha = 0.22 * fade;
+  // Slim, translucent eye-friendly crescent ripple (alpha <= 0.22 on large arcs, zero blinding white band!)
+  ctx.globalAlpha = 0.85 * arcAlphaMul * fade;
   ctx.fillStyle = ef.color;
-  crescentPath(ctx, start + ef.arcSpan * Math.max(0, tail - 0.08), a1 - ef.arcSpan * 0.04, r * 0.96, thick * 1.5, 0.78);
+  crescentPath(ctx, a0, a1, r - thick * 0.12, thick * 0.72, 0.82);
   ctx.fill();
-
-  // 2) body — two flat fills (colour body + accent toward the edge); no per-frame gradient
-  ctx.globalAlpha = 0.85 * fade;
-  ctx.fillStyle = ef.color;
-  crescentPath(ctx, a0, a1, r - thick * 0.15, thick * 0.85, 0.82);
-  ctx.fill();
-  ctx.globalAlpha = 0.92 * fade;
+  ctx.globalAlpha = 0.9 * arcAlphaMul * fade;
   ctx.fillStyle = ef.accentColor;
-  crescentPath(ctx, a0, a1, r, thick * 0.45, 0.82);
+  crescentPath(ctx, a0, a1, r, thick * 0.32, 0.82);
   ctx.fill();
 
-  // 3) hot edge — thin additive sliver on the cutting edge only + soft luminous bloom
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = fade;
-  ctx.fillStyle = '#fffaf0';
-  crescentPath(ctx, a0 + (a1 - a0) * 0.25, a1, r + 1, Math.max(1.5, thick * 0.18), 0.9);
+  ctx.globalAlpha = Math.min(0.22, 0.88 * arcAlphaMul) * fade;
+  ctx.fillStyle = tidal ? '#bae6fd' : '#fef3c7';
+  crescentPath(ctx, a0 + (a1 - a0) * 0.25, a1, r + 0.5, Math.max(1.5, Math.min(4.5, thick * 0.12)), 0.9);
   ctx.fill();
 
-  // Soft additive glow bloom along the leading tip
-  const tipX = Math.cos(a1) * (r - thick * 0.25);
-  const tipY = Math.sin(a1) * (r - thick * 0.25);
-  const tipGlowR = Math.max(18, thick * 1.45);
-  ctx.globalAlpha = 0.55 * fade;
-  ctx.drawImage(getGlowSprite(ef.accentColor || ef.color, 0.22, 64), tipX - tipGlowR, tipY - tipGlowR, tipGlowR * 2, tipGlowR * 2);
-
-  // 4) tidal: trailing foam droplets along the inner rim
+  // 4) tidal: subtle foam droplets along the inner rim
   if (tidal) {
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#e6f6ff';
-    for (let i = 0; i < 7; i++) {
-      const u = (i + 0.5) / 7;
+    ctx.fillStyle = '#bae6fd';
+    for (let i = 0; i < 6; i++) {
+      const u = (i + 0.5) / 6;
       const a = a0 + (a1 - a0) * u;
-      const rr = r - thick * (0.6 + 0.5 * Math.sin(i * 12.9898 + ef.id));
-      ctx.globalAlpha = 0.55 * fade * u;
+      const rr = r - thick * (0.55 + 0.4 * Math.sin(i * 12.9898 + ef.id));
+      ctx.globalAlpha = 0.22 * fade * u;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 1.4 + 1.6 * u, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 1.4 + 1.2 * u, 0, Math.PI * 2);
       ctx.fill();
     }
   }

@@ -194,7 +194,7 @@ export function getSoftMagicCircle(R: number, color: string, glyphs = 16): HTMLC
   return ringCache.set(key, c);
 }
 
-/** World-space. Soft additive arcane Sanctuary aura with zero harsh circular stroke outlines. */
+/** World-space. Strictly ONE crisp rotating Sanctuary magic-circle texture (no multi-layer stacking glare). */
 export function drawSanctuaryAuraFx(
   ctx: CanvasRenderingContext2D,
   aura: SanctuaryAuraState,
@@ -206,60 +206,24 @@ export function drawSanctuaryAuraFx(
   const r = aura.radius;
   const breathe = 1 + 0.025 * Math.sin(time * 2.4);
   const drawR = r * breathe;
-  const mainCol = aura.color.startsWith('#') ? aura.color : '#fbbf24';
-  const accCol = aura.accent.startsWith('#') ? aura.accent : '#fef3c7';
+  const accCol = aura.accent.startsWith('#') ? aura.accent : '#d9b56a';
+  const isFusion = r >= 210;
 
   ctx.save();
   ctx.translate(px, py);
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = isFusion ? 0.34 : 0.38;
 
-  // 1) Soft warm radial ground bloom (center-weighted, dissolves cleanly at edge)
-  ctx.globalAlpha = 0.22;
-  const glow = getGlowSprite(mainCol, 0.06, 128);
-  ctx.drawImage(glow, -drawR * 1.08, -drawR * 1.08, drawR * 2.16, drawR * 2.16);
-
-  // 2) Primary rotating translucent arcane magic circle (RGBA sprite or soft procedural fallback)
+  // Strictly ONE rotating translucent arcane magic circle (normal blend, zero stacking glare)
   const customCircle = getCustomVfxImage('aura_starlight_circle');
   if (customCircle) {
-    ctx.globalAlpha = 0.62;
-    ctx.save();
-    ctx.rotate(time * 0.22);
-    const sz = drawR * 2.12;
+    ctx.rotate(time * 0.2);
+    const sz = drawR * 2.1;
     ctx.drawImage(customCircle, -sz * 0.5, -sz * 0.5, sz, sz);
-    ctx.restore();
-
-    // Counter-rotating inner celestial filigree layer for parallax depth
-    ctx.globalAlpha = 0.3;
-    ctx.save();
-    ctx.rotate(-time * 0.36);
-    const innerSz = drawR * 1.32;
-    ctx.drawImage(customCircle, -innerSz * 0.5, -innerSz * 0.5, innerSz, innerSz);
-    ctx.restore();
   } else {
     const outer = getSoftMagicCircle(r, accCol, 16);
-    ctx.globalAlpha = 0.65;
-    ctx.save();
-    ctx.rotate(time * 0.24);
+    ctx.rotate(time * 0.2);
     ctx.drawImage(outer, -outer.width * 0.5 * breathe, -outer.height * 0.5 * breathe, outer.width * breathe, outer.height * breathe);
-    ctx.restore();
-
-    const inner = getSoftMagicCircle(r * 0.62, mainCol, 12);
-    ctx.globalAlpha = 0.36;
-    ctx.save();
-    ctx.rotate(-time * 0.38);
-    ctx.drawImage(inner, -inner.width * 0.5, -inner.height * 0.5);
-    ctx.restore();
-  }
-
-  // 3) Subtle drifting star motes around the aura perimeter (soft glow dots, zero hard stroke)
-  const moteGlow = getGlowSprite(accCol, 0.3, 32);
-  for (let i = 0; i < 8; i++) {
-    const a = time * (0.35 + (i % 3) * 0.08) + (i * TAU) / 8;
-    const dist = drawR * (0.72 + 0.22 * Math.sin(time * 1.4 + i * 2.1));
-    const tw = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * 4.2 + i * 1.7));
-    const mr = 5.5 + (i % 3) * 2.2;
-    ctx.globalAlpha = tw * 0.72;
-    ctx.drawImage(moteGlow, Math.cos(a) * dist - mr, Math.sin(a) * dist - mr, mr * 2, mr * 2);
   }
 
   ctx.restore();

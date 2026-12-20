@@ -4093,9 +4093,24 @@ export class GameEngine {
       }
     } else if (def.kind === 'radiant_aura') {
       const pulseRadius = 148 * areaScale * (isUltra ? 1.15 : 1);
-      this.pushEffect('sanctuary_pulse', this.playerX, this.playerY, 0, pulseRadius, Math.PI * 2, isUltra ? 0.36 : 0.42, isUltra ? '#fde047' : '#f59e0b', '#fef3c7');
-      if (isUltra) {
-        this.pushEffect('sanctuary_pulse', this.playerX, this.playerY, 0, pulseRadius * 0.72, Math.PI * 2, 0.28, '#ffffff', '#fde047');
+      // Singleton refresh: never stack multiple overlapping sanctuary_pulse textures under the player!
+      let existingPulse: EffectEntity | null = null;
+      for (let k = 0; k < this.effects.length; k++) {
+        if (this.effects[k].kind === 'sanctuary_pulse') {
+          existingPulse = this.effects[k];
+          break;
+        }
+      }
+      if (existingPulse) {
+        existingPulse.x = this.playerX;
+        existingPulse.y = this.playerY;
+        existingPulse.radius = pulseRadius;
+        existingPulse.life = isUltra ? 0.32 : 0.38;
+        existingPulse.maxLife = existingPulse.life;
+        existingPulse.color = isUltra ? '#d9b56a' : '#f59e0b';
+        existingPulse.accentColor = '#fef3c7';
+      } else {
+        this.pushEffect('sanctuary_pulse', this.playerX, this.playerY, 0, pulseRadius, Math.PI * 2, isUltra ? 0.32 : 0.38, isUltra ? '#d9b56a' : '#f59e0b', '#fef3c7');
       }
       const pulseDmg = Math.round(dmg * 1.15);
       const out = this.scratchB;

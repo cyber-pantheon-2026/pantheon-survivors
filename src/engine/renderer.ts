@@ -526,18 +526,25 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       const r = ef.radius * (0.24 + 0.78 * easeOut);
       const alpha = Math.max(0, 1 - progress);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.36;
-      const glow = getGlowSprite(ef.color || '#fbbf24', 0.14, 128);
-      ctx.drawImage(glow, ef.x - r * 1.08, ef.y - r * 1.08, r * 2.16, r * 2.16);
+      if (ef.kind === 'sanctuary_pulse') {
+        // Never stack a second heavy magic-circle texture on top of the permanent single sanctuary aura!
+        ctx.globalAlpha = alpha * 0.24;
+        ctx.strokeStyle = ef.color || '#d9b56a';
+        ctx.lineWidth = 2.2 * (1 - progress) + 0.8;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       ctx.translate(ef.x, ef.y);
-      ctx.rotate(progress * 0.75 + ef.id * 0.5);
-      ctx.globalAlpha = alpha * 0.78;
+      ctx.rotate(progress * 0.6 + ef.id * 0.5);
+      ctx.globalAlpha = alpha * 0.42;
       if (starlightImg) {
-        ctx.drawImage(starlightImg, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
+        ctx.drawImage(starlightImg, -r * 1.04, -r * 1.04, r * 2.08, r * 2.08);
       } else {
         const ring = getSoftMagicCircle(r, ef.accentColor || ef.color || '#fef3c7', 16);
-        ctx.drawImage(ring, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
+        ctx.drawImage(ring, -r * 1.04, -r * 1.04, r * 2.08, r * 2.08);
       }
       ctx.restore();
     } else if (ef.kind === 'quake_slam') {

@@ -1193,88 +1193,25 @@ export class PixiGameRenderer {
     const r = aura.radius;
     const breathe = 1 + 0.025 * Math.sin(time * 2.4);
     const drawR = r * breathe;
-    const colHex = parseHexColor(aura.color, 0xfbbf24);
-    const accHex = parseHexColor(aura.accent, 0xfef3c7);
+    const accHex = parseHexColor(aura.accent, 0xd9b56a);
     const isFusion = r >= 210 || isFusionPlasmaColors(aura.color, aura.accent);
     const starlightTex = textures.getCustomVfxTexture('aura_starlight_circle');
     const circleTex = starlightTex ?? textures.runeRingTex;
+    const fxAlphaMul = state.world?.reduceEffects ? 0.55 : 1;
 
-    // 1) Soft additive radial ground bloom (zero harsh stroke outline!)
-    const glow = nextGlow();
-    if (glow) {
-      glow.visible = true;
-      glow.texture = textures.whiteGlow64;
-      glow.x = player.x;
-      glow.y = player.y;
-      glow.width = drawR * 2.18;
-      glow.height = drawR * 2.18;
-      glow.tint = colHex;
-      glow.alpha = isFusion ? 0.24 : 0.19;
-      glow.rotation = 0;
-    }
-
-    // 2) Primary rotating translucent arcane magic circle sprite (normal blend, zero whiteout!)
-    const fxAlphaMul = state.world?.reduceEffects ? 0.5 : 1;
+    // Strictly ONE crisp rotating magic-circle texture (zero multi-layer texture stacking!)
+    // Because only 1 texture is drawn, alpha can sit comfortably at 0.32–0.38 with rich clarity & zero glare.
     const outerRing = nextGlow();
     if (outerRing) {
       outerRing.visible = true;
       outerRing.texture = circleTex;
       outerRing.x = player.x;
       outerRing.y = player.y;
-      outerRing.width = drawR * 2.14;
-      outerRing.height = drawR * 2.14;
-      outerRing.tint = starlightTex ? 0xffffff : accHex;
-      outerRing.alpha = (starlightTex ? 0.36 : 0.38) * fxAlphaMul;
-      outerRing.rotation = time * 0.22;
-    }
-
-    // 3) Counter-rotating inner arcane filigree layer for depth
-    const innerRing = nextGlow();
-    if (innerRing) {
-      innerRing.visible = true;
-      innerRing.texture = circleTex;
-      innerRing.x = player.x;
-      innerRing.y = player.y;
-      innerRing.width = drawR * 1.32;
-      innerRing.height = drawR * 1.32;
-      innerRing.tint = colHex;
-      innerRing.alpha = 0.2 * fxAlphaMul;
-      innerRing.rotation = -time * 0.36;
-    }
-
-    // 4) Extra luminous soft plasma bloom for ULTRA / Fusion oversized sanctuary
-    if (isFusion) {
-      const plasma = nextGlow();
-      if (plasma) {
-        plasma.visible = true;
-        plasma.texture = textures.whiteGlow64;
-        plasma.x = player.x;
-        plasma.y = player.y;
-        plasma.width = drawR * 2.45;
-        plasma.height = drawR * 2.45;
-        plasma.tint = accHex;
-        plasma.alpha = 0.14 + 0.04 * Math.sin(time * 4.2);
-        plasma.rotation = 0;
-      }
-    }
-
-    // 5) Subtle drifting star motes orbiting inside the soft aura perimeter
-    for (let i = 0; i < 8; i++) {
-      const mote = nextGlow();
-      if (!mote) break;
-      const a = time * (0.34 + (i % 3) * 0.08) + (i * TAU) / 8;
-      const dist = drawR * (0.72 + 0.22 * Math.sin(time * 1.45 + i * 2.1));
-      const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * 4.4 + i * 1.7));
-      const sz = 11 + (i % 3) * 4.5;
-      mote.visible = true;
-      mote.texture = textures.whiteSpark16;
-      mote.x = player.x + Math.cos(a) * dist;
-      mote.y = player.y + Math.sin(a) * dist;
-      mote.width = sz;
-      mote.height = sz;
-      mote.tint = i % 2 === 0 ? accHex : colHex;
-      mote.alpha = twinkle * 0.72;
-      mote.rotation = time * 1.5 + i;
+      outerRing.width = drawR * 2.1;
+      outerRing.height = drawR * 2.1;
+      outerRing.tint = isFusion ? 0xd9b56a : starlightTex ? 0xffffff : accHex;
+      outerRing.alpha = (isFusion ? 0.34 : 0.38) * fxAlphaMul;
+      outerRing.rotation = time * 0.2;
     }
   }
 
@@ -1329,50 +1266,34 @@ export class PixiGameRenderer {
       } else if (ef.kind === 'sanctuary_pulse' || ef.kind === 'revive_nova' || ef.kind === 'chest_burst') {
         const expand = ease.outCubic(progress);
         const r = ef.radius * (0.24 + 0.78 * expand);
-        const alpha = Math.max(0, 1 - progress);
+        const alpha = Math.max(0, 1 - progress) * fxAlphaMul;
         if (!validCircle(ef.x, ef.y, r)) continue;
-        const colHex = parseHexColor(ef.color, 0xfbbf24);
+        const colHex = parseHexColor(ef.color, 0xd9b56a);
         const accHex = parseHexColor(ef.accentColor, 0xfef3c7);
-        const isFusion = ef.radius >= 190 || isFusionPlasmaColors(ef.color, ef.accentColor);
 
-        // Soft additive radial flash + expanding translucent arcane magic circle (zero hard stroke!)
-        const bloom = nextGlow();
-        if (bloom) {
-          bloom.visible = true;
-          bloom.texture = textures.whiteGlow64;
-          bloom.x = ef.x;
-          bloom.y = ef.y;
-          bloom.width = r * (isFusion ? 2.4 : 2.1);
-          bloom.height = r * (isFusion ? 2.4 : 2.1);
-          bloom.tint = colHex;
-          bloom.alpha = alpha * (isFusion ? 0.46 : 0.34);
-          bloom.rotation = 0;
+        if (ef.kind === 'sanctuary_pulse') {
+          // Do NOT stack a second heavy magic-circle texture on top of the permanent single sanctuary aura!
+          // Draw only a single delicate thin expanding pulse ring for crisp tick feedback.
+          g.circle(ef.x, ef.y, r).stroke({
+            width: 2.2 * (1 - progress) + 0.8,
+            color: colHex,
+            alpha: alpha * 0.24,
+          });
+          continue;
         }
+
+        // Revive nova / chest burst: single clean expanding starburst circle
         const circle = nextGlow();
         if (circle) {
           circle.visible = true;
           circle.texture = starlightTex ?? textures.runeRingTex;
           circle.x = ef.x;
           circle.y = ef.y;
-          circle.width = r * 2.15;
-          circle.height = r * 2.15;
-          circle.tint = starlightTex && !isFusion ? 0xffffff : accHex;
-          circle.alpha = alpha * 0.78;
-          circle.rotation = progress * 0.75 + ef.id * 0.5;
-        }
-        if (isFusion) {
-          const inner = nextGlow();
-          if (inner) {
-            inner.visible = true;
-            inner.texture = starlightTex ?? textures.runeRingTex;
-            inner.x = ef.x;
-            inner.y = ef.y;
-            inner.width = r * 1.45;
-            inner.height = r * 1.45;
-            inner.tint = 0xfda4af;
-            inner.alpha = alpha * 0.55;
-            inner.rotation = -progress * 1.1;
-          }
+          circle.width = r * 2.08;
+          circle.height = r * 2.08;
+          circle.tint = accHex;
+          circle.alpha = alpha * 0.42;
+          circle.rotation = progress * 0.6 + ef.id * 0.5;
         }
       } else if (ef.kind === 'quake_slam') {
         const expand = ease.outCubic(Math.min(1, progress * 1.65));
@@ -3783,12 +3704,14 @@ export class PixiGameRenderer {
     const a0 = start + ef.arcSpan * tail;
     const a1 = start + ef.arcSpan * head;
     const r = ef.radius * (0.9 + 0.14 * ease.outQuad(p));
-    const thick = ef.radius * (tidal ? 0.34 : 0.26) * (1 - p * 0.35);
+    const isLargeArc = ef.radius >= 165;
+    const rawThick = ef.radius * (tidal ? 0.18 : 0.16);
+    const thick = Math.min(isLargeArc ? 34 : 42, rawThick) * (1 - p * 0.35);
     const fade = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
     const isUltra = ef.radius >= 175 || isUltraGoldAccent(ef.accentColor);
 
-    const colHex = parseHexColor(ef.color, 0xfbbf24);
-    const accHex = parseHexColor(ef.accentColor, 0xfef3c7);
+    const colHex = parseHexColor(ef.color, 0x38bdf8);
+    const accHex = parseHexColor(ef.accentColor, 0xd9b56a);
 
     const drawCrescent = (
       ang0: number,
@@ -3817,12 +3740,14 @@ export class PixiGameRenderer {
       g.poly(pts, true).fill({ color, alpha });
     };
 
+    // Slim, translucent eye-friendly crescent ripple (alpha <= 0.22 on large arcs, zero blinding white band!)
+    const arcAlphaMul = isLargeArc ? 0.24 : 0.48;
     if (isUltra) {
-      drawCrescent(a0, a1, r + 5, thick * 0.35, 0.85, 0xfde68a, 0.72 * fade);
+      drawCrescent(a0, a1, r + 3, thick * 0.3, 0.85, 0xd9b56a, 0.7 * arcAlphaMul * fade);
     }
-    drawCrescent(a0, a1, r - thick * 0.15, thick * 0.85, 0.82, colHex, 0.82 * fade);
-    drawCrescent(a0, a1, r, thick * 0.45, 0.82, accHex, 0.9 * fade);
-    drawCrescent(a0 + (a1 - a0) * 0.25, a1, r + 1, Math.max(1.8, thick * 0.18), 0.9, 0xfffaf0, fade);
+    drawCrescent(a0, a1, r - thick * 0.12, thick * 0.72, 0.82, colHex, 0.85 * arcAlphaMul * fade);
+    drawCrescent(a0, a1, r, thick * 0.32, 0.82, accHex, 0.9 * arcAlphaMul * fade);
+    drawCrescent(a0 + (a1 - a0) * 0.25, a1, r + 0.5, Math.max(1.5, Math.min(4.5, thick * 0.12)), 0.9, tidal ? 0xbae6fd : 0xfef3c7, Math.min(0.22, 0.88 * arcAlphaMul) * fade);
   }
 
   private drawLightningGfx(
