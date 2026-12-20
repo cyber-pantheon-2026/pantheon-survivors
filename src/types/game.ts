@@ -585,6 +585,8 @@ export interface UpgradeChoice {
   nextLevel?: number;
   flatStatKind?: FlatStatKind;
   flatStatAmount?: number;
+  flatStatMin?: number;
+  flatStatMax?: number;
   synergyPassiveId?: PassiveId;
   isHeld?: boolean;
   title: LocalizedText;

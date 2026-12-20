@@ -319,17 +319,32 @@ const FLAT_STAT_CARD_TEMPLATES: readonly FlatStatCardTemplate[] = [
   {
     kind: 'flat_gold',
     amount: 40,
-    title: L('商會星袋 +40 固定金幣', 'Guild Pouch +40 Flat Gold', '商会金袋 ゴールド +40'),
+    title: L('商會星袋 隨機金幣', 'Guild Pouch Random Gold', '商会金袋 ランダムゴールド'),
     description: L(
-      '立即獲得 +40 固定金幣，可用於戰場神龕即時強化。',
-      'Immediately grants +40 flat Gold to spend at the Battlefield Shop.',
-      '固定ゴールド +40 を即時獲得（戦場ショップで使用可能）。'
+      '依戰場經過時間隨機獲得金幣（開局 20–40，隨時間最高 500–1,000 G）。',
+      'Grants a time-scaled random Gold pouch (20–40 early, up to 500–1,000 G late).',
+      '経過時間に応じたランダムゴールドを即時獲得（序盤20–40、最大500–1,000 G）。'
     ),
-    badge: L('即時財富', 'FLAT GOLD', '固定財宝'),
+    badge: L('隨機財富', 'RANDOM GOLD', 'ランダム財宝'),
     icon: '🪙',
     accentColor: '#fbbf24',
   },
 ];
+
+const TIMED_GOLD_HARD_CAP = 1000;
+
+/**
+ * Time-scaled random Gold pouch range (0m: 20–40, 10m: ~140–280, 20m: ~300–600, 30m+: 500–1,000).
+ * Strictly hard-capped at <= 1,000 Gold regardless of multipliers or endless overtime.
+ */
+function getTimedGoldPouchRange(elapsedSec: number): { min: number; max: number } {
+  const t = Math.max(0, Math.min(1, elapsedSec / 1800));
+  const curve = 0.62 * t + 0.38 * t * t;
+  const round5 = (v: number) => Math.round(v / 5) * 5;
+  const min = Math.max(20, Math.min(500, round5(20 + 480 * curve)));
+  const max = Math.max(40, Math.min(TIMED_GOLD_HARD_CAP, round5(40 + 960 * curve)));
+  return { min: Math.min(min, max), max };
+}
 
 interface BattlefieldShopCatalogEntry {
   id: BattlefieldShopItemId;
@@ -1838,13 +1853,26 @@ export class GameEngine {
           break;
         }
         case 'flat_gold': {
-          const g = Math.max(1, Math.round(amt));
+          const fallbackRange = getTimedGoldPouchRange(this.elapsedSec);
+          const minG = Math.max(20, Math.min(TIMED_GOLD_HARD_CAP, choice.flatStatMin ?? fallbackRange.min));
+          const maxG = Math.max(minG, Math.min(TIMED_GOLD_HARD_CAP, choice.flatStatMax ?? fallbackRange.max));
+          const rolled = minG + Math.floor(this.rng() * (maxG - minG + 1));
+          const g = Math.max(1, Math.min(TIMED_GOLD_HARD_CAP, rolled));
           this.goldCollected += g;
           this.fx.damage.spawn(this.playerX, this.playerY - 26, g, {
             tier: 'gold',
             prefix: '+',
             suffix: ' G',
+            scale: 1.25,
           });
+          this.showBanner(
+            L(
+              `🪙 商會星袋開獎！獲得 +${g.toLocaleString()} 金幣！`,
+              `🪙 Guild Pouch Rolled! +${g.toLocaleString()} Gold!`,
+              `🪙 商会金袋オープン！+${g.toLocaleString()} ゴールド獲得！`
+            ),
+            2.4
+          );
           soundEngine.playGold();
           break;
         }
@@ -1858,13 +1886,24 @@ export class GameEngine {
         suffix: ' HP',
       });
     } else if (choice.kind === 'consumable_gold') {
-      const bonus = Math.max(10, Math.round(100 * this.getStageGoldScale() * this.computeStats().goldGainMul));
+      const range = getTimedGoldPouchRange(this.elapsedSec);
+      const rolled = range.min + Math.floor(this.rng() * (range.max - range.min + 1));
+      const bonus = Math.max(1, Math.min(TIMED_GOLD_HARD_CAP, rolled));
       this.goldCollected += bonus;
       this.fx.damage.spawn(this.playerX, this.playerY - 26, bonus, {
         tier: 'gold',
         prefix: '+',
         suffix: ' G',
+        scale: 1.25,
       });
+      this.showBanner(
+        L(
+          `🪙 星界財袋開獎！獲得 +${bonus.toLocaleString()} 金幣！`,
+          `🪙 Astral Pouch Rolled! +${bonus.toLocaleString()} Gold!`,
+          `🪙 星界金袋オープン！+${bonus.toLocaleString()} ゴールド獲得！`
+        ),
+        2.4
+      );
       soundEngine.playGold();
     }
 
@@ -2531,14 +2570,37 @@ export class GameEngine {
         if (picked.length >= 3) break;
         const flatKey = `flat:${tpl.kind}`;
         if (pickedKeys.has(flatKey)) continue;
+        let cardTitle = tpl.title;
+        let cardDesc = tpl.description;
+        let flatStatMin: number | undefined;
+        let flatStatMax: number | undefined;
+        let flatStatAmount = tpl.amount;
+        if (tpl.kind === 'flat_gold') {
+          const range = getTimedGoldPouchRange(this.elapsedSec);
+          flatStatMin = range.min;
+          flatStatMax = range.max;
+          flatStatAmount = range.max;
+          cardTitle = L(
+            `商會星袋 +${range.min}–${range.max} 隨機金幣`,
+            `Guild Pouch +${range.min}–${range.max} Gold`,
+            `商会金袋 +${range.min}–${range.max} G`
+          );
+          cardDesc = L(
+            `依戰場時間擲骰隨機獲得 ${range.min}～${range.max} 金幣（上限 1,000 G），可用於戰場神龕即時強化。`,
+            `Randomly rolls ${range.min}–${range.max} Gold scaled by run time (hard cap 1,000 G) for the Battlefield Shop.`,
+            `経過時間に応じて ${range.min}〜${range.max} ゴールドをランダム獲得（上限 1,000 G・戦場ショップで使用可能）。`
+          );
+        }
         const card: UpgradeChoice = {
           id: `flat_${tpl.kind}_${this.level}_${picked.length}`,
           kind: 'endrun_flat_stat',
           flatStatKind: tpl.kind,
-          flatStatAmount: tpl.amount,
+          flatStatAmount,
+          flatStatMin,
+          flatStatMax,
           isHeld: false,
-          title: tpl.title,
-          description: tpl.description,
+          title: cardTitle,
+          description: cardDesc,
           badge: tpl.badge,
           icon: tpl.icon,
           accentColor: tpl.accentColor,
@@ -6459,6 +6521,8 @@ export class GameEngine {
           })),
         };
       },
+      getTimedGoldPouchRange: (sec?: number) =>
+        getTimedGoldPouchRange(sec !== undefined ? sec : this.elapsedSec),
       getXpCurveSample: () =>
         [1, 5, 10, 20, 30, 40, 50].map((lv) => ({
           level: lv,
