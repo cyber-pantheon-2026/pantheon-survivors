@@ -309,8 +309,10 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDef> = {
  */
 export const DEFAULT_RAMP: DifficultyRampDef = {
   flatUntilSec: 300,
-  hpPerMin: 0.16,
-  hpQuadPerMin2: 0.0085,
+  hpFlatUntilSec: 180, // 0–3 min stays 1.0x for smooth Lv.1 opening; ramps sharply from 3:00+
+  hpPerMin: 0.35,
+  hpQuadPerMin2: 0.048,
+  hpCubePerMin3: 0.0022,
   damagePerMin: 0.055,
   speedPerMin: 0.008,
   speedCap: 1.35,
@@ -324,11 +326,12 @@ export const DEFAULT_RAMP: DifficultyRampDef = {
   endlessLoopBossMul: 0.75,
 };
 
-/** Per-stage ramp: later stages ramp slightly steeper and start a bit denser. */
+/** Per-stage ramp: later stages ramp steeper and start a bit denser. */
 function stageRamp(stageIndex: number): Partial<DifficultyRampDef> {
   const k = stageIndex - 1;
   return {
-    hpPerMin: +(DEFAULT_RAMP.hpPerMin + 0.005 * k).toFixed(3),
+    hpPerMin: +(DEFAULT_RAMP.hpPerMin + 0.03 * k).toFixed(3),
+    hpQuadPerMin2: +(DEFAULT_RAMP.hpQuadPerMin2 + 0.004 * k).toFixed(4),
     damagePerMin: +(DEFAULT_RAMP.damagePerMin + 0.004 * k).toFixed(3),
     maxAliveBase: DEFAULT_RAMP.maxAliveBase + 3 * k,
   };
@@ -345,7 +348,7 @@ function buildWaves(
   rosters: EnemyArchetypeId[][],
   speedBase = 1.0
 ): StageWave[] {
-  const hpMul = [1.0, 1.08, 1.16, 1.25, 1.35, 1.45][stageIndex - 1];
+  const hpMul = [1.0, 1.25, 1.55, 1.9, 2.35, 2.85][stageIndex - 1];
   const intervals = [1.2, 0.6, 0.55, 0.5, 0.5, 0.5];
   const batches = [3, 18, 18, 20, 20, 20];
   // 0:00–2:00 opener on every stage: only fodder, so a level-1 build can always get going.

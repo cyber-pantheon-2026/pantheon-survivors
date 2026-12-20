@@ -20,8 +20,10 @@ import { CONTENT_DEFAULT_RAMP } from './contentSource';
 /** Engine fallback; content's DEFAULT_RAMP (stages.ts) overrides it field by field. */
 export const FALLBACK_RAMP: DifficultyRampDef = {
   flatUntilSec: 300,
-  hpPerMin: 0.16,
-  hpQuadPerMin2: 0.0065,
+  hpFlatUntilSec: 180,
+  hpPerMin: 0.35,
+  hpQuadPerMin2: 0.048,
+  hpCubePerMin3: 0.0022,
   damagePerMin: 0.05,
   speedPerMin: 0.012,
   speedCap: 1.6,
@@ -69,11 +71,14 @@ export function resolveSchedule(override?: Partial<EventScheduleDef>): EventSche
   return override ? { ...DEFAULT_SCHEDULE, ...override } : { ...DEFAULT_SCHEDULE };
 }
 
-/** Writes ramp multipliers for `elapsedSec` into `out` (allocation-free). Flat for the first window. */
+/** Writes ramp multipliers for `elapsedSec` into `out` (allocation-free). Flat for the opening window. */
 export function computeRamp(ramp: DifficultyRampDef, elapsedSec: number, out: RampValues): RampValues {
   const m = Math.max(0, elapsedSec - ramp.flatUntilSec) / 60;
+  const hpFlat = ramp.hpFlatUntilSec ?? ramp.flatUntilSec;
+  const mHp = Math.max(0, elapsedSec - hpFlat) / 60;
+  const cube = ramp.hpCubePerMin3 ?? 0;
   out.minutesPast = m;
-  out.hpMul = 1 + ramp.hpPerMin * m + ramp.hpQuadPerMin2 * m * m;
+  out.hpMul = 1 + ramp.hpPerMin * mHp + ramp.hpQuadPerMin2 * mHp * mHp + cube * mHp * mHp * mHp;
   out.damageMul = 1 + ramp.damagePerMin * m;
   out.speedMul = Math.min(ramp.speedCap, 1 + ramp.speedPerMin * m);
   out.spawnRateMul = Math.min(ramp.spawnRateCap, 1 + ramp.spawnRatePerMin * m);

@@ -842,8 +842,12 @@ export interface GameEngineOptions {
  */
 export interface DifficultyRampDef {
   flatUntilSec: number;         // 300 = flat for the first 5 minutes
+  /** Optional earlier start time (sec) specifically for ambient mob/elite HP ramp (default 180 = 3m). */
+  hpFlatUntilSec?: number;
   hpPerMin: number;
   hpQuadPerMin2: number;
+  /** Cubic term for late-game mob/elite HP pressure (15–30m & endless). */
+  hpCubePerMin3?: number;
   damagePerMin: number;
   speedPerMin: number;
   speedCap: number;

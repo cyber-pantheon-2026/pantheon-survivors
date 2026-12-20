@@ -478,7 +478,10 @@ export class EventDirector {
         const span = isHorizontal ? Math.max(vh * 1.12, 740) : Math.max(vw * 1.05, 1080);
 
         const wallArchId = p.enemyId ?? host.pickAmbientId();
-        const hpScale = hpRamp * (p.hpMul ?? 10);
+        // Taper the 10x wall multiplier at high late-game hpRamp so walls stay very tough yet breachable under focused fire
+        const baseWallMul = p.hpMul ?? 10;
+        const effectiveWallMul = Math.max(3.5, baseWallMul / (1 + Math.max(0, hpRamp - 3) * 0.08));
+        const hpScale = hpRamp * effectiveWallMul;
         const dmgScale = dmgRamp * (p.damageMul ?? 1.25);
         const wallVx = sweepDirX * wallSpeed;
         const wallVy = sweepDirY * wallSpeed;
