@@ -586,45 +586,46 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       const r = ef.radius * (0.22 + 0.8 * easeOut);
       const alpha = Math.max(0, 1 - progress);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.36;
-      const glow = getGlowSprite('#7dd3fc', 0.15, 128);
-      ctx.drawImage(glow, ef.x - r * 1.1, ef.y - r * 1.1, r * 2.2, r * 2.2);
+      ctx.globalCompositeOperation = 'source-over';
       ctx.translate(ef.x, ef.y);
       ctx.rotate(progress * 0.45 + ef.id);
-      ctx.globalAlpha = alpha * 0.88;
+      ctx.globalAlpha = Math.min(0.38, alpha * 0.44);
       if (frostImg) {
-        ctx.drawImage(frostImg, -r * 1.08, -r * 1.08, r * 2.16, r * 2.16);
+        ctx.drawImage(frostImg, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
       } else {
         const ring = getSoftMagicCircle(r, '#bae6fd', 12);
         ctx.drawImage(ring, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
       }
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.22;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 2.0 * (1 - progress) + 0.8;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, r * 1.02, 0, TAU);
+      ctx.stroke();
       ctx.restore();
     } else if (ef.kind === 'gravity_vortex') {
       const fade = Math.min(1, ef.life / 0.35, progress * 6 + 0.2);
       const r = ef.radius;
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = fade * 0.24;
-      const glow = getGlowSprite(ef.color || '#a855f7', 0.18, 128);
-      ctx.drawImage(glow, ef.x - r * 1.05, ef.y - r * 1.05, r * 2.1, r * 2.1);
       ctx.save();
       ctx.translate(ef.x, ef.y);
-      ctx.rotate(-time * 2.2 - ef.id);
-      ctx.globalAlpha = fade * 0.32;
+      ctx.rotate(-time * 2.0 - ef.id);
+      ctx.globalAlpha = fade * 0.34;
       if (crimsonImg) {
-        ctx.drawImage(crimsonImg, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
+        ctx.drawImage(crimsonImg, -r * 1.0, -r * 1.0, r * 2.0, r * 2.0);
       } else {
         const ring = getSoftMagicCircle(r, ef.accentColor || '#e9d5ff', 12);
-        ctx.drawImage(ring, -r * 1.02, -r * 1.02, r * 2.04, r * 2.04);
+        ctx.drawImage(ring, -r * 1.0, -r * 1.0, r * 2.0, r * 2.0);
       }
       ctx.restore();
-      // Soft dark gravity core (zero hard outline stroke)
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = 'rgba(9, 2, 20, 0.72)';
+      // Compact dark singularity dot
+      ctx.fillStyle = 'rgba(9, 2, 20, 0.48)';
       ctx.globalAlpha = fade;
       ctx.beginPath();
-      ctx.arc(ef.x, ef.y, r * 0.2, 0, TAU);
+      ctx.arc(ef.x, ef.y, r * 0.14, 0, TAU);
       ctx.fill();
       ctx.restore();
     } else if (ef.kind === 'ult_supernova') {
@@ -632,88 +633,53 @@ export function drawGroundEffects(ctx: CanvasRenderingContext2D, state: RenderFr
       const r = ef.radius * (0.15 + 0.85 * easeOut);
       const alpha = Math.max(0, 1 - progress);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.55;
-      const glow = getGlowSprite(ef.color || '#FB7299', 0.22, 128);
-      ctx.drawImage(glow, ef.x - r * 1.15, ef.y - r * 1.15, r * 2.3, r * 2.3);
-      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
       ctx.translate(ef.x, ef.y);
-      ctx.rotate(-time * 1.8);
-      ctx.globalAlpha = alpha * 0.78;
-      if (crimsonImg) ctx.drawImage(crimsonImg, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
-      ctx.restore();
-      ctx.save();
-      ctx.translate(ef.x, ef.y);
-      ctx.rotate(time * 1.4);
-      ctx.globalAlpha = alpha * 0.72;
-      if (starlightImg) ctx.drawImage(starlightImg, -r * 0.88, -r * 0.88, r * 1.76, r * 1.76);
-      ctx.restore();
-      ctx.fillStyle = '#FEF9C3';
-      ctx.globalAlpha = alpha * 0.8;
-      drawFourPointStar(ctx, ef.x, ef.y, r * 0.48, r * 0.12, time * 2.4 + ef.id);
-      ctx.fill();
+      ctx.rotate(-time * 1.4);
+      ctx.globalAlpha = alpha * 0.38;
+      if (crimsonImg) ctx.drawImage(crimsonImg, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
       ctx.restore();
     } else if (ef.kind === 'ult_dragon_judgment') {
       const easeOut = 1 - Math.pow(1 - progress, 3);
       const r = ef.radius * (0.2 + 0.8 * easeOut);
       const alpha = Math.max(0, 1 - progress);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.5;
-      const glow = getGlowSprite('#93C5FD', 0.2, 128);
-      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
-      ctx.strokeStyle = '#E0F2FE';
-      ctx.lineWidth = 4 * alpha + 1;
-      ctx.globalAlpha = alpha * 0.72;
-      for (let k = 0; k < 8; k++) {
-        const a = ef.angle + (k * TAU) / 8;
-        ctx.beginPath();
-        ctx.moveTo(ef.x + Math.cos(a) * r * 0.22, ef.y + Math.sin(a) * r * 0.22);
-        ctx.lineTo(ef.x + Math.cos(a) * r, ef.y + Math.sin(a) * r);
-        ctx.stroke();
-      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.translate(ef.x, ef.y);
+      ctx.rotate(progress * 0.6);
+      ctx.globalAlpha = alpha * 0.36;
+      if (starlightImg) ctx.drawImage(starlightImg, -r, -r, r * 2, r * 2);
       ctx.restore();
     } else if (ef.kind === 'ult_codex_sanctuary') {
       const fade = Math.min(1, ef.life / 0.35, progress * 5 + 0.25);
       const r = ef.radius * (0.85 + 0.15 * Math.min(1, progress * 3));
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = fade * 0.4;
-      const glow = getGlowSprite(ef.color || '#F59E0B', 0.16, 128);
-      ctx.drawImage(glow, ef.x - r * 1.1, ef.y - r * 1.1, r * 2.2, r * 2.2);
-      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
       ctx.translate(ef.x, ef.y);
-      ctx.rotate(time * 0.42);
-      ctx.globalAlpha = fade * 0.85;
+      ctx.rotate(time * 0.36);
+      ctx.globalAlpha = fade * 0.38;
       if (starlightImg) {
-        ctx.drawImage(starlightImg, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
+        ctx.drawImage(starlightImg, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
       } else {
-        const ring = getSoftMagicCircle(r, '#FDE68A', 16);
+        const ring = getSoftMagicCircle(r, '#d9b56a', 16);
         ctx.drawImage(ring, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
       }
-      ctx.restore();
       ctx.restore();
     } else if (ef.kind === 'ult_abyssal_singularity') {
       const fade = Math.min(1, ef.life / 0.3, progress * 6 + 0.25);
       const r = ef.radius;
-      const pulse = 0.96 + 0.04 * Math.sin(time * 9);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = fade * 0.5;
-      const glow = getGlowSprite(ef.color || '#38BDF8', 0.22, 128);
-      ctx.drawImage(glow, ef.x - r, ef.y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.translate(ef.x, ef.y);
-      ctx.rotate(-time * 2.8);
-      ctx.globalAlpha = fade * 0.72;
-      if (crimsonImg) ctx.drawImage(crimsonImg, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
+      ctx.rotate(-time * 2.1);
+      ctx.globalAlpha = fade * 0.38;
+      if (crimsonImg) ctx.drawImage(crimsonImg, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
       ctx.restore();
-      // Feathered abyssal core (no hard border)
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = 'rgba(4, 10, 28, 0.92)';
+      ctx.fillStyle = 'rgba(4, 10, 28, 0.48)';
       ctx.globalAlpha = fade;
       ctx.beginPath();
-      ctx.arc(ef.x, ef.y, r * 0.18 * pulse, 0, TAU);
+      ctx.arc(ef.x, ef.y, r * 0.16, 0, TAU);
       ctx.fill();
       ctx.restore();
     }
@@ -2048,8 +2014,9 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, tim
   const isBossUnit = Boolean(archetype.isBoss || archetype.isMiniBoss || enemy.bossKind);
   const isBig = Boolean(archetype.isBoss || enemy.bossKind === 'final');
   const visualR = isBossUnit ? radius * (isBig ? 2.55 : 2.15) : radius;
-  const mainCol = hitFlash > 0 ? '#ffffff' : archetype.color;
-  const coreCol = hitFlash > 0 ? '#fff7ed' : archetype.coreColor;
+  // Never white-flash bosses on hit (preserve full artwork clarity; squash animation provides hit feedback)
+  const mainCol = !isBossUnit && hitFlash > 0 ? '#ffffff' : archetype.color;
+  const coreCol = !isBossUnit && hitFlash > 0 ? '#fff7ed' : archetype.coreColor;
   const sw = visualR * 2.05;
   const sh = visualR * 0.62;
   ctx.drawImage(getShadowSprite(), x - sw * 0.5, y + visualR * 0.78 - sh * 0.5, sw, sh);
@@ -2698,17 +2665,15 @@ export function drawForegroundEffects(ctx: CanvasRenderingContext2D, state: Rend
       const easeOut = 1 - Math.pow(1 - progress, 3);
       const r = ef.radius * (0.4 + 0.8 * easeOut);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.45;
-      ctx.drawImage(getGlowSprite('#fbbf24', 0.16, 128), ef.x - r * 1.1, ef.y - r * 1.1, r * 2.2, r * 2.2);
+      ctx.globalCompositeOperation = 'source-over';
       const starCircle = getCustomVfxImage('aura_starlight_circle');
       ctx.translate(ef.x, ef.y);
-      ctx.rotate(progress * 0.9);
-      ctx.globalAlpha = alpha * 0.82;
+      ctx.rotate(progress * 0.8);
+      ctx.globalAlpha = Math.min(0.38, alpha * 0.42);
       if (starCircle) {
-        ctx.drawImage(starCircle, -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
+        ctx.drawImage(starCircle, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
       } else {
-        const soft = getSoftMagicCircle(r, '#fef3c7', 16);
+        const soft = getSoftMagicCircle(r, '#d9b56a', 16);
         ctx.drawImage(soft, -r * 1.05, -r * 1.05, r * 2.1, r * 2.1);
       }
       ctx.restore();

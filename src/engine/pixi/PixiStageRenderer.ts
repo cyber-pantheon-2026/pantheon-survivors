@@ -1193,8 +1193,10 @@ export class PixiGameRenderer {
     const r = aura.radius;
     const breathe = 1 + 0.025 * Math.sin(time * 2.4);
     const drawR = r * breathe;
+    const colHex = parseHexColor(aura.color, 0xd9b56a);
     const accHex = parseHexColor(aura.accent, 0xd9b56a);
     const isFusion = r >= 210 || isFusionPlasmaColors(aura.color, aura.accent);
+    const isLunarCool = aura.color.toLowerCase().startsWith('#38') || aura.color.toLowerCase().startsWith('#60') || aura.color.toLowerCase().startsWith('#93') || aura.color.toLowerCase().startsWith('#a5') || aura.color.toLowerCase().startsWith('#81');
     const starlightTex = textures.getCustomVfxTexture('aura_starlight_circle');
     const circleTex = starlightTex ?? textures.runeRingTex;
     const fxAlphaMul = state.world?.reduceEffects ? 0.55 : 1;
@@ -1209,7 +1211,7 @@ export class PixiGameRenderer {
       outerRing.y = player.y;
       outerRing.width = drawR * 2.1;
       outerRing.height = drawR * 2.1;
-      outerRing.tint = isFusion ? 0xd9b56a : starlightTex ? 0xffffff : accHex;
+      outerRing.tint = isLunarCool ? colHex : isFusion ? 0xd9b56a : starlightTex ? 0xffffff : accHex;
       outerRing.alpha = (isFusion ? 0.34 : 0.38) * fxAlphaMul;
       outerRing.rotation = time * 0.2;
     }
@@ -1238,29 +1240,17 @@ export class PixiGameRenderer {
       if (ef.kind === 'meteor_zone') {
         const fade = Math.max(0, Math.min(1, life / 0.5, progress * 5 + 0.2)) * fxAlphaMul;
         const r = ef.radius;
-        // Normal-blended translucent ground fire pool (alpha 0.22-0.34, never white-outs!)
-        const glow = nextGlow();
-        if (glow) {
-          glow.visible = true;
-          glow.texture = textures.whiteGlow64;
-          glow.x = ef.x;
-          glow.y = ef.y;
-          glow.width = r * 1.9;
-          glow.height = r * 1.9;
-          glow.tint = parseHexColor(ef.color, 0xf59e0b);
-          glow.alpha = fade * 0.22;
-          glow.rotation = 0;
-        }
+        // Strictly ONE core rotating ground texture (no stacked bloom underneath, clean 0.30–0.34 alpha)
         const swirl = nextGlow();
         if (swirl) {
           swirl.visible = true;
           swirl.texture = crimsonTex ?? textures.runeRingTex;
           swirl.x = ef.x;
           swirl.y = ef.y;
-          swirl.width = r * 1.84;
-          swirl.height = r * 1.84;
+          swirl.width = r * 1.88;
+          swirl.height = r * 1.88;
           swirl.tint = parseHexColor(ef.accentColor, 0xfbbf24);
-          swirl.alpha = fade * (0.28 + 0.06 * Math.sin(time * 6 + ef.id));
+          swirl.alpha = fade * (0.31 + 0.04 * Math.sin(time * 6 + ef.id));
           swirl.rotation = time * 0.8 + ef.id;
         }
       } else if (ef.kind === 'sanctuary_pulse' || ef.kind === 'revive_nova' || ef.kind === 'chest_burst') {
@@ -1375,72 +1365,38 @@ export class PixiGameRenderer {
         }
       } else if (ef.kind === 'frost_nova') {
         const r = ef.radius * (0.22 + 0.8 * ease.outCubic(progress));
-        const alpha = Math.max(0, 1 - progress);
+        const alpha = Math.max(0, 1 - progress) * fxAlphaMul;
         if (!validCircle(ef.x, ef.y, r)) continue;
-        const isUltra = ef.radius >= 195 || isFusionPlasmaColors(ef.color, ef.accentColor);
+        const colHex = parseHexColor(ef.color, 0x7dd3fc);
+        const isRoseConch = ef.color.toLowerCase().startsWith('#ec') || ef.color.toLowerCase().startsWith('#f4');
 
-        // Soft icy additive radial glow + custom aura_frost_nova RGBA sprite (zero hard circle stroke!)
-        const glow = nextGlow();
-        if (glow) {
-          glow.visible = true;
-          glow.texture = textures.whiteGlow64;
-          glow.x = ef.x;
-          glow.y = ef.y;
-          glow.width = r * 2.2;
-          glow.height = r * 2.2;
-          glow.tint = isUltra ? 0xbae6fd : 0x7dd3fc;
-          glow.alpha = alpha * (isUltra ? 0.48 : 0.36);
-          glow.rotation = 0;
-        }
+        // Strictly ONE crisp aura_frost_nova texture (no stacked glow/halo/sparks glare!)
+        // Peak alpha sits cleanly at 0.34–0.38 so crystalline frost runes read clearly without blinding.
         const nova = nextGlow();
         if (nova) {
           nova.visible = true;
           nova.texture = frostTex ?? textures.runeRingTex;
           nova.x = ef.x;
           nova.y = ef.y;
-          nova.width = r * 2.18;
-          nova.height = r * 2.18;
-          nova.tint = frostTex ? 0xffffff : 0xbae6fd;
-          nova.alpha = alpha * 0.88;
+          nova.width = r * 2.12;
+          nova.height = r * 2.12;
+          nova.tint = isRoseConch ? colHex : frostTex ? 0xffffff : 0xbae6fd;
+          nova.alpha = Math.min(0.38, alpha * 0.44);
           nova.rotation = progress * 0.45 + ef.id;
         }
-        if (isUltra) {
-          const halo = nextGlow();
-          if (halo) {
-            halo.visible = true;
-            halo.texture = starlightTex ?? textures.runeRingTex;
-            halo.x = ef.x;
-            halo.y = ef.y;
-            halo.width = r * 2.34;
-            halo.height = r * 2.34;
-            halo.tint = 0xfde68a;
-            halo.alpha = alpha * 0.55;
-            halo.rotation = -progress * 0.7;
-          }
-        }
-        for (let k = 0; k < 6; k++) {
-          const spk = nextGlow();
-          if (!spk) break;
-          const a = (k / 6) * TAU + progress * 0.85;
-          const dist = r * (0.62 + 0.34 * progress);
-          spk.visible = true;
-          spk.texture = textures.whiteSpark16;
-          spk.x = ef.x + Math.cos(a) * dist;
-          spk.y = ef.y + Math.sin(a) * dist;
-          spk.width = 16 * alpha + 6;
-          spk.height = 16 * alpha + 6;
-          spk.tint = isUltra && k % 2 === 1 ? 0xfde68a : 0xe0f2fe;
-          spk.alpha = alpha * 0.82;
-          spk.rotation = a;
-        }
+        // Single delicate thin expanding frost ripple ring
+        g.circle(ef.x, ef.y, r * 1.02).stroke({
+          width: 2.0 * (1 - progress) + 0.8,
+          color: isRoseConch ? 0xfbcfe8 : 0xbae6fd,
+          alpha: alpha * 0.22,
+        });
       } else if (ef.kind === 'gravity_vortex') {
         const fade = Math.max(0, Math.min(1, life / 0.35, progress * 6 + 0.2)) * fxAlphaMul;
         const r = ef.radius;
         const isUltra = r >= 165 || isFusionPlasmaColors(ef.color, ef.accentColor);
         const colHex = parseHexColor(ef.color, 0xa855f7);
-        const accHex = parseHexColor(ef.accentColor, 0xe9d5ff);
 
-        // Normal-blended translucent ground vortex beneath Bosses & Player (deep violet, zero whiteout!)
+        // Strictly ONE core rotating vortex texture (zero stacked innerSwirl/coreHalo glare!)
         const outerSwirl = nextGlow();
         if (outerSwirl) {
           outerSwirl.visible = true;
@@ -1450,137 +1406,67 @@ export class PixiGameRenderer {
           outerSwirl.width = r * 1.95;
           outerSwirl.height = r * 1.95;
           outerSwirl.tint = colHex;
-          outerSwirl.alpha = fade * (isUltra ? 0.34 : 0.28);
-          outerSwirl.rotation = -time * (isUltra ? 2.2 : 1.8) - ef.id;
+          outerSwirl.alpha = fade * (isUltra ? 0.36 : 0.32);
+          outerSwirl.rotation = -time * (isUltra ? 2.1 : 1.7) - ef.id;
         }
-        const innerSwirl = nextGlow();
-        if (innerSwirl) {
-          innerSwirl.visible = true;
-          innerSwirl.texture = textures.vortexTex;
-          innerSwirl.x = ef.x;
-          innerSwirl.y = ef.y;
-          innerSwirl.width = r * 1.24;
-          innerSwirl.height = r * 1.24;
-          innerSwirl.tint = isUltra ? 0xfde68a : accHex;
-          innerSwirl.alpha = fade * 0.24;
-          innerSwirl.rotation = time * 2.6 + ef.id;
-        }
-        // Soft feathered dark gravity well core (no hard border stroke)
-        g.circle(ef.x, ef.y, r * 0.24).fill({ color: 0x090214, alpha: 0.24 * fade });
-        g.circle(ef.x, ef.y, r * 0.16).fill({ color: 0x090214, alpha: 0.52 * fade });
-        const coreHalo = nextGlow();
-        if (coreHalo) {
-          coreHalo.visible = true;
-          coreHalo.texture = textures.whiteGlow64;
-          coreHalo.x = ef.x;
-          coreHalo.y = ef.y;
-          coreHalo.width = r * 0.68;
-          coreHalo.height = r * 0.68;
-          coreHalo.tint = isUltra ? 0xfde68a : accHex;
-          coreHalo.alpha = fade * 0.2;
-          coreHalo.rotation = 0;
-        }
+        // Compact dark singularity dot (no hard border stroke)
+        g.circle(ef.x, ef.y, r * 0.14).fill({ color: 0x090214, alpha: 0.42 * fade });
       } else if (ef.kind === 'ult_supernova') {
         const r = ef.radius * (0.14 + 0.86 * ease.outCubic(progress));
-        const fade = Math.max(0, 1 - progress);
+        const fade = Math.max(0, 1 - progress) * fxAlphaMul;
         if (!validCircle(ef.x, ef.y, r)) continue;
-        const glow = nextGlow();
-        if (glow) {
-          glow.visible = true;
-          glow.texture = textures.whiteGlow64;
-          glow.x = ef.x;
-          glow.y = ef.y;
-          glow.width = r * 2.4;
-          glow.height = r * 2.4;
-          glow.tint = 0xfb7299;
-          glow.alpha = fade * 0.55;
-          glow.rotation = 0;
-        }
+        // Strictly ONE core rotating starburst texture (clean 0.38 peak alpha, zero whiteout stacking)
         const storm = nextGlow();
         if (storm) {
           storm.visible = true;
-          storm.texture = crimsonTex ?? textures.vortexTex;
+          storm.texture = crimsonTex ?? starlightTex ?? textures.vortexTex;
           storm.x = ef.x;
           storm.y = ef.y;
-          storm.width = r * 2.15;
-          storm.height = r * 2.15;
-          storm.tint = 0xffffff;
-          storm.alpha = fade * 0.76;
-          storm.rotation = -time * 1.8;
+          storm.width = r * 2.12;
+          storm.height = r * 2.12;
+          storm.tint = 0xfb7299;
+          storm.alpha = fade * 0.38;
+          storm.rotation = -time * 1.4;
         }
-        const ring = nextGlow();
-        if (ring) {
-          ring.visible = true;
-          ring.texture = starlightTex ?? textures.runeRingTex;
-          ring.x = ef.x;
-          ring.y = ef.y;
-          ring.width = r * 1.75;
-          ring.height = r * 1.75;
-          ring.tint = 0xfbbf24;
-          ring.alpha = fade * 0.75;
-          ring.rotation = time * 1.4;
-        }
+        g.circle(ef.x, ef.y, r).stroke({ width: 2.2 * fade + 0.8, color: 0xfbbf24, alpha: fade * 0.22 });
       } else if (ef.kind === 'ult_dragon_judgment') {
         const r = ef.radius * (0.2 + 0.8 * ease.outCubic(progress));
-        const fade = Math.max(0, 1 - progress);
+        const fade = Math.max(0, 1 - progress) * fxAlphaMul;
         if (!validCircle(ef.x, ef.y, r)) continue;
         const glow = nextGlow();
         if (glow) {
           glow.visible = true;
-          glow.texture = textures.whiteGlow64;
+          glow.texture = starlightTex ?? textures.runeRingTex;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = r * 1.9;
-          glow.height = r * 1.9;
+          glow.width = r * 1.95;
+          glow.height = r * 1.95;
           glow.tint = 0x93c5fd;
-          glow.alpha = fade * 0.48;
-          glow.rotation = 0;
+          glow.alpha = fade * 0.36;
+          glow.rotation = progress * 0.6;
         }
+        g.circle(ef.x, ef.y, r).stroke({ width: 2.0 * fade + 0.8, color: 0xe0f2fe, alpha: fade * 0.22 });
       } else if (ef.kind === 'ult_codex_sanctuary') {
         const expand = ease.outCubic(Math.min(1, progress * 2.6));
-        const fade = progress > 0.72 ? Math.max(0, (1 - progress) / 0.28) : 1;
+        const fade = (progress > 0.72 ? Math.max(0, (1 - progress) / 0.28) : 1) * fxAlphaMul;
         const R = ef.radius * (0.25 + 0.75 * expand);
         if (!validCircle(ef.x, ef.y, R)) continue;
 
-        // Warm golden-terracotta cathedral floor glow
-        const glow = nextGlow();
-        if (glow) {
-          glow.visible = true;
-          glow.texture = textures.whiteGlow64;
-          glow.x = ef.x;
-          glow.y = ef.y;
-          glow.width = R * 2.3;
-          glow.height = R * 2.3;
-          glow.tint = 0xea580c;
-          glow.alpha = 0.4 * fade;
-          glow.rotation = 0;
-        }
-        // Dual counter-rotating luminous arcane sanctuary circles (zero harsh solid borders!)
+        // Strictly ONE core rotating cathedral magic-circle texture (0.38 alpha, zero multi-layer washout)
         const outerRune = nextGlow();
         if (outerRune) {
           outerRune.visible = true;
           outerRune.texture = starlightTex ?? textures.runeRingTex;
           outerRune.x = ef.x;
           outerRune.y = ef.y;
-          outerRune.width = R * 2.12;
-          outerRune.height = R * 2.12;
-          outerRune.tint = starlightTex ? 0xffffff : 0xfde68a;
-          outerRune.alpha = 0.86 * fade;
-          outerRune.rotation = time * 0.42;
+          outerRune.width = R * 2.1;
+          outerRune.height = R * 2.1;
+          outerRune.tint = starlightTex ? 0xffffff : 0xd9b56a;
+          outerRune.alpha = 0.38 * fade;
+          outerRune.rotation = time * 0.36;
         }
-        const innerRune = nextGlow();
-        if (innerRune) {
-          innerRune.visible = true;
-          innerRune.texture = starlightTex ?? textures.runeRingTex;
-          innerRune.x = ef.x;
-          innerRune.y = ef.y;
-          innerRune.width = R * 1.38;
-          innerRune.height = R * 1.38;
-          innerRune.tint = 0xf59e0b;
-          innerRune.alpha = 0.62 * fade;
-          innerRune.rotation = -time * 0.68;
-        }
-        // 8 smite beam pillars descending onto the star vertices
+        g.circle(ef.x, ef.y, R).stroke({ width: 2.0 * fade + 0.8, color: 0xd9b56a, alpha: 0.22 * fade });
+        // 8 delicate smite beam pillars descending onto the star vertices
         const smitePulse = progress < 0.65 ? Math.max(0, 1 - progress / 0.65) : 0;
         if (smitePulse > 0.02) {
           for (let k = 0; k < 8; k++) {
@@ -1593,47 +1479,33 @@ export class PixiGameRenderer {
               beam.texture = textures.whiteBeam;
               beam.x = bx;
               beam.y = by - 190;
-              beam.width = 28 * smitePulse + 10;
+              beam.width = 20 * smitePulse + 8;
               beam.height = 380;
               beam.tint = k % 2 === 0 ? 0xfde68a : 0xfb923c;
-              beam.alpha = 0.72 * smitePulse;
+              beam.alpha = 0.36 * smitePulse * fxAlphaMul;
               beam.rotation = 0;
             }
           }
         }
       } else if (ef.kind === 'ult_abyssal_singularity') {
-        const fade = Math.max(0, Math.min(1, life / 0.35, progress * 7 + 0.25));
+        const fade = Math.max(0, Math.min(1, life / 0.35, progress * 7 + 0.25)) * fxAlphaMul;
         const r = ef.radius;
         if (!validCircle(ef.x, ef.y, r)) continue;
-        const spinBoost = 1 + progress * 2.2;
-        // Outer abyssal-violet swirling vortex
+        const spinBoost = 1 + progress * 1.8;
+        // Strictly ONE core rotating abyssal vortex texture (0.38 alpha, zero double-vortex washout)
         const outerV = nextGlow();
         if (outerV) {
           outerV.visible = true;
           outerV.texture = crimsonTex ?? textures.vortexTex;
           outerV.x = ef.x;
           outerV.y = ef.y;
-          outerV.width = r * 2.2;
-          outerV.height = r * 2.2;
+          outerV.width = r * 2.12;
+          outerV.height = r * 2.12;
           outerV.tint = 0x7c3aed;
-          outerV.alpha = 0.76 * fade;
-          outerV.rotation = -time * 2.4 * spinBoost;
+          outerV.alpha = 0.38 * fade;
+          outerV.rotation = -time * 2.1 * spinBoost;
         }
-        // Inner counter-spinning quantum cyan vortex
-        const innerV = nextGlow();
-        if (innerV) {
-          innerV.visible = true;
-          innerV.texture = textures.vortexTex;
-          innerV.x = ef.x;
-          innerV.y = ef.y;
-          innerV.width = r * 1.48;
-          innerV.height = r * 1.48;
-          innerV.tint = 0x22d3ee;
-          innerV.alpha = 0.68 * fade;
-          innerV.rotation = time * 3.6 * spinBoost;
-        }
-        // Soft deep gravity well shadow pool
-        g.circle(ef.x, ef.y, r * 0.78).fill({ color: 0x09021a, alpha: 0.16 * fade });
+        g.circle(ef.x, ef.y, r * 0.16).fill({ color: 0x09021a, alpha: 0.42 * fade });
       }
     }
   }
@@ -2757,9 +2629,8 @@ export class PixiGameRenderer {
         const final = isFinalUnit;
         const bossSpriteKey = (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey;
         const customTex = bossSpriteKey ? textures.getCustomBossTexture(bossSpriteKey) : null;
-        const isFlash = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35;
 
-        // Titanic boss presence arcane magic circle + glow scaled to 5x-8x stature
+        // Titanic boss presence: single crisp arcane magic circle under the boss (no multi-layer glare)
         const ring = nextGlow();
         if (ring) {
           const rr = bossHalfH * (final ? 1.52 : 1.36);
@@ -2771,46 +2642,33 @@ export class PixiGameRenderer {
           ring.width = rr * 2;
           ring.height = rr * 0.76;
           ring.tint = customAura ? (final ? 0xff8da1 : 0xffe8a3) : final ? 0xe2475f : 0xe0b25a;
-          ring.alpha = 0.74;
+          ring.alpha = 0.38;
           ring.rotation = time * (final ? -0.38 : 0.5);
         }
-        const gl = nextGlow();
-        if (gl) {
-          const gr = bossHalfH * (final ? 2.05 : 1.75) * (1 + 0.06 * Math.sin(time * 3));
-          gl.visible = true;
-          gl.texture = textures.whiteGlow64;
-          gl.x = e.x;
-          gl.y = e.y;
-          gl.width = gr * 2;
-          gl.height = gr * 2;
-          gl.tint = e.enraged ? 0xef4444 : final ? 0xf43f5e : 0xfbbf24;
-          gl.alpha = final ? 0.56 : 0.42;
-          gl.rotation = 0;
-        }
 
+        // Bosses NEVER flash pure white on hit (so multi-hit builds don't turn bosses into white silhouettes);
+        // keep full-color boss artwork crisp while preserving elastic squash-and-stretch (sx/sy) hit feedback!
         if (customTex && !customTex.destroyed && customTex.width > 0 && customTex.height > 0) {
           const aspect = customTex.width / Math.max(1, customTex.height);
           const drawH = bossVisualH;
           const drawW = drawH * aspect;
-          const flashTex = isFlash && bossSpriteKey ? textures.getCustomBossFlashTexture(bossSpriteKey) : null;
-          const tex = isFlash && flashTex && !flashTex.destroyed ? flashTex : customTex;
           sp.visible = true;
-          sp.texture = tex;
+          sp.texture = customTex;
           sp.x = e.x;
           sp.y = e.y;
-          const bsx = Math.max(0.05, (drawW / Math.max(1, tex.width)) * sx);
-          const bsy = Math.max(0.05, (drawH / Math.max(1, tex.height)) * sy);
+          const bsx = Math.max(0.05, (drawW / Math.max(1, customTex.width)) * sx);
+          const bsy = Math.max(0.05, (drawH / Math.max(1, customTex.height)) * sy);
           sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
           sp.rotation = 0;
           sp.alpha = 1;
-          sp.tint = isFlash && !flashTex ? 0xffe4e6 : this.resolveEnemyTint(e);
+          sp.tint = this.resolveEnemyTint(e, true);
         } else {
           const rq = Math.max(16, Math.min(44, Math.round(r / 4) * 4));
           const frame = enemyFrameIndex(e.archetype.shape, time, e.animPhase);
           const baked = textures.getBossTexture(e.archetype, rq, frame, bossSpriteKey);
           const drawSize = bossVisualH * 1.05;
 
-          let tex = isFlash ? baked.flashTexture : baked.texture;
+          let tex = baked.texture;
           if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
             tex = textures.fallbackEnemyTex;
           }
@@ -2823,7 +2681,7 @@ export class PixiGameRenderer {
           sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
           sp.rotation = 0;
           sp.alpha = 1;
-          sp.tint = this.resolveEnemyTint(e);
+          sp.tint = this.resolveEnemyTint(e, true);
         }
 
         // Boss HP bar positioned neatly below the colossal sprite feet
@@ -2851,8 +2709,8 @@ export class PixiGameRenderer {
     return used + bossUsed;
   }
 
-  private resolveEnemyTint(e: EnemyEntity): number {
-    if (e.hitFlash > 0) return 0xffffff;
+  private resolveEnemyTint(e: EnemyEntity, ignoreHitFlash = false): number {
+    if (!ignoreHitFlash && e.hitFlash > 0) return 0xffffff;
     if ((e.freezeTimer ?? 0) > 0) return STATUS_TINT_FREEZE;
     if ((e.burnTimer ?? 0) > 0) return STATUS_TINT_BURN;
     if ((e.bleedTimer ?? 0) > 0) return STATUS_TINT_BLEED;
@@ -3414,48 +3272,26 @@ export class PixiGameRenderer {
       } else if (ef.kind === 'shield_reflect') {
         if (!validCircle(ef.x, ef.y, ef.radius)) continue;
         const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
-        const alpha = Math.max(0, 1 - p);
+        const fxAlphaMul = state.world?.reduceEffects ? 0.55 : 1;
+        const alpha = Math.max(0, 1 - p) * fxAlphaMul;
         const r = ef.radius * (0.4 + 0.8 * ease.outCubic(p));
         if (!validCircle(ef.x, ef.y, r)) continue;
         const isUltra = ef.radius >= 140 || isFusionPlasmaColors(ef.color, ef.accentColor);
         const circleTex = textures.getCustomVfxTexture('aura_starlight_circle') ?? textures.runeRingTex;
+        // Strictly ONE clean expanding shield-reflect texture (no stacked flash bloom!)
         const gl = nextGlow();
         if (gl) {
           gl.visible = true;
           gl.texture = circleTex;
           gl.x = ef.x;
           gl.y = ef.y;
-          gl.width = r * 2.15;
-          gl.height = r * 2.15;
-          gl.tint = isUltra ? 0xfde68a : 0xfbbf24;
-          gl.alpha = alpha * 0.82;
-          gl.rotation = p * 0.9;
+          gl.width = r * 2.1;
+          gl.height = r * 2.1;
+          gl.tint = isUltra ? 0xd9b56a : 0xfbbf24;
+          gl.alpha = Math.min(0.38, alpha * 0.42);
+          gl.rotation = p * 0.8;
         }
-        const flash = nextGlow();
-        if (flash) {
-          flash.visible = true;
-          flash.texture = textures.whiteGlow64;
-          flash.x = ef.x;
-          flash.y = ef.y;
-          flash.width = r * 2.2;
-          flash.height = r * 2.2;
-          flash.tint = 0xfffbeb;
-          flash.alpha = alpha * 0.45;
-          flash.rotation = 0;
-        }
-        if (isUltra) {
-          for (let k = 0; k < 8; k++) {
-            const a = (k / 8) * TAU + p * 1.1;
-            const mx = ef.x + Math.cos(a) * r * 1.04;
-            const my = ef.y + Math.sin(a) * r * 1.04;
-            g.moveTo(mx, my - 5)
-              .lineTo(mx + 4, my)
-              .lineTo(mx, my + 5)
-              .lineTo(mx - 4, my)
-              .closePath()
-              .fill({ color: 0xfef08a, alpha: alpha * 0.9 });
-          }
-        }
+        g.circle(ef.x, ef.y, r).stroke({ width: 2.0 * (1 - p) + 0.8, color: 0xfef3c7, alpha: alpha * 0.22 });
       } else if (ef.kind === 'meteor_fall') {
         if (
           ef.startX === undefined ||

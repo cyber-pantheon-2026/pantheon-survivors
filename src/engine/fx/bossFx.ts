@@ -125,10 +125,9 @@ export function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: nu
   // ---- back decorations
   for (let i = 0; i < decos.length; i++) drawDeco(ctx, decos[i], 'back', r, main, core, phaseCol, time, seed, final);
 
-  // ---- body
-  const hit = e.hitFlash > 0;
+  // ---- body (never white-flash bosses on hit; keep elastic squashX/squashY feedback & crisp art!)
   const shape = e.archetype.shape;
-  drawEnemyBody(ctx, shape, r * 0.82, hit ? '#ffffff' : main, hit ? '#fff7ed' : core, time * 5 + seed);
+  drawEnemyBody(ctx, shape, r * 0.82, main, core, time * 5 + seed);
 
   // ---- front decorations
   for (let i = 0; i < decos.length; i++) drawDeco(ctx, decos[i], 'front', r, main, core, phaseCol, time, seed, final);

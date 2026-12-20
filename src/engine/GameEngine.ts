@@ -4306,7 +4306,25 @@ export class GameEngine {
     } else if (def.kind === 'frost_nova') {
       const novaRadius = 152 * areaScale * (isUltra ? 1.15 : 1);
       const freezeDur = 1.6 + Math.min(5, Math.max(0, level - 1)) * 0.16 + (isUltra ? 0.5 : 0);
-      this.pushEffect('frost_nova', this.playerX, this.playerY, 0, novaRadius, Math.PI * 2, 0.5, def.color, accent);
+      // Singleton refresh: never stack overlapping frost_nova / 絕對零度冰獄 / 永凍月蝕結界 / 海螺共振波 textures!
+      let existingNova: EffectEntity | null = null;
+      for (let k = 0; k < this.effects.length; k++) {
+        if (this.effects[k].kind === 'frost_nova') {
+          existingNova = this.effects[k];
+          break;
+        }
+      }
+      if (existingNova) {
+        existingNova.x = this.playerX;
+        existingNova.y = this.playerY;
+        existingNova.radius = novaRadius;
+        existingNova.life = 0.5;
+        existingNova.maxLife = 0.5;
+        existingNova.color = def.color;
+        existingNova.accentColor = accent;
+      } else {
+        this.pushEffect('frost_nova', this.playerX, this.playerY, 0, novaRadius, Math.PI * 2, 0.5, def.color, accent);
+      }
       const out = this.scratchB;
       const n = this.hash.query(this.playerX, this.playerY, novaRadius, out);
       for (let i = 0; i < n; i++) {
@@ -6254,6 +6272,29 @@ export class GameEngine {
         this.goldCollected += add;
         this.emitHud();
         return this.goldCollected;
+      },
+      equipWeaponForAudit: (id: WeaponId, opts?: { ultra?: boolean; fusionId?: ActiveWeaponSlot['fusionId'] }) => {
+        const def = WEAPONS[id];
+        if (!def) return null;
+        const existing = this.weapons.find((w) => w.id === id);
+        if (existing) {
+          existing.level = def.maxLevel;
+          existing.isUltra = Boolean(opts?.ultra || opts?.fusionId);
+          existing.isFusion = Boolean(opts?.fusionId);
+          existing.fusionId = opts?.fusionId;
+        } else {
+          this.weapons.push({
+            id,
+            level: def.maxLevel,
+            isUltra: Boolean(opts?.ultra || opts?.fusionId),
+            isFusion: Boolean(opts?.fusionId),
+            fusionId: opts?.fusionId,
+          });
+        }
+        this.weaponCooldowns.set(id, 0.05);
+        this.onBuildChanged();
+        this.emitHud();
+        return this.weapons.map((w) => ({ ...w }));
       },
       maxBuildAndDraft: () => {
         // Max owned weapons & fill up to weaponSlots (4) at Lv 6
