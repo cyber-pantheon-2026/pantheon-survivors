@@ -1,0 +1,13 @@
+{
+  "textures": {
+    "aura_starlight_circle": "vfx/aura_starlight_circle.png",
+    "aura_frost_nova": "vfx/aura_frost_nova.png",
+    "aura_crimson_storm": "vfx/aura_crimson_storm.png",
+    "proj_star_orb": "vfx/proj_star_orb.png",
+    "proj_arcane_blade": "vfx/proj_arcane_blade.png",
+    "proj_cyber_bolt": "vfx/proj_cyber_bolt.png",
+    "proj_lotus_petal": "vfx/proj_lotus_petal.png",
+    "proj_whale_wave": "vfx/proj_whale_wave.png",
+    "gacha_key_icon": "vfx/gacha_key_icon.png"
+  }
+}

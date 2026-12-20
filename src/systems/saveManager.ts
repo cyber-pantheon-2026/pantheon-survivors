@@ -5,7 +5,15 @@ import {
   createDefaultAccount,
   getCumulativeXpForAccount,
 } from '../data/account';
-import { CHARACTER_REGISTRY } from '../data/characters';
+import {
+  createFreshDailyQuests,
+  DAILY_QUEST_DEFS,
+  GACHA_FIRST_CLEAR_KEYS,
+  GACHA_MAX_STAR_GOLD_CONVERT,
+  GACHA_MAX_STARS,
+  getLocalDateKey,
+  PLAYABLE_GACHA_POOL,
+} from '../data/gacha';
 import {
   getDefaultShopState,
   getShopItemById,
@@ -22,6 +30,9 @@ import {
 import type {
   AccountProgress,
   CharacterId,
+  DailyQuestProgress,
+  GachaPullResult,
+  GachaSaveState,
   Locale,
   RunResult,
   SaveData,
@@ -249,7 +260,175 @@ function mergeTalents(
 }
 
 function getDefaultUnlockedCharacters(): CharacterId[] {
-  return CHARACTER_REGISTRY.filter((c) => !c.unlockCost).map((c) => c.id);
+  return ['gemini'];
+}
+
+const KNOWN_STAGE_IDS = new Set<string>(STAGES.map((s) => s.id));
+
+function createDefaultGachaState(dateKey = getLocalDateKey()): GachaSaveState {
+  return {
+    keys: 0,
+    characterStars: { gemini: 0 },
+    totalPulls: 0,
+    claimedFirstClearKeyStages: [],
+    dailyQuestDate: dateKey,
+    dailyQuests: createFreshDailyQuests(dateKey),
+  };
+}
+
+function sanitizeDailyQuests(
+  rawQuests: unknown,
+  dateKey: string,
+): DailyQuestProgress[] {
+  const byId = new Map<string, Record<string, unknown>>();
+  if (Array.isArray(rawQuests)) {
+    for (const q of rawQuests) {
+      if (q && typeof q === 'object' && !Array.isArray(q)) {
+        const rec = q as Record<string, unknown>;
+        if (typeof rec.id === 'string') {
+          byId.set(rec.id, rec);
+        }
+      }
+    }
+  }
+  return DAILY_QUEST_DEFS.map((def) => {
+    const rec = byId.get(def.id);
+    if (!rec || rec.dateKey !== dateKey) {
+      return {
+        id: def.id,
+        dateKey,
+        progress: 0,
+        target: def.target,
+        rewardKeys: def.rewardKeys,
+        claimed: false,
+      };
+    }
+    return {
+      id: def.id,
+      dateKey,
+      progress: Math.min(def.target, toSafeInt(rec.progress, 0, 0)),
+      target: def.target,
+      rewardKeys: def.rewardKeys,
+      claimed: rec.claimed === true,
+    };
+  });
+}
+
+function sanitizeGachaState(raw: unknown): GachaSaveState {
+  const today = getLocalDateKey();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return createDefaultGachaState(today);
+  }
+  const r = raw as Record<string, unknown>;
+
+  const characterStars: Partial<Record<CharacterId, number>> = { gemini: 0 };
+  if (
+    r.characterStars &&
+    typeof r.characterStars === 'object' &&
+    !Array.isArray(r.characterStars)
+  ) {
+    for (const [id, rawStars] of Object.entries(
+      r.characterStars as Record<string, unknown>,
+    )) {
+      if (!id) continue;
+      characterStars[id] = Math.min(GACHA_MAX_STARS, toSafeInt(rawStars, 0, 0));
+    }
+  }
+
+  const claimedSet = new Set<StageId>();
+  if (Array.isArray(r.claimedFirstClearKeyStages)) {
+    for (const st of r.claimedFirstClearKeyStages) {
+      if (typeof st === 'string' && KNOWN_STAGE_IDS.has(st)) {
+        claimedSet.add(st as StageId);
+      }
+    }
+  }
+
+  const storedDate =
+    typeof r.dailyQuestDate === 'string' && r.dailyQuestDate.length > 0
+      ? r.dailyQuestDate
+      : today;
+  const effectiveDate = storedDate === today ? storedDate : today;
+  const dailyQuests =
+    storedDate === today
+      ? sanitizeDailyQuests(r.dailyQuests, today)
+      : createFreshDailyQuests(today);
+
+  return {
+    keys: toSafeInt(r.keys, 0, 0),
+    characterStars,
+    totalPulls: toSafeInt(r.totalPulls, 0, 0),
+    claimedFirstClearKeyStages: Array.from(claimedSet),
+    dailyQuestDate: effectiveDate,
+    dailyQuests,
+  };
+}
+
+function mergeGachaState(
+  local: GachaSaveState | undefined,
+  remote: GachaSaveState | undefined,
+): GachaSaveState {
+  const today = getLocalDateKey();
+  const a = sanitizeGachaState(local);
+  const b = sanitizeGachaState(remote);
+
+  const characterStars: Partial<Record<CharacterId, number>> = { gemini: 0 };
+  const starKeys = new Set<CharacterId>([
+    ...Object.keys(a.characterStars),
+    ...Object.keys(b.characterStars),
+  ]);
+  for (const id of starKeys) {
+    characterStars[id] = Math.min(
+      GACHA_MAX_STARS,
+      Math.max(a.characterStars[id] ?? 0, b.characterStars[id] ?? 0),
+    );
+  }
+
+  const claimedFirstClearKeyStages = Array.from(
+    new Set<StageId>([
+      ...a.claimedFirstClearKeyStages,
+      ...b.claimedFirstClearKeyStages,
+    ]),
+  );
+
+  const totalPulls = Math.max(a.totalPulls, b.totalPulls);
+  let keys: number;
+  if (b.totalPulls > a.totalPulls) {
+    keys = b.keys;
+  } else if (a.totalPulls > b.totalPulls) {
+    keys = a.keys;
+  } else {
+    keys = Math.max(a.keys, b.keys);
+  }
+
+  const aQuests =
+    a.dailyQuestDate === today ? a.dailyQuests : createFreshDailyQuests(today);
+  const bQuests =
+    b.dailyQuestDate === today ? b.dailyQuests : createFreshDailyQuests(today);
+  const dailyQuests: DailyQuestProgress[] = DAILY_QUEST_DEFS.map((def) => {
+    const qa = aQuests.find((q) => q.id === def.id);
+    const qb = bQuests.find((q) => q.id === def.id);
+    return {
+      id: def.id,
+      dateKey: today,
+      progress: Math.min(
+        def.target,
+        Math.max(qa?.progress ?? 0, qb?.progress ?? 0),
+      ),
+      target: def.target,
+      rewardKeys: def.rewardKeys,
+      claimed: Boolean(qa?.claimed || qb?.claimed),
+    };
+  });
+
+  return {
+    keys,
+    characterStars,
+    totalPulls,
+    claimedFirstClearKeyStages,
+    dailyQuestDate: today,
+    dailyQuests,
+  };
 }
 
 function detectBrowserLocale(): Locale {
@@ -328,14 +507,16 @@ function sanitizeShopState(raw: unknown): ShopSaveState {
     }
   }
 
-  // Permanent relics, armory masteries & ultra blueprints are always active once owned
+  // Permanent relics, armory masteries, ultra blueprints, skills & fusions are always active once owned
   for (const id of ownedSet) {
     const def = getShopItemById(id);
     if (
       def &&
       (def.category === 'relic' ||
         def.category === 'armory' ||
-        def.category === 'ultra')
+        def.category === 'ultra' ||
+        def.category === 'skill' ||
+        def.category === 'fusion')
     ) {
       enabledSet.add(id);
     }
@@ -404,7 +585,9 @@ function mergeShopState(
     if (
       def.category === 'relic' ||
       def.category === 'armory' ||
-      def.category === 'ultra'
+      def.category === 'ultra' ||
+      def.category === 'skill' ||
+      def.category === 'fusion'
     ) {
       enabledSet.add(id);
     } else if (def.category === 'modifier') {
@@ -478,6 +661,7 @@ export function createDefaultSave(): SaveData {
     stageProgress: {},
     shop: getDefaultShopState(),
     account: createDefaultAccount(),
+    gacha: createDefaultGachaState(),
     unlockedCharacters: getDefaultUnlockedCharacters(),
     settings: {
       locale: detectBrowserLocale(),
@@ -526,6 +710,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     'stageProgress' in obj ||
     'shop' in obj ||
     'account' in obj ||
+    'gacha' in obj ||
     'settings' in obj;
   if (!hasKnownKey) {
     return null;
@@ -582,11 +767,27 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
         : null,
   };
 
-  // Unlocked Characters (always include free default cast)
+  // Gacha & Unlocked Characters:
+  // If save predates Gacha (`obj.gacha` absent), initialize fresh Gacha with ONLY Gemini unlocked
+  // so other heroines appear as mysterious locked silhouettes until summoned with free keys.
+  const hasGachaField = Boolean(
+    obj.gacha && typeof obj.gacha === 'object' && !Array.isArray(obj.gacha),
+  );
+  const gacha = hasGachaField
+    ? sanitizeGachaState(obj.gacha)
+    : createDefaultGachaState();
+
   const unlockedSet = new Set<CharacterId>(getDefaultUnlockedCharacters());
-  if (Array.isArray(obj.unlockedCharacters)) {
-    for (const id of obj.unlockedCharacters) {
-      if (typeof id === 'string' && id.length > 0) {
+  if (hasGachaField) {
+    if (Array.isArray(obj.unlockedCharacters)) {
+      for (const id of obj.unlockedCharacters) {
+        if (typeof id === 'string' && id.length > 0) {
+          unlockedSet.add(id);
+        }
+      }
+    }
+    for (const id of Object.keys(gacha.characterStars)) {
+      if (id.length > 0) {
         unlockedSet.add(id);
       }
     }
@@ -637,6 +838,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     ),
     shop,
     account,
+    gacha,
     unlockedCharacters: Array.from(unlockedSet),
     settings: {
       locale,
@@ -867,6 +1069,228 @@ export function consumeArmedConsumables(save: SaveData): SaveData {
   };
 }
 
+export function getGachaKeys(save: SaveData): number {
+  return Math.max(0, Math.floor(save.gacha?.keys ?? 0));
+}
+
+export function getCharacterStars(save: SaveData, id: CharacterId): number {
+  return Math.max(
+    0,
+    Math.min(GACHA_MAX_STARS, Math.floor(save.gacha?.characterStars?.[id] ?? 0)),
+  );
+}
+
+/**
+ * Ensures `save.gacha` exists and refreshes Daily Quests if the local calendar day rolled over.
+ */
+export function syncDailyQuests(save: SaveData): SaveData {
+  const today = getLocalDateKey();
+  const current = sanitizeGachaState(save.gacha);
+  if (
+    save.gacha &&
+    save.gacha.dailyQuestDate === today &&
+    Array.isArray(save.gacha.dailyQuests) &&
+    save.gacha.dailyQuests.length === DAILY_QUEST_DEFS.length &&
+    save.gacha.dailyQuests.every((q) => q.dateKey === today)
+  ) {
+    return save;
+  }
+
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    gacha: {
+      ...current,
+      dailyQuestDate: today,
+      dailyQuests:
+        current.dailyQuestDate === today
+          ? current.dailyQuests
+          : createFreshDailyQuests(today),
+    },
+  };
+}
+
+/**
+ * Claims a single completed Daily Quest and awards its Summon Keys.
+ */
+export function claimDailyQuest(
+  save: SaveData,
+  questId: string,
+): { save: SaveData; keysGained: number } {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  let keysGained = 0;
+
+  const nextQuests = gacha.dailyQuests.map((q) => {
+    if (q.id === questId && !q.claimed && q.progress >= q.target) {
+      keysGained += q.rewardKeys;
+      return { ...q, claimed: true };
+    }
+    return q;
+  });
+
+  if (keysGained <= 0) {
+    return { save: synced, keysGained: 0 };
+  }
+
+  return {
+    save: {
+      ...synced,
+      updatedAt: Date.now(),
+      gacha: {
+        ...gacha,
+        keys: gacha.keys + keysGained,
+        dailyQuests: nextQuests,
+      },
+    },
+    keysGained,
+  };
+}
+
+/**
+ * Claims all completed & unclaimed Daily Quests at once.
+ */
+export function claimAllDailyQuests(
+  save: SaveData,
+): { save: SaveData; keysGained: number } {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  let keysGained = 0;
+
+  const nextQuests = gacha.dailyQuests.map((q) => {
+    if (!q.claimed && q.progress >= q.target) {
+      keysGained += q.rewardKeys;
+      return { ...q, claimed: true };
+    }
+    return q;
+  });
+
+  if (keysGained <= 0) {
+    return { save: synced, keysGained: 0 };
+  }
+
+  return {
+    save: {
+      ...synced,
+      updatedAt: Date.now(),
+      gacha: {
+        ...gacha,
+        keys: gacha.keys + keysGained,
+        dailyQuests: nextQuests,
+      },
+    },
+    keysGained,
+  };
+}
+
+/**
+ * Executes a 1-pull or 10-pull AI Heroine Gacha summon using free Summon Keys.
+ * - Fair weighted pool over `PLAYABLE_GACHA_POOL` (locked characters receive 1.5x weight).
+ * - Locked character -> unlocked at 0★ (`outcome: 'unlocked'`).
+ * - Owned < 5★ -> +1★ breakthrough (`outcome: 'star_up'`).
+ * - Owned 5★ -> converts into +2,500 G (`outcome: 'max_star_gold'`).
+ */
+export function performGachaPull(
+  save: SaveData,
+  count: 1 | 10,
+): {
+  save: SaveData;
+  results: GachaPullResult[];
+  totalGoldConverted: number;
+} | null {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  if (gacha.keys < count || PLAYABLE_GACHA_POOL.length === 0) {
+    return null;
+  }
+
+  const unlockedSet = new Set<CharacterId>([
+    ...getDefaultUnlockedCharacters(),
+    ...(synced.unlockedCharacters ?? []),
+  ]);
+  const nextStars: Partial<Record<CharacterId, number>> = {
+    ...gacha.characterStars,
+  };
+  const results: GachaPullResult[] = [];
+  let totalGoldConverted = 0;
+
+  for (let i = 0; i < count; i += 1) {
+    let totalWeight = 0;
+    const weights = PLAYABLE_GACHA_POOL.map((charId) => {
+      const w = unlockedSet.has(charId) ? 1.0 : 1.5;
+      totalWeight += w;
+      return w;
+    });
+
+    let roll = Math.random() * totalWeight;
+    let picked: CharacterId = PLAYABLE_GACHA_POOL[PLAYABLE_GACHA_POOL.length - 1];
+    for (let j = 0; j < PLAYABLE_GACHA_POOL.length; j += 1) {
+      roll -= weights[j];
+      if (roll <= 0) {
+        picked = PLAYABLE_GACHA_POOL[j];
+        break;
+      }
+    }
+
+    if (!unlockedSet.has(picked)) {
+      unlockedSet.add(picked);
+      nextStars[picked] = 0;
+      results.push({
+        characterId: picked,
+        outcome: 'unlocked',
+        starsBefore: 0,
+        starsAfter: 0,
+        goldConverted: 0,
+      });
+    } else {
+      const before = Math.max(
+        0,
+        Math.min(GACHA_MAX_STARS, Math.floor(nextStars[picked] ?? 0)),
+      );
+      if (before < GACHA_MAX_STARS) {
+        const after = before + 1;
+        nextStars[picked] = after;
+        results.push({
+          characterId: picked,
+          outcome: 'star_up',
+          starsBefore: before,
+          starsAfter: after,
+          goldConverted: 0,
+        });
+      } else {
+        totalGoldConverted += GACHA_MAX_STAR_GOLD_CONVERT;
+        results.push({
+          characterId: picked,
+          outcome: 'max_star_gold',
+          starsBefore: GACHA_MAX_STARS,
+          starsAfter: GACHA_MAX_STARS,
+          goldConverted: GACHA_MAX_STAR_GOLD_CONVERT,
+        });
+      }
+    }
+  }
+
+  const nextSave: SaveData = {
+    ...synced,
+    updatedAt: Date.now(),
+    gold: synced.gold + totalGoldConverted,
+    totalGoldEarned: synced.totalGoldEarned + totalGoldConverted,
+    unlockedCharacters: Array.from(unlockedSet),
+    gacha: {
+      ...gacha,
+      keys: gacha.keys - count,
+      characterStars: nextStars,
+      totalPulls: gacha.totalPulls + count,
+    },
+  };
+
+  return {
+    save: nextSave,
+    results,
+    totalGoldConverted,
+  };
+}
+
 export interface RecordRunOutcome {
   save: SaveData;
   isNewRecord: boolean;
@@ -880,6 +1304,10 @@ export interface RecordRunOutcome {
   accountLevelBefore: number;
   /** Account level immediately after this run's XP was applied. */
   accountLevelAfter: number;
+  /** Free Summon Keys awarded immediately from this run (e.g. +10 First Clear bonus). */
+  keysEarned: number;
+  /** Whether this run triggered a Stage First-Clear +10 Summon Keys reward. */
+  firstClearKeyReward: boolean;
 }
 
 export function getRunMode(result: RunResult): RunModeId {
@@ -978,6 +1406,39 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     levelAfter: accountLevelAfter,
   } = addAccountXp(getAccountProgress(save), accountXpEarned);
 
+  // Sync Daily Quests, advance progress (+1 run, +kills), and grant First-Clear +10 Summon Keys
+  const syncedForGacha = syncDailyQuests(save);
+  const prevGacha = sanitizeGachaState(syncedForGacha.gacha);
+  const nextDailyQuests = prevGacha.dailyQuests.map((q) => {
+    if (q.id === 'dq_play_run') {
+      return { ...q, progress: Math.min(q.target, q.progress + 1) };
+    }
+    if (q.id === 'dq_slay_foes') {
+      return { ...q, progress: Math.min(q.target, q.progress + kills) };
+    }
+    return q;
+  });
+
+  let keysEarned = 0;
+  let firstClearKeyReward = false;
+  const nextClaimedFirstClearStages = [...prevGacha.claimedFirstClearKeyStages];
+  if (
+    result.victory &&
+    mode === 'campaign' &&
+    !nextClaimedFirstClearStages.includes(result.stageId)
+  ) {
+    keysEarned = GACHA_FIRST_CLEAR_KEYS;
+    firstClearKeyReward = true;
+    nextClaimedFirstClearStages.push(result.stageId);
+  }
+
+  const nextGacha: GachaSaveState = {
+    ...prevGacha,
+    keys: prevGacha.keys + keysEarned,
+    claimedFirstClearKeyStages: nextClaimedFirstClearStages,
+    dailyQuests: nextDailyQuests,
+  };
+
   const nextSave: SaveData = {
     ...save,
     updatedAt: Date.now(),
@@ -989,6 +1450,7 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     endlessRecord: nextEndlessRecord,
     stageProgress: nextStageProgress,
     account: nextAccount,
+    gacha: nextGacha,
   };
 
   return {
@@ -999,6 +1461,8 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     accountXpEarned,
     accountLevelBefore,
     accountLevelAfter,
+    keysEarned,
+    firstClearKeyReward,
   };
 }
 
@@ -1100,11 +1564,13 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
         remote.endlessRecord.bestCharacter),
   };
 
+  const mergedGacha = mergeGachaState(local.gacha, remote.gacha);
   const unlockedCharacters = Array.from(
     new Set([
       ...getDefaultUnlockedCharacters(),
       ...local.unlockedCharacters,
       ...remote.unlockedCharacters,
+      ...Object.keys(mergedGacha.characterStars),
     ]),
   );
 
@@ -1136,6 +1602,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     stageProgress: mergeProgress(local.stageProgress, remote.stageProgress),
     shop: mergedShop,
     account: mergedAccount,
+    gacha: mergedGacha,
     unlockedCharacters,
     settings: {
       locale: local.settings.locale,

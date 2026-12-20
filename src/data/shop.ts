@@ -1,5 +1,6 @@
 import {
   GAME_SPEED_TIERS,
+  type FusionId,
   type GameSpeedMultiplier,
   type ShopItemDef,
   type ShopItemId,
@@ -20,6 +21,8 @@ export interface ShopBonuses {
   maxGameSpeed: GameSpeedMultiplier;
   weaponMastery: Partial<Record<WeaponId, number>>;
   unlockedUltras: Set<WeaponId>;
+  unlockedSkills: Set<WeaponId>;
+  unlockedFusions: Set<FusionId>;
   extraRevives: number;
   startMagnetDouble: boolean;
   goldRunMul: number;
@@ -640,6 +643,510 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     requiredAccountLevel: 12,
   },
 
+  // ----------------------------------------- 12 AI-Girl Reference Skills
+  {
+    id: 'skill_deepseek_cot',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：DeepSeek 鯨靈思考鏈',
+      en: 'Skill Unlock: DeepSeek CoT Whale Wave',
+      ja: '秘技解放：DeepSeek 鯨霊思考チェーン',
+    },
+    description: {
+      'zh-TW': '永久解鎖 DeepSeek 致敬武裝「鯨靈思考鏈」加入戰場抽牌庫，並自帶 ULTRA 覺醒資格！',
+      en: 'Permanently unlocks DeepSeek tribute weapon "DeepSeek CoT Whale Wave" in battle drafts with built-in ULTRA access!',
+      ja: 'DeepSeek オマージュ武装「鯨霊思考チェーン」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 深海推理雷柱 · 含 ULTRA',
+      en: 'Unlocks Weapon · Shock Surge · Incl. ULTRA',
+      ja: '新武器解放・深海推論雷柱・ULTRA対応',
+    },
+    icon: '🐋',
+    accentColor: '#38bdf8',
+    cost: 2000,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'deepseek_cot_wave',
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'skill_kimi_moon',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Kimi 月神長文結界',
+      en: 'Skill Unlock: Kimi Lunar Long-Context Domain',
+      ja: '秘技解放：Kimi 月神の長文結界',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Kimi 致敬武裝「月神長文結界」加入戰場抽牌庫，展開超廣域銀月淨化光環！',
+      en: 'Permanently unlocks Kimi tribute weapon "Kimi Lunar Long-Context Domain" in battle drafts with built-in ULTRA access!',
+      ja: 'Kimi オマージュ武装「月神の長文結界」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 超巨幅銀月聖域 · 含 ULTRA',
+      en: 'Unlocks Weapon · Massive Lunar Aura · Incl. ULTRA',
+      ja: '新武器解放・広域銀月結界・ULTRA対応',
+    },
+    icon: '🌙',
+    accentColor: '#60a5fa',
+    cost: 2200,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'kimi_moon_domain',
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'skill_qwen_matrix',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Qwen 千問星矩陣',
+      en: 'Skill Unlock: Qwen Star Matrix',
+      ja: '秘技解放：Qwen 千問スターマトリクス',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Qwen 致敬武裝「千問星矩陣」加入戰場抽牌庫，召喚環繞星核與多軌追蹤星彈！',
+      en: 'Permanently unlocks Qwen tribute weapon "Qwen Star Matrix" in battle drafts with built-in ULTRA access!',
+      ja: 'Qwen オマージュ武装「千問スターマトリクス」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 星曜環繞矩陣 · 含 ULTRA',
+      en: 'Unlocks Weapon · Orbital Matrix · Incl. ULTRA',
+      ja: '新武器解放・星曜周回陣・ULTRA対応',
+    },
+    icon: '❖',
+    accentColor: '#6366f1',
+    cost: 2400,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'qwen_star_matrix',
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'skill_grok_whip',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Grok 哥德暗影鞭',
+      en: 'Skill Unlock: Grok Gothic Shadow Whip',
+      ja: '秘技解放：Grok ゴシック・シャドウウィップ',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Grok 致敬武裝「哥德暗影鞭」加入戰場抽牌庫，揮灑紫紅薔薇巨鞭與穿透緋刃波！',
+      en: 'Permanently unlocks Grok tribute weapon "Grok Gothic Shadow Whip" in battle drafts with built-in ULTRA access!',
+      ja: 'Grok オマージュ武装「ゴシック・シャドウウィップ」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 紫紅暗影弧鞭 · 含 ULTRA',
+      en: 'Unlocks Weapon · Gothic Arc Whip · Incl. ULTRA',
+      ja: '新武器解放・紫紅暗影弧鞭・ULTRA対応',
+    },
+    icon: '🥀',
+    accentColor: '#a855f7',
+    cost: 2600,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'grok_gothic_whip',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'skill_minimax_conch',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：MiniMax 海螺共振波',
+      en: 'Skill Unlock: MiniMax Conch Resonance Pulse',
+      ja: '秘技解放：MiniMax 法螺共鳴波',
+    },
+    description: {
+      'zh-TW': '永久解鎖 MiniMax 致敬武裝「海螺共振波」加入戰場抽牌庫，釋放凍結共振新星與環狀音晶！',
+      en: 'Permanently unlocks MiniMax tribute weapon "MiniMax Conch Resonance Pulse" in battle drafts with built-in ULTRA access!',
+      ja: 'MiniMax オマージュ武装「法螺共鳴波」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 凍結共振新星 · 含 ULTRA',
+      en: 'Unlocks Weapon · Sonic Freeze Nova · Incl. ULTRA',
+      ja: '新武器解放・凍結共鳴ノヴァ・ULTRA対応',
+    },
+    icon: '🐚',
+    accentColor: '#ec4899',
+    cost: 2800,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'minimax_conch_pulse',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'skill_doubao_star',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Doubao 豆包彈跳星',
+      en: 'Skill Unlock: Doubao Bouncing Star',
+      ja: '秘技解放：Doubao 豆包バウンススター',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Doubao 致敬武裝「豆包彈跳星」加入戰場抽牌庫，拋出往復高速切割的粉金星輪！',
+      en: 'Permanently unlocks Doubao tribute weapon "Doubao Bouncing Star" in battle drafts with built-in ULTRA access!',
+      ja: 'Doubao オマージュ武装「豆包バウンススター」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 往復迴旋星輪 · 含 ULTRA',
+      en: 'Unlocks Weapon · Return Star-Wheel · Incl. ULTRA',
+      ja: '新武器解放・往復星輪・ULTRA対応',
+    },
+    icon: '⭐',
+    accentColor: '#f472b6',
+    cost: 3000,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'doubao_bounce_star',
+    requiredAccountLevel: 2,
+  },
+  {
+    id: 'skill_perplexity_arrow',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Perplexity 檢索鎖定箭',
+      en: 'Skill Unlock: Perplexity Seeker Arrow',
+      ja: '秘技解放：Perplexity 検索ロックオン矢',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Perplexity 致敬武裝「檢索鎖定箭」加入戰場抽牌庫，極速鎖定強敵貫穿狙殺！',
+      en: 'Permanently unlocks Perplexity tribute weapon "Perplexity Seeker Arrow" in battle drafts with built-in ULTRA access!',
+      ja: 'Perplexity オマージュ武装「検索ロックオン矢」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 精準鎖敵貫穿箭 · 含 ULTRA',
+      en: 'Unlocks Weapon · Priority Piercer · Incl. ULTRA',
+      ja: '新武器解放・精密追尾貫通矢・ULTRA対応',
+    },
+    icon: '🏹',
+    accentColor: '#2dd4bf',
+    cost: 3200,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'perplexity_seeker_arrow',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'skill_midjourney_brush',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Midjourney 幻光畫筆',
+      en: 'Skill Unlock: Midjourney Prism Brush',
+      ja: '秘技解放：Midjourney 幻光プリズム筆',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Midjourney 致敬武裝「幻光畫筆」加入戰場抽牌庫，揮灑極彩光束橫掃全場！',
+      en: 'Permanently unlocks Midjourney tribute weapon "Midjourney Prism Brush" in battle drafts with built-in ULTRA access!',
+      ja: 'Midjourney オマージュ武装「幻光プリズム筆」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 極彩穿透光束 · 含 ULTRA',
+      en: 'Unlocks Weapon · Prismatic Beam · Incl. ULTRA',
+      ja: '新武器解放・極彩貫通ビーム・ULTRA対応',
+    },
+    icon: '🖌',
+    accentColor: '#f59e0b',
+    cost: 3500,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'midjourney_prism_brush',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'skill_sora_film',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Sora 膠捲時空斬',
+      en: 'Skill Unlock: Sora Chrono Film Slash',
+      ja: '秘技解放：Sora 時空フィルム斬',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Sora 致敬武裝「膠捲時空斬」加入戰場抽牌庫，自高空降下燃燒時空影格星隕！',
+      en: 'Permanently unlocks Sora tribute weapon "Sora Chrono Film Slash" in battle drafts with built-in ULTRA access!',
+      ja: 'Sora オマージュ武装「時空フィルム斬」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 時空膠捲火隕 · 含 ULTRA',
+      en: 'Unlocks Weapon · Chrono Reel Rain · Incl. ULTRA',
+      ja: '新武器解放・時空フィルム流星・ULTRA対応',
+    },
+    icon: '🎞',
+    accentColor: '#fb923c',
+    cost: 3800,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'sora_film_slash',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'skill_cursor_blade',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Cursor 游標斬擊',
+      en: 'Skill Unlock: Cursor Blade Strike',
+      ja: '秘技解放：Cursor カーソル斬撃',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Cursor 致敬武裝「游標斬擊」加入戰場抽牌庫，多游標瞬時鎖定並降下青光電漿斬！',
+      en: 'Permanently unlocks Cursor tribute weapon "Cursor Blade Strike" in battle drafts with built-in ULTRA access!',
+      ja: 'Cursor オマージュ武装「カーソル斬撃」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 多游標電漿斬 · 含 ULTRA',
+      en: 'Unlocks Weapon · Multi-Cursor Plasma · Incl. ULTRA',
+      ja: '新武器解放・多カーソル電漿斬・ULTRA対応',
+    },
+    icon: '⚡',
+    accentColor: '#22d3ee',
+    cost: 4000,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'cursor_blade_strike',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'skill_mistral_gale',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Mistral 疾風法環',
+      en: 'Skill Unlock: Mistral Gale Ring',
+      ja: '秘技解放：Mistral 疾風法環',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Mistral 致敬武裝「疾風法環」加入戰場抽牌庫，強力捲聚敵群並觸發烈風爆裂！',
+      en: 'Permanently unlocks Mistral tribute weapon "Mistral Gale Ring" in battle drafts with built-in ULTRA access!',
+      ja: 'Mistral オマージュ武装「疾風法環」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 緋橙烈風漩渦 · 含 ULTRA',
+      en: 'Unlocks Weapon · Gale Vortex · Incl. ULTRA',
+      ja: '新武器解放・緋橙烈風渦・ULTRA対応',
+    },
+    icon: '🌀',
+    accentColor: '#fb7185',
+    cost: 4200,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'mistral_gale_ring',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'skill_copilot_drones',
+    category: 'skill',
+    name: {
+      'zh-TW': '秘技解鎖：Copilot 翼刃無人機',
+      en: 'Skill Unlock: Copilot Wing Drones',
+      ja: '秘技解放：Copilot 翼刃ドローン',
+    },
+    description: {
+      'zh-TW': '永久解鎖 Copilot 致敬武裝「翼刃無人機」加入戰場抽牌庫，自律護盾格擋並齊射連鎖雷網！',
+      en: 'Permanently unlocks Copilot tribute weapon "Copilot Wing Drones" in battle drafts with built-in ULTRA access!',
+      ja: 'Copilot オマージュ武装「翼刃ドローン」を戦闘抽選プールへ永久追加（ULTRA進化資格込み）！',
+    },
+    effectLabel: {
+      'zh-TW': '解鎖新武器 · 自律護航連鎖雷 · 含 ULTRA',
+      en: 'Unlocks Weapon · Escort Shield Chain · Incl. ULTRA',
+      ja: '新武器解放・自律護衛連鎖雷・ULTRA対応',
+    },
+    icon: '✈',
+    accentColor: '#34d399',
+    cost: 4500,
+    maxQuantity: 1,
+    skillUnlockWeaponId: 'copilot_wing_drones',
+    requiredAccountLevel: 4,
+  },
+
+  // ----------------------------------------- 8 Dual-ULTRA Fusion Recipes
+  {
+    id: 'fusion_recipe_astral_sovereign',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：星冕真龍霸域',
+      en: 'Dual-ULTRA Fusion: Astral Sovereign Dominion',
+      ja: '双ULTRA融合秘典：星冠真龍の覇域',
+    },
+    description: {
+      'zh-TW': '解鎖【雙星軌輪 ULTRA】+【白龍弧光斬 ULTRA】終極融合！局內融為一體後爆發毀滅雙重連擊並空出 1 武器欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Twin Star Orbit ULTRA + Dragon Arc Breath ULTRA! Merges both & frees 1 active weapon slot.',
+      ja: '【双星軌輪 ULTRA】＋【白龍弧光斬 ULTRA】の究極融合を解放！合体して1武器枠を解放しつつ圧倒的火力を発揮。',
+    },
+    effectLabel: {
+      'zh-TW': '雙星 ULTRA + 白龍 ULTRA → 空出 1 欄',
+      en: 'Twin Star ULTRA + Dragon Arc ULTRA → Frees 1 Slot',
+      ja: '双星 ULTRA＋白龍 ULTRA → 武器枠 +1 空き',
+    },
+    icon: '👑',
+    accentColor: '#fb7185',
+    cost: 6000,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_astral_sovereign',
+    requiredAccountLevel: 3,
+  },
+  {
+    id: 'fusion_recipe_sanctuary_abyss',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：聖淵潮光大聖堂',
+      en: 'Dual-ULTRA Fusion: Cathedral of Abyssal Tides',
+      ja: '双ULTRA融合秘典：聖淵潮光の大聖堂',
+    },
+    description: {
+      'zh-TW': '解鎖【聖女輝光聖域 ULTRA】+【深淵潮汐貫流 ULTRA】終極融合！展開聖海領域並七向貫射巨浪，空出 1 武器欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Saintess Sanctuary ULTRA + Abyssal Tidal Wave ULTRA! Merges both & frees 1 weapon slot.',
+      ja: '【聖女輝光聖域 ULTRA】＋【深淵潮汐貫流 ULTRA】の究極融合を解放！聖海大聖堂を展開し武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': '聖域 ULTRA + 深淵 ULTRA → 空出 1 欄',
+      en: 'Sanctuary ULTRA + Abyssal ULTRA → Frees 1 Slot',
+      ja: '聖域 ULTRA＋深淵 ULTRA → 武器枠 +1 空き',
+    },
+    icon: '🌊',
+    accentColor: '#f59e0b',
+    cost: 6500,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_sanctuary_abyss',
+    requiredAccountLevel: 4,
+  },
+  {
+    id: 'fusion_recipe_tempest_judgment',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：天罰蝶火雷暴',
+      en: 'Dual-ULTRA Fusion: Cataclysmic Tempest Judgment',
+      ja: '双ULTRA融合秘典：天罰蝶火の雷嵐',
+    },
+    description: {
+      'zh-TW': '解鎖【虛空天雷 ULTRA】+【金蝶星隕雨 ULTRA】終極融合！12 道滅世雷柱伴隨焚星蝶火齊降，空出 1 武器欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Void Lightning ULTRA + Meteor Butterfly ULTRA! Apocalyptic thunder-meteor storm & frees 1 slot.',
+      ja: '【虚空天雷 ULTRA】＋【金蝶流星雨 ULTRA】の究極融合を解放！滅世雷柱と蝶火流星を同時発動し武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': '天雷 ULTRA + 金蝶 ULTRA → 空出 1 欄',
+      en: 'Lightning ULTRA + Meteor ULTRA → Frees 1 Slot',
+      ja: '天雷 ULTRA＋金蝶 ULTRA → 武器枠 +1 空き',
+    },
+    icon: '⛈',
+    accentColor: '#c084fc',
+    cost: 7500,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_tempest_judgment',
+    requiredAccountLevel: 5,
+  },
+  {
+    id: 'fusion_recipe_celestial_singularity',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：極星奇點貫滅',
+      en: 'Dual-ULTRA Fusion: Celestial Singularity Lance',
+      ja: '双ULTRA融合秘典：極星特異点の貫滅',
+    },
+    description: {
+      'zh-TW': '解鎖【天界貫星槍 ULTRA】+【重力奇點漩渦 ULTRA】終極融合！黑洞坍縮配超光速無限穿透星槍，空出 1 武器欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Celestial Lance ULTRA + Gravity Singularity ULTRA! Black holes + hyper-lances & frees 1 slot.',
+      ja: '【天界貫星槍 ULTRA】＋【重力特異点 ULTRA】の究極融合を解放！黒洞と極星槍を連動させ武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': '貫星槍 ULTRA + 奇點 ULTRA → 空出 1 欄',
+      en: 'Lance ULTRA + Singularity ULTRA → Frees 1 Slot',
+      ja: '星槍 ULTRA＋特異点 ULTRA → 武器枠 +1 空き',
+    },
+    icon: '☄',
+    accentColor: '#fbbf24',
+    cost: 8000,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_celestial_singularity',
+    requiredAccountLevel: 5,
+  },
+  {
+    id: 'fusion_recipe_prism_eclipse',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：永凍月蝕結界',
+      en: 'Dual-ULTRA Fusion: Prism Lunar Eclipse',
+      ja: '双ULTRA融合秘典：永凍月蝕の結界',
+    },
+    description: {
+      'zh-TW': '解鎖【極霜冰環 ULTRA】+【Kimi 月神長文結界 ULTRA】終極融合！全圖月蝕絕對零度冰爆並空出 1 武器欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Frost Nova ULTRA + Kimi Lunar Domain ULTRA! Screen-wide glacial eclipse & frees 1 slot.',
+      ja: '【極霜氷環 ULTRA】＋【Kimi 月神結界 ULTRA】の究極融合を解放！全画面月蝕氷獄を展開し武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': '極霜 ULTRA + Kimi 月神 ULTRA → 空出 1 欄',
+      en: 'Frost Nova ULTRA + Kimi ULTRA → Frees 1 Slot',
+      ja: '極霜 ULTRA＋Kimi ULTRA → 武器枠 +1 空き',
+    },
+    icon: '🌒',
+    accentColor: '#7dd3fc',
+    cost: 9000,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_prism_eclipse',
+    requiredAccountLevel: 6,
+  },
+  {
+    id: 'fusion_recipe_neural_overdrive',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：深思千問超算陣',
+      en: 'Dual-ULTRA Fusion: Neural Overdrive Matrix',
+      ja: '双ULTRA融合秘典：深思千問オーバークロック陣',
+    },
+    description: {
+      'zh-TW': '解鎖【DeepSeek 鯨靈思考鏈 ULTRA】+【Qwen 千問星矩陣 ULTRA】終極融合！深藍推理雷網配超算星核並空出 1 欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of DeepSeek CoT ULTRA + Qwen Star Matrix ULTRA! Reasoning surges + tensor salvos & frees 1 slot.',
+      ja: '【DeepSeek 鯨霊思考鏈 ULTRA】＋【Qwen 千問星矩陣 ULTRA】の究極融合を解放！超算雷網を発動し武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': 'DeepSeek ULTRA + Qwen ULTRA → 空出 1 欄',
+      en: 'DeepSeek ULTRA + Qwen ULTRA → Frees 1 Slot',
+      ja: 'DeepSeek ULTRA＋Qwen ULTRA → 武器枠 +1 空き',
+    },
+    icon: '🧠',
+    accentColor: '#38bdf8',
+    cost: 9500,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_neural_overdrive',
+    requiredAccountLevel: 7,
+  },
+  {
+    id: 'fusion_recipe_phantom_cinema',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：哥德幻影時空劇場',
+      en: 'Dual-ULTRA Fusion: Phantom Gothic Cinema',
+      ja: '双ULTRA融合秘典：ゴシック幻影時空劇場',
+    },
+    description: {
+      'zh-TW': '解鎖【Grok 哥德暗影鞭 ULTRA】+【Sora 膠捲時空斬 ULTRA】終極融合！黑薔薇魔鞭與時空火隕雙重收割並空出 1 欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Grok Gothic Whip ULTRA + Sora Film Slash ULTRA! Velvet lashes + film meteors & frees 1 slot.',
+      ja: '【Grok 暗影鞭 ULTRA】＋【Sora 時空斬 ULTRA】の究極融合を解放！黒薔薇魔鞭と時空流星を同時解放し武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': 'Grok ULTRA + Sora ULTRA → 空出 1 欄',
+      en: 'Grok ULTRA + Sora ULTRA → Frees 1 Slot',
+      ja: 'Grok ULTRA＋Sora ULTRA → 武器枠 +1 空き',
+    },
+    icon: '🎭',
+    accentColor: '#e11d48',
+    cost: 10500,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_phantom_cinema',
+    requiredAccountLevel: 8,
+  },
+  {
+    id: 'fusion_recipe_omni_architect',
+    category: 'fusion',
+    name: {
+      'zh-TW': '雙ULTRA 融合秘典：全知架構機翼斬',
+      en: 'Dual-ULTRA Fusion: Omni-Architect Wing Array',
+      ja: '双ULTRA融合秘典：全知アーキテクト翼刃陣',
+    },
+    description: {
+      'zh-TW': '解鎖【Cursor 游標斬擊 ULTRA】+【Copilot 翼刃無人機 ULTRA】終極融合！量子游標電漿與自律雷翼艦隊並空出 1 欄。',
+      en: 'Unlocks Dual-ULTRA Fusion of Cursor Blade ULTRA + Copilot Drones ULTRA! Quantum strikes + drone thunder fleet & frees 1 slot.',
+      ja: '【Cursor 游標斬 ULTRA】＋【Copilot 無人機 ULTRA】の究極融合を解放！量子斬と自律雷翼艦隊を展開し武器枠を1つ解放。',
+    },
+    effectLabel: {
+      'zh-TW': 'Cursor ULTRA + Copilot ULTRA → 空出 1 欄',
+      en: 'Cursor ULTRA + Copilot ULTRA → Frees 1 Slot',
+      ja: 'Cursor ULTRA＋Copilot ULTRA → 武器枠 +1 空き',
+    },
+    icon: '🛸',
+    accentColor: '#06b6d4',
+    cost: 12000,
+    maxQuantity: 1,
+    fusionUnlockId: 'fusion_omni_architect',
+    requiredAccountLevel: 9,
+  },
+
   // ------------------------------------------------------------- Consumables
   {
     id: 'consumable_magnet_scroll',
@@ -842,6 +1349,8 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     maxGameSpeed: 1,
     weaponMastery: {},
     unlockedUltras: new Set<WeaponId>(),
+    unlockedSkills: new Set<WeaponId>(),
+    unlockedFusions: new Set<FusionId>(),
     extraRevives: 0,
     startMagnetDouble: false,
     goldRunMul: 1,
@@ -876,13 +1385,20 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
   bonuses.unlockedSpeeds = unlockedSpeeds;
   bonuses.maxGameSpeed = unlockedSpeeds[unlockedSpeeds.length - 1] ?? 1;
 
-  // Permanent Armory Masteries (+20% Might) & ULTRA Blueprints
+  // Permanent Armory Masteries (+20% Might), ULTRA Blueprints, AI-Girl Skills & Dual-ULTRA Fusions
   for (const item of SHOP_ITEMS) {
-    if (item.category === 'armory' && item.weaponMasteryId && owned.has(item.id)) {
+    if (!owned.has(item.id)) continue;
+    if (item.category === 'armory' && item.weaponMasteryId) {
       bonuses.weaponMastery[item.weaponMasteryId] =
         (bonuses.weaponMastery[item.weaponMasteryId] ?? 0) + 0.2;
-    } else if (item.category === 'ultra' && item.ultraWeaponId && owned.has(item.id)) {
+    } else if (item.category === 'ultra' && item.ultraWeaponId) {
       bonuses.unlockedUltras.add(item.ultraWeaponId);
+    } else if (item.category === 'skill' && item.skillUnlockWeaponId) {
+      bonuses.unlockedSkills.add(item.skillUnlockWeaponId);
+      // Shop-unlocked AI-Girl weapons include built-in ULTRA access without a separate ultra_* blueprint.
+      bonuses.unlockedUltras.add(item.skillUnlockWeaponId);
+    } else if (item.category === 'fusion' && item.fusionUnlockId) {
+      bonuses.unlockedFusions.add(item.fusionUnlockId);
     }
   }
 

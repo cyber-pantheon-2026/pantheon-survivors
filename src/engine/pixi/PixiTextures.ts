@@ -23,7 +23,7 @@ import {
   drawRtx4090TiBody,
   drawSantaJensenBody,
 } from '../renderer';
-import { ctx2d, getOutlined, getShadowSprite, getSilhouette, makeCanvas } from '../fx/canvasCache';
+import { ctx2d, getOutlined, getShadowSprite, getSilhouette, makeCanvas, rgba } from '../fx/canvasCache';
 import { DAMAGE_TIERS, type DamageTier } from '../fx/damageNumbers';
 import { OUTLINE_COLOR } from '../fx/sprites';
 import { STAGE_ART, type TileStyle } from '../fx/stageArt';
@@ -223,6 +223,55 @@ interface BossManifestShape {
   sprites?: Record<string, string | boolean>;
 }
 
+interface VfxManifestShape {
+  textures?: Record<string, string | boolean>;
+  sprites?: Record<string, string | boolean>;
+  files?: Record<string, string | boolean>;
+}
+
+export type VfxTextureKey =
+  | 'aura_starlight_circle'
+  | 'aura_frost_nova'
+  | 'aura_crimson_storm'
+  | 'proj_star_orb'
+  | 'proj_arcane_blade'
+  | 'proj_cyber_bolt'
+  | 'proj_lotus_petal'
+  | 'proj_whale_wave';
+
+export const VFX_TEXTURE_KEYS: readonly VfxTextureKey[] = [
+  'aura_starlight_circle',
+  'aura_frost_nova',
+  'aura_crimson_storm',
+  'proj_star_orb',
+  'proj_arcane_blade',
+  'proj_cyber_bolt',
+  'proj_lotus_petal',
+  'proj_whale_wave',
+];
+
+function isFusionGlowPalette(color?: string, accent?: string): boolean {
+  const check = (c?: string): boolean => {
+    if (!c) return false;
+    const lc = c.trim().toLowerCase();
+    return (
+      lc === '#fde68a' ||
+      lc === '#fbbf24' ||
+      lc === '#fef08a' ||
+      lc === '#ffd700' ||
+      lc === '#f43f5e' ||
+      lc === '#fb7185' ||
+      lc === '#fda4af' ||
+      lc === '#ec4899' ||
+      lc === '#f472b6' ||
+      lc === '#e879f9' ||
+      lc === '#ff6ec7' ||
+      lc === '#f59e0b'
+    );
+  };
+  return check(color) && check(accent);
+}
+
 const GEM_STYLE: Record<'xp_small' | 'xp_mid' | 'xp_large', { main: string; core: string; sz: number }> = {
   xp_small: { main: '#6fb3d9', core: '#e0f2fe', sz: 6.5 },
   xp_mid: { main: '#66c29a', core: '#d1fae5', sz: 8.5 },
@@ -285,6 +334,13 @@ export class PixiTextureBank {
   private readonly eventManifestUrls = new Map<string, string>();
   private readonly customEventImages = new Map<string, HTMLImageElement | 'missing'>();
   private readonly customEventTextures = new Map<string, Texture>();
+
+  // Optional custom RGBA VFX sprite manifest + lazy GPU upload cache (0 failed network requests!)
+  private vfxManifestState: 'idle' | 'loading' | 'ready' = 'idle';
+  private readonly vfxManifestUrls = new Map<string, string>();
+  private readonly customVfxImages = new Map<string, HTMLImageElement | 'missing'>();
+  private readonly customVfxTextures = new Map<string, Texture>();
+
   private santaJensenFallback: { texture: Texture; w: number; h: number } | null = null;
   // Double-buffered deferred destruction queue for evicted glyph textures
   private pendingDestroyA: Texture[] = [];
@@ -313,6 +369,7 @@ export class PixiTextureBank {
     this.preloadStageTile(initialStyle);
     this.ensureBossManifest();
     this.ensureEventManifest();
+    this.ensureVfxManifest();
   }
 
   private loadImg(src: string): HTMLImageElement {
@@ -676,6 +733,110 @@ export class PixiTextureBank {
 
     const tex = this.fromImage(existing, false);
     this.customEventTextures.set(key, tex);
+    return tex;
+  }
+
+  // ------------------------------------------------------------------ Custom RGBA VFX Textures (Zero-404)
+  private ensureVfxManifest(): void {
+    if (this.vfxManifestState !== 'idle') return;
+    this.vfxManifestState = 'loading';
+    if (typeof window === 'undefined' || typeof fetch !== 'function') {
+      this.vfxManifestState = 'ready';
+      return;
+    }
+
+    const manifestUrl = `${this.baseUrl}vfx/vfx_manifest.json`;
+    try {
+      void fetch(manifestUrl, { cache: 'no-cache' })
+        .then(async (res) => {
+          if (!res.ok || this.destroyed) return;
+          const contentType = res.headers.get('content-type') ?? '';
+          const text = await res.text();
+          // Guard against SPA HTML fallbacks returning 200 OK
+          if (!contentType.includes('json') && !text.trim().startsWith('{')) return;
+          const parsed = JSON.parse(text) as VfxManifestShape & Record<string, unknown>;
+          const entries = parsed?.textures ?? parsed?.sprites ?? parsed?.files ?? parsed;
+          if (!entries || typeof entries !== 'object') return;
+          for (const [key, val] of Object.entries(entries)) {
+            if (!key) continue;
+            let url: string | null = null;
+            if (val === true) {
+              url = `${this.baseUrl}vfx/${key}.png`;
+            } else if (typeof val === 'string' && val.trim().length > 0) {
+              const raw = val.trim();
+              url =
+                raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')
+                  ? raw
+                  : raw.startsWith('vfx/')
+                    ? `${this.baseUrl}${raw}`
+                    : `${this.baseUrl}vfx/${raw}`;
+            }
+            if (url) {
+              this.vfxManifestUrls.set(key, url);
+              // Pre-warm listed RGBA VFX PNGs immediately so they light up with zero pop-in
+              if (!this.destroyed && !this.customVfxImages.has(key)) {
+                const img = new Image();
+                img.decoding = 'async';
+                img.onerror = () => {
+                  this.customVfxImages.set(key, 'missing');
+                };
+                img.src = url;
+                this.customVfxImages.set(key, img);
+              }
+            }
+          }
+        })
+        .catch(() => {
+          // Silently ignore missing manifest; outline-free procedural VFX fallbacks remain active
+        })
+        .finally(() => {
+          this.vfxManifestState = 'ready';
+        });
+    } catch {
+      this.vfxManifestState = 'ready';
+    }
+  }
+
+  /**
+   * Lazily returns a GPU Texture for an optional custom RGBA VFX sprite listed in
+   * `public/vfx/vfx_manifest.json`. Never fires network requests for unlisted keys
+   * (zero 404 console errors) and returns null while loading or absent.
+   */
+  getCustomVfxTexture(key: VfxTextureKey): Texture | null {
+    if (!key || this.destroyed) return null;
+    this.ensureVfxManifest();
+
+    const cached = this.customVfxTextures.get(key);
+    if (cached) {
+      if (!cached.destroyed) return cached;
+      this.customVfxTextures.delete(key);
+    }
+
+    const url = this.vfxManifestUrls.get(key);
+    if (!url) return null;
+
+    const existing = this.customVfxImages.get(key);
+    if (existing === 'missing') return null;
+
+    if (!existing) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onerror = () => {
+        this.customVfxImages.set(key, 'missing');
+      };
+      img.src = url;
+      this.customVfxImages.set(key, img);
+      return null;
+    }
+
+    if (!existing.complete) return null;
+    if (existing.naturalWidth === 0 || existing.naturalHeight === 0) {
+      this.customVfxImages.set(key, 'missing');
+      return null;
+    }
+
+    const tex = this.fromImage(existing, false);
+    this.customVfxTextures.set(key, tex);
     return tex;
   }
 
@@ -2462,36 +2623,36 @@ export class PixiTextureBank {
     return entry;
   }
 
-  // ------------------------------------------------------------------ Projectiles
+  // ------------------------------------------------------------------ Projectiles (Outline-Free Luminous Fallbacks)
   getProjectileTexture(p: ProjectileEntity): BakedProjTexture {
     const rq = Math.max(2, Math.round(p.radius));
     const lq = Math.max(8, Math.round(p.length / 8) * 8);
     const usesLen = p.kind === 'tidal_beam' || p.kind === 'celestial_lance' || p.kind === 'frost_shard';
     const key = `${p.kind}|${p.color}|${p.accentColor}|${rq}|${usesLen ? lq : 0}`;
     const hit = this.projCache.get(key);
-    if (hit) return hit;
+    if (hit && !hit.texture.destroyed) return hit;
 
     const S = 2;
-    let w = rq * 3;
-    let h = rq * 3;
+    let w = rq * 3.8;
+    let h = rq * 3.8;
     const kind: PlayerProjectileKind = p.kind;
     if (kind === 'star_bolt') {
-      w = h = rq * 4;
+      w = h = rq * 4.4;
     } else if (kind === 'dragon_wave') {
-      w = h = rq * 3.6;
+      w = h = rq * 4.0;
     } else if (kind === 'tidal_beam') {
-      w = lq * 1.2;
-      h = rq * 1.8;
+      w = Math.max(lq * 1.35, rq * 4.0);
+      h = rq * 2.6;
     } else if (kind === 'celestial_lance') {
-      w = lq * 1.3;
-      h = rq * 1.8;
+      w = Math.max(lq * 1.4, rq * 3.8);
+      h = rq * 2.4;
     } else if (kind === 'crimson_scythe') {
-      w = h = rq * 3.2;
+      w = h = rq * 3.8;
     } else if (kind === 'frost_shard') {
-      w = Math.max(lq * 1.15, rq * 3.4);
-      h = rq * 2.2;
+      w = Math.max(lq * 1.3, rq * 3.8);
+      h = rq * 2.5;
     } else {
-      w = h = rq * 2.9;
+      w = h = rq * 3.6;
     }
 
     const cv = makeCanvas(w * S, h * S);
@@ -2499,148 +2660,219 @@ export class PixiTextureBank {
     g.scale(S, S);
     g.translate(w / 2, h / 2);
     const r = rq;
+    const mainCol = p.color || '#7dd3fc';
+    const accCol = p.accentColor || '#fef3c7';
+    const isFusion = isFusionGlowPalette(mainCol, accCol);
+
+    // Subtle soft radial halo underneath every projectile (zero hard outline)
+    const baseHaloR = Math.min(w, h) * 0.48;
+    const halo = g.createRadialGradient(0, 0, 0, 0, 0, baseHaloR);
+    halo.addColorStop(0, rgba(accCol, isFusion ? 0.58 : 0.36));
+    halo.addColorStop(0.55, rgba(mainCol, isFusion ? 0.32 : 0.18));
+    halo.addColorStop(1, rgba(mainCol, 0));
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(0, 0, baseHaloR, 0, TAU);
+    g.fill();
 
     if (kind === 'star_bolt') {
-      const grad = g.createRadialGradient(0, 0, 1, 0, 0, r * 1.8);
+      const grad = g.createRadialGradient(0, 0, 0.5, 0, 0, r * 2.0);
       grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.45, p.color);
-      grad.addColorStop(1, 'rgba(251, 114, 153, 0)');
+      grad.addColorStop(0.32, accCol);
+      grad.addColorStop(0.62, rgba(mainCol, 0.72));
+      grad.addColorStop(1, rgba(mainCol, 0));
       g.fillStyle = grad;
       g.beginPath();
-      g.arc(0, 0, r * 1.8, 0, TAU);
+      g.arc(0, 0, r * 2.0, 0, TAU);
       g.fill();
       g.fillStyle = '#ffffff';
-      drawFourPointStar(g, 0, 0, r * 1.15, r * 0.35, 0);
+      drawFourPointStar(g, 0, 0, r * 1.25, r * 0.32, 0);
+      g.fill();
+      g.fillStyle = rgba(accCol, 0.65);
+      drawFourPointStar(g, 0, 0, r * 0.9, r * 0.24, Math.PI / 4);
       g.fill();
     } else if (kind === 'dragon_wave') {
-      const wR = r * 1.45;
-      g.lineCap = 'round';
-      g.strokeStyle = p.accentColor;
-      g.lineWidth = 8;
-      g.globalAlpha = 0.45;
-      g.beginPath();
-      g.arc(-wR * 0.4, 0, wR, -0.85, 0.85);
-      g.stroke();
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = 4;
-      g.globalAlpha = 0.95;
-      g.beginPath();
-      g.arc(-wR * 0.4, 0, wR, -0.78, 0.78);
-      g.stroke();
+      // Soft filled crescent energy wave (zero hard stroke outlines)
+      const wR = r * 1.48;
+      const drawArcBody = (outer: number, inner: number, offsetX: number, fill: string | CanvasGradient, alpha: number) => {
+        g.save();
+        g.globalAlpha = alpha;
+        g.fillStyle = fill;
+        g.beginPath();
+        g.arc(offsetX, 0, outer, -0.95, 0.95);
+        g.arc(offsetX - outer * 0.28, 0, inner, 0.85, -0.85, true);
+        g.closePath();
+        g.fill();
+        g.restore();
+      };
+      const waveGrad = g.createLinearGradient(-wR * 0.5, 0, wR, 0);
+      waveGrad.addColorStop(0, rgba(mainCol, 0));
+      waveGrad.addColorStop(0.45, rgba(mainCol, 0.68));
+      waveGrad.addColorStop(0.82, accCol);
+      waveGrad.addColorStop(1, '#ffffff');
+      drawArcBody(wR * 1.08, wR * 0.78, -wR * 0.35, waveGrad, 0.9);
+      drawArcBody(wR * 1.02, wR * 0.9, -wR * 0.32, '#ffffff', 0.95);
     } else if (kind === 'tidal_beam') {
       const len = lq;
-      const lg = g.createLinearGradient(-len * 0.6, 0, len * 0.5, 0);
-      lg.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      lg.addColorStop(0.35, p.color);
-      lg.addColorStop(0.85, p.accentColor);
+      const lg = g.createLinearGradient(-len * 0.62, 0, len * 0.58, 0);
+      lg.addColorStop(0, rgba(mainCol, 0));
+      lg.addColorStop(0.32, rgba(mainCol, 0.68));
+      lg.addColorStop(0.78, accCol);
       lg.addColorStop(1, '#ffffff');
       g.fillStyle = lg;
       g.beginPath();
-      g.moveTo(len * 0.55, 0);
-      g.lineTo(-len * 0.55, -r * 0.75);
-      g.lineTo(-len * 0.4, 0);
-      g.lineTo(-len * 0.55, r * 0.75);
+      g.moveTo(len * 0.58, 0);
+      g.quadraticCurveTo(len * 0.1, -r * 0.92, -len * 0.6, -r * 0.42);
+      g.quadraticCurveTo(-len * 0.38, 0, -len * 0.6, r * 0.42);
+      g.quadraticCurveTo(len * 0.1, r * 0.92, len * 0.58, 0);
       g.closePath();
       g.fill();
-      g.strokeStyle = '#e0f2fe';
-      g.lineWidth = 2.4;
+      // Luminous inner core ribbon
+      const coreG = g.createLinearGradient(-len * 0.4, 0, len * 0.55, 0);
+      coreG.addColorStop(0, 'rgba(255,255,255,0)');
+      coreG.addColorStop(0.6, 'rgba(224,242,254,0.85)');
+      coreG.addColorStop(1, '#ffffff');
+      g.fillStyle = coreG;
       g.beginPath();
-      g.moveTo(-len * 0.45, 0);
-      g.lineTo(len * 0.52, 0);
-      g.stroke();
+      g.ellipse(len * 0.08, 0, len * 0.46, r * 0.24, 0, 0, TAU);
+      g.fill();
     } else if (kind === 'celestial_lance') {
       const len = lq;
-      g.fillStyle = 'rgba(251, 191, 36, 0.35)';
+      const aura = g.createRadialGradient(len * 0.1, 0, 1, 0, 0, len * 0.66);
+      aura.addColorStop(0, rgba(accCol, 0.72));
+      aura.addColorStop(0.55, rgba(mainCol, 0.36));
+      aura.addColorStop(1, rgba(mainCol, 0));
+      g.fillStyle = aura;
       g.beginPath();
-      g.ellipse(0, 0, len * 0.62, r * 0.75, 0, 0, TAU);
+      g.ellipse(0, 0, len * 0.66, r * 1.05, 0, 0, TAU);
       g.fill();
-      g.fillStyle = p.color;
-      g.strokeStyle = '#fef9c3';
-      g.lineWidth = 1.4;
+
+      const bladeGrad = g.createLinearGradient(-len * 0.58, 0, len * 0.62, 0);
+      bladeGrad.addColorStop(0, rgba(mainCol, 0));
+      bladeGrad.addColorStop(0.35, mainCol);
+      bladeGrad.addColorStop(0.8, accCol);
+      bladeGrad.addColorStop(1, '#ffffff');
+      g.fillStyle = bladeGrad;
       g.beginPath();
-      g.moveTo(len * 0.6, 0);
-      g.lineTo(len * 0.1, -r * 0.62);
-      g.lineTo(-len * 0.55, 0);
-      g.lineTo(len * 0.1, r * 0.62);
+      g.moveTo(len * 0.62, 0);
+      g.lineTo(len * 0.12, -r * 0.58);
+      g.lineTo(-len * 0.58, 0);
+      g.lineTo(len * 0.12, r * 0.58);
       g.closePath();
       g.fill();
-      g.stroke();
-    } else if (kind === 'crimson_scythe') {
-      // Whirling obsidian-crimson crescent scythe blade
-      g.strokeStyle = p.accentColor || '#fda4af';
-      g.globalAlpha = 0.42;
-      g.lineWidth = 3.5;
+
+      g.fillStyle = '#ffffff';
       g.beginPath();
-      g.arc(0, 0, r * 1.18, 0, TAU);
-      g.stroke();
-      g.globalAlpha = 1;
-      // Curved double reaper crescent
+      g.moveTo(len * 0.54, 0);
+      g.lineTo(len * 0.15, -r * 0.22);
+      g.lineTo(-len * 0.28, 0);
+      g.lineTo(len * 0.15, r * 0.22);
+      g.closePath();
+      g.fill();
+    } else if (kind === 'crimson_scythe') {
+      // Luminous whirling plasma crescent scythe (zero dark hub or harsh outlines)
+      const rimGlow = g.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.65);
+      rimGlow.addColorStop(0, rgba(accCol, 0.32));
+      rimGlow.addColorStop(0.65, rgba(mainCol, 0.35));
+      rimGlow.addColorStop(1, rgba(mainCol, 0));
+      g.fillStyle = rimGlow;
+      g.beginPath();
+      g.arc(0, 0, r * 1.65, 0, TAU);
+      g.fill();
+
       for (let side = 0; side < 2; side++) {
         g.save();
         g.rotate(side * Math.PI);
-        g.fillStyle = p.color || '#f43f5e';
-        g.strokeStyle = '#fff1f2';
-        g.lineWidth = 1.4;
+        const bladeG = g.createLinearGradient(0, -r, r * 1.35, r * 0.35);
+        bladeG.addColorStop(0, rgba(mainCol, 0.88));
+        bladeG.addColorStop(0.55, accCol);
+        bladeG.addColorStop(1, '#ffffff');
+        g.fillStyle = bladeG;
         g.beginPath();
-        g.moveTo(0, -r * 0.25);
-        g.quadraticCurveTo(r * 1.2, -r * 1.15, r * 1.35, r * 0.3);
-        g.quadraticCurveTo(r * 0.65, -r * 0.35, 0, r * 0.2);
+        g.moveTo(0, -r * 0.22);
+        g.quadraticCurveTo(r * 1.22, -r * 1.18, r * 1.42, r * 0.32);
+        g.quadraticCurveTo(r * 0.68, -r * 0.32, 0, r * 0.16);
         g.closePath();
         g.fill();
-        g.stroke();
+
+        // Hot luminous leading sliver
+        g.fillStyle = 'rgba(255, 250, 250, 0.85)';
+        g.beginPath();
+        g.moveTo(r * 0.3, -r * 0.42);
+        g.quadraticCurveTo(r * 1.15, -r * 1.05, r * 1.4, r * 0.28);
+        g.quadraticCurveTo(r * 1.0, -r * 0.72, r * 0.3, -r * 0.42);
+        g.closePath();
+        g.fill();
         g.restore();
       }
-      g.fillStyle = '#1a0f24';
-      g.strokeStyle = '#fbbf24';
-      g.lineWidth = 1.6;
+
+      // Soft luminous starlight core
+      const hubG = g.createRadialGradient(0, 0, 0, 0, 0, r * 0.45);
+      hubG.addColorStop(0, '#ffffff');
+      hubG.addColorStop(0.55, accCol);
+      hubG.addColorStop(1, rgba(mainCol, 0));
+      g.fillStyle = hubG;
       g.beginPath();
-      g.arc(0, 0, r * 0.32, 0, TAU);
+      g.arc(0, 0, r * 0.45, 0, TAU);
       g.fill();
-      g.stroke();
     } else if (kind === 'frost_shard') {
-      // Faceted crystalline ice lance
-      const len = Math.max(lq * 0.9, r * 2.6);
-      g.fillStyle = 'rgba(125, 211, 252, 0.35)';
+      // Translucent crystalline ice plasma lance (zero hard border strokes)
+      const len = Math.max(lq * 0.92, r * 2.8);
+      const aura = g.createRadialGradient(0, 0, 1, 0, 0, len * 0.6);
+      aura.addColorStop(0, 'rgba(224, 242, 254, 0.65)');
+      aura.addColorStop(0.55, rgba(mainCol, 0.32));
+      aura.addColorStop(1, rgba(mainCol, 0));
+      g.fillStyle = aura;
       g.beginPath();
-      g.ellipse(0, 0, len * 0.55, r * 0.85, 0, 0, TAU);
+      g.ellipse(0, 0, len * 0.6, r * 1.05, 0, 0, TAU);
       g.fill();
-      g.fillStyle = p.color || '#7dd3fc';
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = 1.5;
+
+      const iceGrad = g.createLinearGradient(-len * 0.55, 0, len * 0.58, 0);
+      iceGrad.addColorStop(0, rgba(mainCol, 0.08));
+      iceGrad.addColorStop(0.42, mainCol);
+      iceGrad.addColorStop(0.85, '#e0f2fe');
+      iceGrad.addColorStop(1, '#ffffff');
+      g.fillStyle = iceGrad;
       g.beginPath();
-      g.moveTo(len * 0.52, 0);
-      g.lineTo(len * 0.05, -r * 0.68);
-      g.lineTo(-len * 0.5, 0);
-      g.lineTo(len * 0.05, r * 0.68);
+      g.moveTo(len * 0.58, 0);
+      g.lineTo(len * 0.06, -r * 0.65);
+      g.lineTo(-len * 0.54, 0);
+      g.lineTo(len * 0.06, r * 0.65);
       g.closePath();
       g.fill();
-      g.stroke();
-      g.fillStyle = '#f0f9ff';
+
+      g.fillStyle = 'rgba(255, 255, 255, 0.9)';
       g.beginPath();
-      g.moveTo(len * 0.36, 0);
-      g.lineTo(len * 0.05, -r * 0.3);
-      g.lineTo(-len * 0.25, 0);
-      g.lineTo(len * 0.05, r * 0.3);
+      g.moveTo(len * 0.44, 0);
+      g.lineTo(len * 0.06, -r * 0.28);
+      g.lineTo(-len * 0.24, 0);
+      g.lineTo(len * 0.06, r * 0.28);
       g.closePath();
       g.fill();
     } else {
-      // prism_boomerang
-      g.strokeStyle = p.accentColor;
-      g.globalAlpha = 0.55;
-      g.lineWidth = 3;
+      // prism_boomerang — luminous radiant starlight chakram (zero hard circle/star strokes)
+      const swirl = g.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.55);
+      swirl.addColorStop(0, '#ffffff');
+      swirl.addColorStop(0.35, rgba(accCol, 0.78));
+      swirl.addColorStop(0.7, rgba(mainCol, 0.42));
+      swirl.addColorStop(1, rgba(mainCol, 0));
+      g.fillStyle = swirl;
       g.beginPath();
-      g.arc(0, 0, r * 0.92, 0, TAU);
-      g.stroke();
-      g.globalAlpha = 1;
-      g.fillStyle = p.color;
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = 1.5;
-      drawFourPointStar(g, 0, 0, r * 1.25, r * 0.38, 0);
+      g.arc(0, 0, r * 1.55, 0, TAU);
       g.fill();
-      g.stroke();
-      g.fillStyle = '#fef3c7';
-      g.beginPath();
-      g.arc(0, 0, r * 0.28, 0, TAU);
+
+      g.fillStyle = mainCol;
+      drawFourPointStar(g, 0, 0, r * 1.32, r * 0.34, 0);
+      g.fill();
+
+      g.fillStyle = accCol;
+      g.globalAlpha = 0.82;
+      drawFourPointStar(g, 0, 0, r * 1.02, r * 0.26, Math.PI / 4);
+      g.fill();
+
+      g.globalAlpha = 1;
+      g.fillStyle = '#ffffff';
+      drawFourPointStar(g, 0, 0, r * 0.68, r * 0.2, 0);
       g.fill();
     }
 
@@ -2682,30 +2914,33 @@ export class PixiTextureBank {
   getOrbitalTexture(color: string, accentColor: string): Texture {
     const key = `${color}|${accentColor}`;
     const hit = this.orbitalCache.get(key);
-    if (hit) return hit;
+    if (hit && !hit.destroyed) return hit;
 
     const S = 2;
-    const size = 48;
+    const size = 56;
     const c = makeCanvas(size * S, size * S);
     const g = ctx2d(c);
     g.scale(S, S);
     g.translate(size / 2, size / 2);
-    const grad = g.createRadialGradient(0, 0, 2, 0, 0, 19);
+
+    // Layered soft luminous radial aura (zero hard outline stroke)
+    const grad = g.createRadialGradient(0, 0, 1.5, 0, 0, 24);
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.35, color);
-    grad.addColorStop(0.7, accentColor);
-    grad.addColorStop(1, 'rgba(79, 172, 254, 0)');
+    grad.addColorStop(0.28, color);
+    grad.addColorStop(0.62, rgba(accentColor, 0.55));
+    grad.addColorStop(1, rgba(accentColor, 0));
     g.fillStyle = grad;
     g.beginPath();
-    g.arc(0, 0, 19, 0, TAU);
+    g.arc(0, 0, 24, 0, TAU);
     g.fill();
+
+    g.fillStyle = rgba(accentColor, 0.72);
+    drawFourPointStar(g, 0, 0, 13.5, 3.2, Math.PI / 4);
+    g.fill();
+
     g.fillStyle = '#ffffff';
-    drawFourPointStar(g, 0, 0, 11.5, 3.5, 0);
+    drawFourPointStar(g, 0, 0, 12.2, 3.4, 0);
     g.fill();
-    g.strokeStyle = accentColor;
-    g.lineWidth = 1.5;
-    drawFourPointStar(g, 0, 0, 8.5, 2.5, Math.PI / 4);
-    g.stroke();
 
     const tex = this.fromCanvas(c);
     this.orbitalCache.set(key, tex);
@@ -2942,66 +3177,71 @@ export class PixiTextureBank {
     return c;
   }
 
+  /**
+   * Soft feathered translucent arcane magic circle fallback (white-based for GPU tinting).
+   * Zero harsh solid circular strokes — outer perimeter dissolves smoothly into additive light.
+   */
   private buildRuneRingTexture(size: number): HTMLCanvasElement {
     const c = makeCanvas(size, size);
     const g = ctx2d(c);
-    const Rq = size * 0.47;
-    g.translate(size / 2, size / 2);
-    g.strokeStyle = '#ffffff';
-    g.fillStyle = '#ffffff';
-    g.lineWidth = 2.4;
+    const half = size * 0.5;
+    const Rq = size * 0.46;
+    g.translate(half, half);
+
+    // 1) Soft radial light ring band (peaks near 0.84*Rq, feathers to 0 at edge)
+    const band = g.createRadialGradient(0, 0, Rq * 0.22, 0, 0, Rq);
+    band.addColorStop(0, 'rgba(255,255,255,0)');
+    band.addColorStop(0.56, 'rgba(255,255,255,0.08)');
+    band.addColorStop(0.82, 'rgba(255,255,255,0.38)');
+    band.addColorStop(0.92, 'rgba(255,255,255,0.22)');
+    band.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = band;
     g.beginPath();
-    g.arc(0, 0, Rq - 1, 0, TAU);
-    g.stroke();
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.arc(0, 0, Rq - 15, 0, TAU);
-    g.stroke();
-    const glyphs = 24;
-    const ticks = glyphs * 4;
-    for (let i = 0; i < ticks; i++) {
-      const a = (i / ticks) * TAU;
-      const long = i % 4 === 0;
-      g.lineWidth = long ? 1.8 : 0.9;
-      g.beginPath();
-      g.moveTo(Math.cos(a) * (Rq - 3), Math.sin(a) * (Rq - 3));
-      g.lineTo(Math.cos(a) * (Rq - (long ? 13 : 7)), Math.sin(a) * (Rq - (long ? 13 : 7)));
-      g.stroke();
-    }
-    for (let i = 0; i < glyphs; i++) {
-      const a = ((i + 0.5) / glyphs) * TAU;
+    g.arc(0, 0, Rq, 0, TAU);
+    g.fill();
+
+    // 2) Inner celestial filigree petals (soft filled rays, no hard border stroke)
+    g.fillStyle = 'rgba(255,255,255,0.24)';
+    for (let i = 0; i < 8; i++) {
       g.save();
-      g.rotate(a);
-      g.translate(Rq - 8, 0);
-      g.rotate(Math.PI / 2);
-      g.lineWidth = 1.2;
-      const s = (i * 7919) % 5;
+      g.rotate((i / 8) * TAU);
       g.beginPath();
-      if (s === 0) {
-        g.moveTo(-3, 3);
-        g.lineTo(0, -3);
-        g.lineTo(3, 3);
-      } else if (s === 1) {
-        g.moveTo(-3, -3);
-        g.lineTo(3, -3);
-        g.moveTo(0, -3);
-        g.lineTo(0, 3);
-      } else if (s === 2) {
-        g.arc(0, 0, 2.6, 0, TAU);
-      } else if (s === 3) {
-        g.moveTo(-3, 0);
-        g.lineTo(3, 0);
-        g.moveTo(-1.5, -3);
-        g.lineTo(-1.5, 3);
-      } else {
-        g.moveTo(-3, 3);
-        g.lineTo(-3, -3);
-        g.lineTo(3, 3);
-        g.lineTo(3, -3);
-      }
-      g.stroke();
+      g.moveTo(Rq * 0.34, 0);
+      g.quadraticCurveTo(Rq * 0.62, Rq * 0.072, Rq * 0.88, 0);
+      g.quadraticCurveTo(Rq * 0.62, -Rq * 0.072, Rq * 0.34, 0);
+      g.closePath();
+      g.fill();
       g.restore();
     }
+
+    // 3) Glowing constellation star points around the ring
+    const pts = 16;
+    for (let i = 0; i < pts; i++) {
+      const a = (i / pts) * TAU;
+      const major = i % 2 === 0;
+      const rr = major ? Rq * 0.84 : Rq * 0.66;
+      const dotR = major ? 6.5 : 3.8;
+      const dx = Math.cos(a) * rr;
+      const dy = Math.sin(a) * rr;
+      const dg = g.createRadialGradient(dx, dy, 0, dx, dy, dotR);
+      dg.addColorStop(0, 'rgba(255,255,255,0.95)');
+      dg.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+      dg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = dg;
+      g.beginPath();
+      g.arc(dx, dy, dotR, 0, TAU);
+      g.fill();
+    }
+
+    // 4) Soft radial edge feather mask
+    g.globalCompositeOperation = 'destination-in';
+    const mask = g.createRadialGradient(0, 0, Rq * 0.64, 0, 0, half);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(0.76, 'rgba(0,0,0,0.85)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = mask;
+    g.fillRect(-half, -half, size, size);
+
     return c;
   }
 
@@ -3177,6 +3417,10 @@ export class PixiTextureBank {
     this.eventManifestUrls.clear();
     this.customEventImages.clear();
     this.customEventTextures.clear();
+    this.vfxManifestUrls.clear();
+    this.customVfxImages.clear();
+    this.customVfxTextures.clear();
+    this.probeCtx = null;
     this.santaJensenFallback = null;
     this.decalTextures = null;
     this.fogTexture = null;

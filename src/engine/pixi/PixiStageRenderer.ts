@@ -29,7 +29,7 @@ import type {
 } from '../../types/game';
 import { CHEST_TIER_COLOR, type RenderFrameState } from '../renderer';
 import type { FxDirector } from '../fx/frame';
-import { hash2D } from '../fx/canvasCache';
+import { clearCanvasCaches, hash2D } from '../fx/canvasCache';
 import type { DamageTier, SpawnDamageOpts } from '../fx/damageNumbers';
 import { ease, iFrameAlpha } from '../fx/juice';
 import type { EmitOptions } from '../fx/particles';
@@ -37,7 +37,7 @@ import { renderQuality } from '../fx/quality';
 import { STAGE_ART } from '../fx/stageArt';
 import { PixiAtmosphere } from './PixiAtmosphere';
 import { PixiParticles } from './PixiParticles';
-import { parseHexColor, PixiTextureBank, type LandmarkKind } from './PixiTextures';
+import { parseHexColor, PixiTextureBank, type LandmarkKind, type VfxTextureKey } from './PixiTextures';
 
 const TAU = Math.PI * 2;
 const DECAL_TILE = 256;
@@ -55,7 +55,7 @@ const LANDMARK_POOL_CAP = 96;
 const LANDMARK_CELL = 440;
 const LANDMARK_PLAZA_RADIUS_SQ = 260 * 260;
 const SHADOW_POOL_CAP = 260;
-const GROUND_GLOW_POOL_CAP = 96;
+const GROUND_GLOW_POOL_CAP = 192;
 const SPECTACLE_GLOW_POOL_CAP = 24;
 const DAMAGE_POOL_CAP = 96;
 
@@ -166,6 +166,31 @@ function isUltraGoldAccent(color?: string): boolean {
   );
 }
 
+/** Detects rose-gold / crimson-gold / celestial Fusion weapon palettes for extra plasma bloom. */
+function isFusionPlasmaColors(color?: string, accent?: string): boolean {
+  const isWarmFusionHex = (hex?: string): boolean => {
+    if (!hex) return false;
+    const c = hex.trim().toLowerCase();
+    return (
+      c === '#fde68a' ||
+      c === '#fbbf24' ||
+      c === '#fef08a' ||
+      c === '#ffd700' ||
+      c === '#f7dfa4' ||
+      c === '#f43f5e' ||
+      c === '#fb7185' ||
+      c === '#fda4af' ||
+      c === '#ec4899' ||
+      c === '#f472b6' ||
+      c === '#e879f9' ||
+      c === '#ff6ec7' ||
+      c === '#fb923c' ||
+      c === '#f59e0b'
+    );
+  };
+  return (isWarmFusionHex(color) && isWarmFusionHex(accent)) || isUltraGoldAccent(accent);
+}
+
 export class PixiGameRenderer {
   readonly ready: Promise<boolean>;
   public onFatalError: ((err: unknown) => void) | null = null;
@@ -235,6 +260,7 @@ export class PixiGameRenderer {
   private playerBehindGhostSprite!: Sprite;
   private playerOccludedByLandmark = false;
   private orbitalLayer!: Container;
+  private projGlowLayer!: Container;
   private projectileLayer!: Container;
   private enemyProjLayer!: Container;
   private worldFxGfx!: Graphics;
@@ -247,6 +273,7 @@ export class PixiGameRenderer {
   // Pre-allocated Sprite pools
   private enemyPool: Sprite[] = [];
   private pickupPool: Sprite[] = [];
+  private projGlowPool: Sprite[] = [];
   private projPool: Sprite[] = [];
   private enemyProjPool: Sprite[] = [];
   private orbitalPool: Sprite[] = [];
@@ -478,6 +505,7 @@ export class PixiGameRenderer {
     this.playerBehindGhostSprite.anchor.set(0.5, 1);
     this.playerBehindGhostSprite.visible = false;
     this.orbitalLayer = new Container();
+    this.projGlowLayer = new Container();
     this.projectileLayer = new Container();
     this.enemyProjLayer = new Container();
     this.worldFxGfx = new Graphics();
@@ -495,6 +523,7 @@ export class PixiGameRenderer {
       this.playerFlashSprite,
       this.landmarkForeLayer,
       this.playerBehindGhostSprite,
+      this.projGlowLayer,
       this.orbitalLayer,
       this.projectileLayer,
       this.enemyProjLayer,
@@ -514,8 +543,9 @@ export class PixiGameRenderer {
     this.shadowPool = this.makeSpritePool(this.shadowLayer, SHADOW_POOL_CAP, false);
     this.propPool = this.makeSpritePool(this.propLayer, PROP_POOL_CAP, false);
     this.enemyPool = this.makeSpritePool(this.enemyLayer, ENEMY_POOL_CAP, false);
-    this.orbitalPool = this.makeSpritePool(this.orbitalLayer, ORBITAL_POOL_CAP, false);
-    this.projPool = this.makeSpritePool(this.projectileLayer, PROJ_POOL_CAP, false);
+    this.projGlowPool = this.makeSpritePool(this.projGlowLayer, PROJ_POOL_CAP + ORBITAL_POOL_CAP, true);
+    this.orbitalPool = this.makeSpritePool(this.orbitalLayer, ORBITAL_POOL_CAP, true);
+    this.projPool = this.makeSpritePool(this.projectileLayer, PROJ_POOL_CAP, true);
     this.enemyProjPool = this.makeSpritePool(this.enemyProjLayer, ENEMY_PROJ_POOL_CAP, false);
 
     // 3) GPU Atmosphere
@@ -915,11 +945,15 @@ export class PixiGameRenderer {
       this.renderPlayer(state, fx, textures, worldGfx, nextShadow);
 
       // 9) Orbitals, Player Projectiles, Enemy Projectiles
-      this.renderOrbitals(state, textures);
-      this.renderProjectiles(state, textures, worldGfx, minX, maxX, minY, maxY);
+      let projGlowIdx = 0;
+      const nextProjGlow = (): Sprite | null =>
+        projGlowIdx < this.projGlowPool.length ? this.projGlowPool[projGlowIdx++] : null;
+      this.renderOrbitals(state, textures, nextProjGlow);
+      this.renderProjectiles(state, textures, worldGfx, minX, maxX, minY, maxY, nextProjGlow);
+      for (let i = projGlowIdx; i < this.projGlowPool.length; i++) this.projGlowPool[i].visible = false;
 
       // 10) Foreground geometric combat FX & top hazards
-      this.renderForegroundEffects(worldGfx, state);
+      this.renderForegroundEffects(worldGfx, state, textures, nextGroundGlow);
       if (world) {
         this.renderHazardsTop(worldGfx, world.hazards, time, textures, nextGroundGlow);
       }
@@ -1142,7 +1176,7 @@ export class PixiGameRenderer {
 
   // ------------------------------------------------------------------ Sanctuary & Ground FX
   private renderSanctuaryAura(
-    g: Graphics,
+    _g: Graphics,
     state: RenderFrameState,
     textures: PixiTextureBank,
     nextGlow: () => Sprite | null
@@ -1152,52 +1186,88 @@ export class PixiGameRenderer {
     const { player, time } = state;
     const r = aura.radius;
     const breathe = 1 + 0.025 * Math.sin(time * 2.4);
+    const drawR = r * breathe;
     const colHex = parseHexColor(aura.color, 0xfbbf24);
     const accHex = parseHexColor(aura.accent, 0xfef3c7);
+    const isFusion = r >= 210 || isFusionPlasmaColors(aura.color, aura.accent);
+    const starlightTex = textures.getCustomVfxTexture('aura_starlight_circle');
+    const circleTex = starlightTex ?? textures.runeRingTex;
 
+    // 1) Soft additive radial ground bloom (zero harsh stroke outline!)
     const glow = nextGlow();
     if (glow) {
       glow.visible = true;
       glow.texture = textures.whiteGlow64;
       glow.x = player.x;
       glow.y = player.y;
-      glow.width = r * 2 * breathe;
-      glow.height = r * 2 * breathe;
+      glow.width = drawR * 2.18;
+      glow.height = drawR * 2.18;
       glow.tint = colHex;
-      glow.alpha = 0.22;
+      glow.alpha = isFusion ? 0.24 : 0.19;
       glow.rotation = 0;
     }
 
+    // 2) Primary rotating translucent arcane magic circle sprite
     const outerRing = nextGlow();
     if (outerRing) {
       outerRing.visible = true;
-      outerRing.texture = textures.runeRingTex;
+      outerRing.texture = circleTex;
       outerRing.x = player.x;
       outerRing.y = player.y;
-      outerRing.width = r * 2.08;
-      outerRing.height = r * 2.08;
-      outerRing.tint = accHex;
-      outerRing.alpha = 0.65;
-      outerRing.rotation = time * 0.25;
+      outerRing.width = drawR * 2.14;
+      outerRing.height = drawR * 2.14;
+      outerRing.tint = starlightTex ? 0xffffff : accHex;
+      outerRing.alpha = starlightTex ? 0.62 : 0.66;
+      outerRing.rotation = time * 0.22;
     }
 
+    // 3) Counter-rotating inner arcane filigree layer for depth
     const innerRing = nextGlow();
     if (innerRing) {
       innerRing.visible = true;
-      innerRing.texture = textures.runeRingTex;
+      innerRing.texture = circleTex;
       innerRing.x = player.x;
       innerRing.y = player.y;
-      innerRing.width = r * 1.28;
-      innerRing.height = r * 1.28;
+      innerRing.width = drawR * 1.32;
+      innerRing.height = drawR * 1.32;
       innerRing.tint = colHex;
-      innerRing.alpha = 0.35;
-      innerRing.rotation = -time * 0.4;
+      innerRing.alpha = 0.32;
+      innerRing.rotation = -time * 0.36;
     }
 
-    g.circle(player.x, player.y, r * 0.985 * breathe).stroke({ width: 2.5, color: accHex, alpha: 0.55 });
-    // ULTRA oversized sanctuary celestial halo
-    if (r >= 210) {
-      g.circle(player.x, player.y, r * 1.05 * breathe).stroke({ width: 2.4, color: 0xfde68a, alpha: 0.62 });
+    // 4) Extra luminous soft plasma bloom for ULTRA / Fusion oversized sanctuary
+    if (isFusion) {
+      const plasma = nextGlow();
+      if (plasma) {
+        plasma.visible = true;
+        plasma.texture = textures.whiteGlow64;
+        plasma.x = player.x;
+        plasma.y = player.y;
+        plasma.width = drawR * 2.45;
+        plasma.height = drawR * 2.45;
+        plasma.tint = accHex;
+        plasma.alpha = 0.14 + 0.04 * Math.sin(time * 4.2);
+        plasma.rotation = 0;
+      }
+    }
+
+    // 5) Subtle drifting star motes orbiting inside the soft aura perimeter
+    for (let i = 0; i < 8; i++) {
+      const mote = nextGlow();
+      if (!mote) break;
+      const a = time * (0.34 + (i % 3) * 0.08) + (i * TAU) / 8;
+      const dist = drawR * (0.72 + 0.22 * Math.sin(time * 1.45 + i * 2.1));
+      const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * 4.4 + i * 1.7));
+      const sz = 11 + (i % 3) * 4.5;
+      mote.visible = true;
+      mote.texture = textures.whiteSpark16;
+      mote.x = player.x + Math.cos(a) * dist;
+      mote.y = player.y + Math.sin(a) * dist;
+      mote.width = sz;
+      mote.height = sz;
+      mote.tint = i % 2 === 0 ? accHex : colHex;
+      mote.alpha = twinkle * 0.72;
+      mote.rotation = time * 1.5 + i;
     }
   }
 
@@ -1209,6 +1279,10 @@ export class PixiGameRenderer {
   ): void {
     const { effects, time } = state;
     const n = state.effectCount ?? effects.length;
+    const starlightTex = textures.getCustomVfxTexture('aura_starlight_circle');
+    const frostTex = textures.getCustomVfxTexture('aura_frost_nova');
+    const crimsonTex = textures.getCustomVfxTexture('aura_crimson_storm');
+
     for (let i = 0; i < n; i++) {
       const ef = effects[i];
       if (!validCircle(ef.x, ef.y, ef.radius)) continue;
@@ -1225,44 +1299,71 @@ export class PixiGameRenderer {
           glow.texture = textures.whiteGlow64;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = r * 2;
-          glow.height = r * 2;
-          glow.tint = 0xf59e0b;
-          glow.alpha = fade * 0.55;
+          glow.width = r * 2.15;
+          glow.height = r * 2.15;
+          glow.tint = parseHexColor(ef.color, 0xf59e0b);
+          glow.alpha = fade * 0.45;
           glow.rotation = 0;
         }
-        g.circle(ef.x, ef.y, r * 0.92).stroke({
-          width: 2,
-          color: parseHexColor(ef.accentColor, 0xfef08a),
-          alpha: fade * (0.5 + 0.25 * Math.sin(time * 8 + ef.id)),
-        });
-        if (r >= 120 || isUltraGoldAccent(ef.accentColor)) {
-          g.circle(ef.x, ef.y, r * 1.04).stroke({
-            width: 2.2,
-            color: 0xfde68a,
-            alpha: fade * 0.55,
-          });
+        const swirl = nextGlow();
+        if (swirl) {
+          swirl.visible = true;
+          swirl.texture = crimsonTex ?? textures.runeRingTex;
+          swirl.x = ef.x;
+          swirl.y = ef.y;
+          swirl.width = r * 2.05;
+          swirl.height = r * 2.05;
+          swirl.tint = parseHexColor(ef.accentColor, 0xfbbf24);
+          swirl.alpha = fade * (0.42 + 0.14 * Math.sin(time * 6 + ef.id));
+          swirl.rotation = time * 0.8 + ef.id;
         }
       } else if (ef.kind === 'sanctuary_pulse' || ef.kind === 'revive_nova' || ef.kind === 'chest_burst') {
-        const r = ef.radius * (0.2 + 0.8 * progress);
+        const expand = ease.outCubic(progress);
+        const r = ef.radius * (0.24 + 0.78 * expand);
         const alpha = Math.max(0, 1 - progress);
         if (!validCircle(ef.x, ef.y, r)) continue;
-        g.circle(ef.x, ef.y, r).stroke({
-          width: ef.kind === 'revive_nova' ? 8 * alpha + 2 : 4 * alpha + 1.5,
-          color: parseHexColor(ef.color, 0xfbbf24),
-          alpha: alpha * 0.85,
-        });
-        g.circle(ef.x, ef.y, r * 0.84).stroke({
-          width: 2,
-          color: parseHexColor(ef.accentColor, 0xfef3c7),
-          alpha: alpha * 0.55,
-        });
-        if (ef.radius >= 190 || isUltraGoldAccent(ef.accentColor)) {
-          g.circle(ef.x, ef.y, r * 1.08).stroke({
-            width: 2.8 * alpha + 0.8,
-            color: 0xfde68a,
-            alpha: alpha * 0.72,
-          });
+        const colHex = parseHexColor(ef.color, 0xfbbf24);
+        const accHex = parseHexColor(ef.accentColor, 0xfef3c7);
+        const isFusion = ef.radius >= 190 || isFusionPlasmaColors(ef.color, ef.accentColor);
+
+        // Soft additive radial flash + expanding translucent arcane magic circle (zero hard stroke!)
+        const bloom = nextGlow();
+        if (bloom) {
+          bloom.visible = true;
+          bloom.texture = textures.whiteGlow64;
+          bloom.x = ef.x;
+          bloom.y = ef.y;
+          bloom.width = r * (isFusion ? 2.4 : 2.1);
+          bloom.height = r * (isFusion ? 2.4 : 2.1);
+          bloom.tint = colHex;
+          bloom.alpha = alpha * (isFusion ? 0.46 : 0.34);
+          bloom.rotation = 0;
+        }
+        const circle = nextGlow();
+        if (circle) {
+          circle.visible = true;
+          circle.texture = starlightTex ?? textures.runeRingTex;
+          circle.x = ef.x;
+          circle.y = ef.y;
+          circle.width = r * 2.15;
+          circle.height = r * 2.15;
+          circle.tint = starlightTex && !isFusion ? 0xffffff : accHex;
+          circle.alpha = alpha * 0.78;
+          circle.rotation = progress * 0.75 + ef.id * 0.5;
+        }
+        if (isFusion) {
+          const inner = nextGlow();
+          if (inner) {
+            inner.visible = true;
+            inner.texture = starlightTex ?? textures.runeRingTex;
+            inner.x = ef.x;
+            inner.y = ef.y;
+            inner.width = r * 1.45;
+            inner.height = r * 1.45;
+            inner.tint = 0xfda4af;
+            inner.alpha = alpha * 0.55;
+            inner.rotation = -progress * 1.1;
+          }
         }
       } else if (ef.kind === 'quake_slam') {
         const expand = ease.outCubic(Math.min(1, progress * 1.65));
@@ -1317,100 +1418,137 @@ export class PixiGameRenderer {
             .stroke({ width: 2.6 * fissureAlpha + 0.8, color: k % 2 === 0 ? 0xfb923c : 0xfde047, alpha: fissureAlpha * 0.92 });
         }
 
-        // Triple concentric shockwave rings
-        g.circle(ef.x, ef.y, rMain).stroke({
-          width: 9 * alpha + 2,
-          color: parseHexColor(ef.accentColor, 0xf59e0b),
-          alpha: alpha * 0.88,
-        });
-        g.circle(ef.x, ef.y, rInner).stroke({
-          width: 5.5 * alpha + 1.5,
-          color: parseHexColor(ef.color, 0xfb7185),
-          alpha: alpha * 0.95,
-        });
-        g.circle(ef.x, ef.y, rInner * 0.76).stroke({
-          width: 2.6,
-          color: 0xfef3c7,
-          alpha: alpha * 0.72,
-        });
+        // Expanding soft shockwave magic burst
+        const wave = nextGlow();
+        if (wave) {
+          wave.visible = true;
+          wave.texture = crimsonTex ?? textures.runeRingTex;
+          wave.x = ef.x;
+          wave.y = ef.y;
+          wave.width = rMain * 2.1;
+          wave.height = rMain * 2.1;
+          wave.tint = parseHexColor(ef.accentColor, 0xf59e0b);
+          wave.alpha = alpha * 0.78;
+          wave.rotation = progress * 0.5;
+        }
+        const innerWave = nextGlow();
+        if (innerWave) {
+          innerWave.visible = true;
+          innerWave.texture = textures.whiteGlow64;
+          innerWave.x = ef.x;
+          innerWave.y = ef.y;
+          innerWave.width = rInner * 2.0;
+          innerWave.height = rInner * 2.0;
+          innerWave.tint = parseHexColor(ef.color, 0xfb7185);
+          innerWave.alpha = alpha * 0.5;
+          innerWave.rotation = 0;
+        }
       } else if (ef.kind === 'frost_nova') {
-        const r = ef.radius * (0.18 + 0.82 * ease.outCubic(progress));
+        const r = ef.radius * (0.22 + 0.8 * ease.outCubic(progress));
         const alpha = Math.max(0, 1 - progress);
         if (!validCircle(ef.x, ef.y, r)) continue;
-        const isUltra = ef.radius >= 195 || isUltraGoldAccent(ef.accentColor);
+        const isUltra = ef.radius >= 195 || isFusionPlasmaColors(ef.color, ef.accentColor);
+
+        // Soft icy additive radial glow + custom aura_frost_nova RGBA sprite (zero hard circle stroke!)
         const glow = nextGlow();
         if (glow) {
           glow.visible = true;
           glow.texture = textures.whiteGlow64;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = r * 2;
-          glow.height = r * 2;
+          glow.width = r * 2.2;
+          glow.height = r * 2.2;
           glow.tint = isUltra ? 0xbae6fd : 0x7dd3fc;
-          glow.alpha = alpha * (isUltra ? 0.48 : 0.35);
+          glow.alpha = alpha * (isUltra ? 0.48 : 0.36);
           glow.rotation = 0;
         }
-        g.circle(ef.x, ef.y, r).stroke({ width: 5 * alpha + 1.5, color: 0x7dd3fc, alpha: alpha * 0.9 });
-        g.circle(ef.x, ef.y, r * 0.82).stroke({ width: 2, color: 0xe0f2fe, alpha: alpha * 0.7 });
-        // ULTRA celestial-gold outer rim halo & extra frost crystal spokes
-        if (isUltra) {
-          g.circle(ef.x, ef.y, r * 1.07).stroke({
-            width: 3.2 * alpha + 1.2,
-            color: 0xfde68a,
-            alpha: alpha * 0.85,
-          });
-          g.circle(ef.x, ef.y, r * 0.94).stroke({
-            width: 1.8,
-            color: 0xffffff,
-            alpha: alpha * 0.78,
-          });
+        const nova = nextGlow();
+        if (nova) {
+          nova.visible = true;
+          nova.texture = frostTex ?? textures.runeRingTex;
+          nova.x = ef.x;
+          nova.y = ef.y;
+          nova.width = r * 2.18;
+          nova.height = r * 2.18;
+          nova.tint = frostTex ? 0xffffff : 0xbae6fd;
+          nova.alpha = alpha * 0.88;
+          nova.rotation = progress * 0.45 + ef.id;
         }
-        const spokes = isUltra ? 12 : 6;
-        for (let k = 0; k < spokes; k++) {
-          const a = (k / spokes) * TAU + progress * 0.6;
-          const spokeCol = isUltra && k % 2 === 1 ? 0xfde68a : 0xe0f2fe;
-          g.moveTo(ef.x + Math.cos(a) * r * 0.5, ef.y + Math.sin(a) * r * 0.5)
-            .lineTo(ef.x + Math.cos(a) * r * (isUltra ? 1.1 : 1.04), ef.y + Math.sin(a) * r * (isUltra ? 1.1 : 1.04))
-            .stroke({ width: isUltra ? 2.5 : 2.2, color: spokeCol, alpha: alpha * 0.78 });
+        if (isUltra) {
+          const halo = nextGlow();
+          if (halo) {
+            halo.visible = true;
+            halo.texture = starlightTex ?? textures.runeRingTex;
+            halo.x = ef.x;
+            halo.y = ef.y;
+            halo.width = r * 2.34;
+            halo.height = r * 2.34;
+            halo.tint = 0xfde68a;
+            halo.alpha = alpha * 0.55;
+            halo.rotation = -progress * 0.7;
+          }
+        }
+        for (let k = 0; k < 6; k++) {
+          const spk = nextGlow();
+          if (!spk) break;
+          const a = (k / 6) * TAU + progress * 0.85;
+          const dist = r * (0.62 + 0.34 * progress);
+          spk.visible = true;
+          spk.texture = textures.whiteSpark16;
+          spk.x = ef.x + Math.cos(a) * dist;
+          spk.y = ef.y + Math.sin(a) * dist;
+          spk.width = 16 * alpha + 6;
+          spk.height = 16 * alpha + 6;
+          spk.tint = isUltra && k % 2 === 1 ? 0xfde68a : 0xe0f2fe;
+          spk.alpha = alpha * 0.82;
+          spk.rotation = a;
         }
       } else if (ef.kind === 'gravity_vortex') {
         const fade = Math.max(0, Math.min(1, life / 0.35, progress * 6 + 0.2));
         const r = ef.radius;
-        const isUltra = r >= 165 || isUltraGoldAccent(ef.accentColor);
-        const glow = nextGlow();
-        if (glow) {
-          glow.visible = true;
-          glow.texture = textures.vortexTex;
-          glow.x = ef.x;
-          glow.y = ef.y;
-          glow.width = r * 2;
-          glow.height = r * 2;
-          glow.tint = parseHexColor(ef.color, 0xa855f7);
-          glow.alpha = fade * (isUltra ? 0.78 : 0.65);
-          glow.rotation = -time * (isUltra ? 3.5 : 2.8) - ef.id;
+        const isUltra = r >= 165 || isFusionPlasmaColors(ef.color, ef.accentColor);
+        const colHex = parseHexColor(ef.color, 0xa855f7);
+        const accHex = parseHexColor(ef.accentColor, 0xe9d5ff);
+
+        // Dual counter-spinning luminous vortex sprites (zero hard circular stroke borders!)
+        const outerSwirl = nextGlow();
+        if (outerSwirl) {
+          outerSwirl.visible = true;
+          outerSwirl.texture = crimsonTex ?? textures.vortexTex;
+          outerSwirl.x = ef.x;
+          outerSwirl.y = ef.y;
+          outerSwirl.width = r * 2.12;
+          outerSwirl.height = r * 2.12;
+          outerSwirl.tint = colHex;
+          outerSwirl.alpha = fade * (isUltra ? 0.72 : 0.62);
+          outerSwirl.rotation = -time * (isUltra ? 2.6 : 2.1) - ef.id;
         }
-        g.circle(ef.x, ef.y, r * 0.22).fill({ color: 0x090214, alpha: 0.8 * fade });
-        g.circle(ef.x, ef.y, r * 0.24).stroke({
-          width: isUltra ? 3.0 : 2.2,
-          color: isUltra ? 0xfde68a : parseHexColor(ef.accentColor, 0xe9d5ff),
-          alpha: 0.88 * fade,
-        });
-        g.circle(ef.x, ef.y, r * 0.96).stroke({
-          width: 1.8,
-          color: parseHexColor(ef.color, 0xa855f7),
-          alpha: 0.45 * fade,
-        });
-        if (isUltra) {
-          g.circle(ef.x, ef.y, r * 1.05).stroke({
-            width: 2.8,
-            color: 0xfbbf24,
-            alpha: (0.65 + 0.2 * Math.sin(time * 9 + ef.id)) * fade,
-          });
-          g.circle(ef.x, ef.y, r * 0.62).stroke({
-            width: 1.5,
-            color: 0xfde68a,
-            alpha: 0.5 * fade,
-          });
+        const innerSwirl = nextGlow();
+        if (innerSwirl) {
+          innerSwirl.visible = true;
+          innerSwirl.texture = textures.vortexTex;
+          innerSwirl.x = ef.x;
+          innerSwirl.y = ef.y;
+          innerSwirl.width = r * 1.42;
+          innerSwirl.height = r * 1.42;
+          innerSwirl.tint = isUltra ? 0xfde68a : accHex;
+          innerSwirl.alpha = fade * 0.56;
+          innerSwirl.rotation = time * 3.1 + ef.id;
+        }
+        // Soft feathered dark gravity well core (no hard border stroke)
+        g.circle(ef.x, ef.y, r * 0.26).fill({ color: 0x090214, alpha: 0.35 * fade });
+        g.circle(ef.x, ef.y, r * 0.18).fill({ color: 0x090214, alpha: 0.72 * fade });
+        const coreHalo = nextGlow();
+        if (coreHalo) {
+          coreHalo.visible = true;
+          coreHalo.texture = textures.whiteGlow64;
+          coreHalo.x = ef.x;
+          coreHalo.y = ef.y;
+          coreHalo.width = r * 0.85;
+          coreHalo.height = r * 0.85;
+          coreHalo.tint = isUltra ? 0xfde68a : accHex;
+          coreHalo.alpha = fade * 0.42;
+          coreHalo.rotation = 0;
         }
       } else if (ef.kind === 'ult_supernova') {
         const r = ef.radius * (0.14 + 0.86 * ease.outCubic(progress));
@@ -1422,22 +1560,34 @@ export class PixiGameRenderer {
           glow.texture = textures.whiteGlow64;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = r * 2.3;
-          glow.height = r * 2.3;
+          glow.width = r * 2.4;
+          glow.height = r * 2.4;
           glow.tint = 0xfb7299;
-          glow.alpha = fade * 0.52;
+          glow.alpha = fade * 0.55;
           glow.rotation = 0;
+        }
+        const storm = nextGlow();
+        if (storm) {
+          storm.visible = true;
+          storm.texture = crimsonTex ?? textures.vortexTex;
+          storm.x = ef.x;
+          storm.y = ef.y;
+          storm.width = r * 2.15;
+          storm.height = r * 2.15;
+          storm.tint = 0xffffff;
+          storm.alpha = fade * 0.76;
+          storm.rotation = -time * 1.8;
         }
         const ring = nextGlow();
         if (ring) {
           ring.visible = true;
-          ring.texture = textures.runeRingTex;
+          ring.texture = starlightTex ?? textures.runeRingTex;
           ring.x = ef.x;
           ring.y = ef.y;
-          ring.width = r * 1.65;
-          ring.height = r * 1.65;
+          ring.width = r * 1.75;
+          ring.height = r * 1.75;
           ring.tint = 0xfbbf24;
-          ring.alpha = fade * 0.72;
+          ring.alpha = fade * 0.75;
           ring.rotation = time * 1.4;
         }
       } else if (ef.kind === 'ult_dragon_judgment') {
@@ -1450,10 +1600,10 @@ export class PixiGameRenderer {
           glow.texture = textures.whiteGlow64;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = r * 1.8;
-          glow.height = r * 1.8;
+          glow.width = r * 1.9;
+          glow.height = r * 1.9;
           glow.tint = 0x93c5fd;
-          glow.alpha = fade * 0.45;
+          glow.alpha = fade * 0.48;
           glow.rotation = 0;
         }
       } else if (ef.kind === 'ult_codex_sanctuary') {
@@ -1469,53 +1619,36 @@ export class PixiGameRenderer {
           glow.texture = textures.whiteGlow64;
           glow.x = ef.x;
           glow.y = ef.y;
-          glow.width = R * 2.2;
-          glow.height = R * 2.2;
+          glow.width = R * 2.3;
+          glow.height = R * 2.3;
           glow.tint = 0xea580c;
-          glow.alpha = 0.36 * fade;
+          glow.alpha = 0.4 * fade;
           glow.rotation = 0;
         }
-        // Dual counter-rotating engraved cathedral rune circles
+        // Dual counter-rotating luminous arcane sanctuary circles (zero harsh solid borders!)
         const outerRune = nextGlow();
         if (outerRune) {
           outerRune.visible = true;
-          outerRune.texture = textures.runeRingTex;
+          outerRune.texture = starlightTex ?? textures.runeRingTex;
           outerRune.x = ef.x;
           outerRune.y = ef.y;
-          outerRune.width = R * 2.02;
-          outerRune.height = R * 2.02;
-          outerRune.tint = 0xfde68a;
-          outerRune.alpha = 0.85 * fade;
-          outerRune.rotation = time * 0.45;
+          outerRune.width = R * 2.12;
+          outerRune.height = R * 2.12;
+          outerRune.tint = starlightTex ? 0xffffff : 0xfde68a;
+          outerRune.alpha = 0.86 * fade;
+          outerRune.rotation = time * 0.42;
         }
         const innerRune = nextGlow();
         if (innerRune) {
           innerRune.visible = true;
-          innerRune.texture = textures.runeRingTex;
+          innerRune.texture = starlightTex ?? textures.runeRingTex;
           innerRune.x = ef.x;
           innerRune.y = ef.y;
-          innerRune.width = R * 1.32;
-          innerRune.height = R * 1.32;
+          innerRune.width = R * 1.38;
+          innerRune.height = R * 1.38;
           innerRune.tint = 0xf59e0b;
-          innerRune.alpha = 0.65 * fade;
-          innerRune.rotation = -time * 0.7;
-        }
-        // Cathedral floor fill & concentric rings
-        g.circle(ef.x, ef.y, R).fill({ color: 0xea580c, alpha: 0.14 * fade });
-        g.circle(ef.x, ef.y, R).stroke({ width: 6 * fade + 2, color: 0xea580c, alpha: 0.88 * fade });
-        g.circle(ef.x, ef.y, R * 0.88).stroke({ width: 3, color: 0xfde68a, alpha: 0.82 * fade });
-        g.circle(ef.x, ef.y, R * 0.62).stroke({ width: 2, color: 0xfef3c7, alpha: 0.68 * fade });
-
-        // Engraved 8-point starburst (2 overlaid squares)
-        for (let sq = 0; sq < 2; sq++) {
-          const baseA = sq * (Math.PI / 4) + time * 0.18;
-          const sr = R * 0.86;
-          g.moveTo(ef.x + Math.cos(baseA) * sr, ef.y + Math.sin(baseA) * sr);
-          for (let k = 1; k <= 4; k++) {
-            const a = baseA + (k * Math.PI) / 2;
-            g.lineTo(ef.x + Math.cos(a) * sr, ef.y + Math.sin(a) * sr);
-          }
-          g.stroke({ width: 2.6, color: sq === 0 ? 0xfde68a : 0xfbbf24, alpha: 0.78 * fade });
+          innerRune.alpha = 0.62 * fade;
+          innerRune.rotation = -time * 0.68;
         }
         // 8 smite beam pillars descending onto the star vertices
         const smitePulse = progress < 0.65 ? Math.max(0, 1 - progress / 0.65) : 0;
@@ -1547,13 +1680,13 @@ export class PixiGameRenderer {
         const outerV = nextGlow();
         if (outerV) {
           outerV.visible = true;
-          outerV.texture = textures.vortexTex;
+          outerV.texture = crimsonTex ?? textures.vortexTex;
           outerV.x = ef.x;
           outerV.y = ef.y;
-          outerV.width = r * 2.15;
-          outerV.height = r * 2.15;
+          outerV.width = r * 2.2;
+          outerV.height = r * 2.2;
           outerV.tint = 0x7c3aed;
-          outerV.alpha = 0.78 * fade;
+          outerV.alpha = 0.76 * fade;
           outerV.rotation = -time * 2.4 * spinBoost;
         }
         // Inner counter-spinning quantum cyan vortex
@@ -1563,14 +1696,14 @@ export class PixiGameRenderer {
           innerV.texture = textures.vortexTex;
           innerV.x = ef.x;
           innerV.y = ef.y;
-          innerV.width = r * 1.42;
-          innerV.height = r * 1.42;
+          innerV.width = r * 1.48;
+          innerV.height = r * 1.48;
           innerV.tint = 0x22d3ee;
           innerV.alpha = 0.68 * fade;
           innerV.rotation = time * 3.6 * spinBoost;
         }
-        // Deep gravity well shadow pool
-        g.circle(ef.x, ef.y, r * 0.98).fill({ color: 0x09021a, alpha: 0.22 * fade });
+        // Soft deep gravity well shadow pool
+        g.circle(ef.x, ef.y, r * 0.78).fill({ color: 0x09021a, alpha: 0.16 * fade });
       }
     }
   }
@@ -2688,19 +2821,20 @@ export class PixiGameRenderer {
         const customTex = bossSpriteKey ? textures.getCustomBossTexture(bossSpriteKey) : null;
         const isFlash = e.hitFlash > 0 || (e.phaseFlash ?? 0) > 0.35;
 
-        // Titanic boss presence rune ring + glow scaled to 5x-8x stature
+        // Titanic boss presence arcane magic circle + glow scaled to 5x-8x stature
         const ring = nextGlow();
         if (ring) {
-          const rr = bossHalfH * (final ? 1.48 : 1.32);
+          const rr = bossHalfH * (final ? 1.52 : 1.36);
+          const customAura = textures.getCustomVfxTexture(final ? 'aura_crimson_storm' : 'aura_starlight_circle');
           ring.visible = true;
-          ring.texture = textures.runeRingTex;
+          ring.texture = customAura ?? textures.runeRingTex;
           ring.x = e.x;
           ring.y = e.y + bossHalfH * 0.68;
           ring.width = rr * 2;
-          ring.height = rr * 0.72;
-          ring.tint = final ? 0xe2475f : 0xe0b25a;
-          ring.alpha = 0.78;
-          ring.rotation = time * (final ? 0.32 : 0.55);
+          ring.height = rr * 0.76;
+          ring.tint = customAura ? (final ? 0xff8da1 : 0xffe8a3) : final ? 0xe2475f : 0xe0b25a;
+          ring.alpha = 0.74;
+          ring.rotation = time * (final ? -0.38 : 0.5);
         }
         const gl = nextGlow();
         if (gl) {
@@ -3104,22 +3238,42 @@ export class PixiGameRenderer {
   }
 
   // ------------------------------------------------------------------ Orbitals & Projectiles
-  private renderOrbitals(state: RenderFrameState, textures: PixiTextureBank): void {
+  private renderOrbitals(
+    state: RenderFrameState,
+    textures: PixiTextureBank,
+    nextProjGlow: () => Sprite | null
+  ): void {
     const { orbitals, time } = state;
     const n = Math.min(orbitals.length, ORBITAL_POOL_CAP);
     for (let i = 0; i < n; i++) {
       const o = orbitals[i];
       const sp = this.orbitalPool[i];
+      const isFusion = isFusionPlasmaColors(o.color, o.accentColor);
       sp.visible = true;
       sp.texture = textures.getOrbitalTexture(o.color, o.accentColor);
-      const w = 48 * (o.radius / 10);
+      const w = 54 * (o.radius / 10);
       sp.x = o.x;
       sp.y = o.y;
       sp.width = w;
       sp.height = w;
       sp.rotation = time * 4.5 + o.index;
-      sp.alpha = 1;
+      sp.alpha = 0.96;
       sp.tint = 0xffffff;
+
+      const halo = nextProjGlow();
+      if (halo) {
+        const pulse = 1 + 0.08 * Math.sin(time * 8 + o.index);
+        const hw = w * (isFusion ? 1.65 : 1.25) * pulse;
+        halo.visible = true;
+        halo.texture = textures.whiteGlow64;
+        halo.x = o.x;
+        halo.y = o.y;
+        halo.width = hw;
+        halo.height = hw;
+        halo.tint = parseHexColor(isFusion ? o.accentColor : o.color, 0x7dd3fc);
+        halo.alpha = isFusion ? 0.55 : 0.32;
+        halo.rotation = 0;
+      }
     }
     for (let i = n; i < ORBITAL_POOL_CAP; i++) this.orbitalPool[i].visible = false;
   }
@@ -3131,47 +3285,142 @@ export class PixiGameRenderer {
     minX: number,
     maxX: number,
     minY: number,
-    maxY: number
+    maxY: number,
+    nextProjGlow: () => Sprite | null
   ): void {
     const { projectiles, enemyProjectiles, time } = state;
     const n = state.projectileCount ?? projectiles.length;
-    const trails = renderQuality.trails && n <= 48;
+    const trails = renderQuality.trails && n <= 64;
     let pUsed = 0;
 
     for (let i = 0; i < n && pUsed < PROJ_POOL_CAP; i++) {
       const p = projectiles[i];
       if (p.x < minX - 80 || p.x > maxX + 80 || p.y < minY - 80 || p.y > maxY + 80) continue;
 
+      const isFusion = isFusionPlasmaColors(p.color, p.accentColor);
+      const colHex = parseHexColor(p.color, 0xffffff);
+      const accHex = parseHexColor(p.accentColor, 0xfef3c7);
+
+      // Soft tapered alpha wake along projectile trail (older segments thinner & softer)
       if (trails && p.trail.length >= 2) {
-        g.moveTo(p.trail[0].x, p.trail[0].y);
-        for (let t = 1; t < p.trail.length; t++) {
-          g.lineTo(p.trail[t].x, p.trail[t].y);
+        const tr = p.trail;
+        const segs = tr.length - 1;
+        for (let t = 0; t < segs; t++) {
+          const frac = (t + 1) / segs;
+          g.moveTo(tr[t].x, tr[t].y)
+            .lineTo(tr[t + 1].x, tr[t + 1].y)
+            .stroke({
+              width: Math.max(1.2, p.radius * (0.28 + 0.55 * frac)),
+              color: isFusion ? accHex : colHex,
+              alpha: (isFusion ? 0.34 : 0.24) * frac * frac,
+              cap: 'round',
+            });
         }
-        g.stroke({
-          width: Math.max(1.5, p.radius * 0.7),
-          color: parseHexColor(p.color, 0xffffff),
-          alpha: 0.32,
-          cap: 'round',
-          join: 'round',
-        });
       }
 
-      const baked = textures.getProjectileTexture(p);
+      // Resolve optional custom RGBA VFX sprite (zero-404 manifest-gated) -> fallback to outline-free procedural art
+      let vfxKey: VfxTextureKey | null = null;
+      if (p.kind === 'star_bolt') vfxKey = 'proj_star_orb';
+      else if (p.kind === 'dragon_wave' || p.kind === 'crimson_scythe') vfxKey = 'proj_arcane_blade';
+      else if (p.kind === 'tidal_beam') vfxKey = 'proj_whale_wave';
+      else if (p.kind === 'celestial_lance' || p.kind === 'frost_shard') vfxKey = 'proj_cyber_bolt';
+      else if (p.kind === 'prism_boomerang') vfxKey = 'proj_lotus_petal';
+
+      const customTex = vfxKey ? textures.getCustomVfxTexture(vfxKey) : null;
       const sp = this.projPool[pUsed++];
       sp.visible = true;
-      sp.texture = baked.texture;
       sp.x = p.x;
       sp.y = p.y;
-      sp.width = baked.w;
-      sp.height = baked.h;
-      sp.alpha = 1;
-      sp.tint = 0xffffff;
-      if (p.kind === 'star_bolt') {
-        sp.rotation = time * 10 + p.id;
-      } else if (p.kind === 'prism_boomerang' || p.kind === 'crimson_scythe') {
-        sp.rotation = p.spinAngle ?? time * 14;
+      sp.alpha = 0.96;
+
+      let haloR = p.radius * 2.8;
+
+      if (customTex && !customTex.destroyed) {
+        sp.texture = customTex;
+        if (p.kind === 'star_bolt') {
+          const sz = Math.max(28, p.radius * 4.5);
+          sp.width = sz;
+          sp.height = sz;
+          sp.rotation = Math.hypot(p.vx, p.vy) > 1 ? Math.atan2(p.vy, p.vx) : p.angle;
+          sp.tint = isFusion ? 0xffd6e7 : 0xffffff;
+          haloR = sz * 0.52;
+        } else if (p.kind === 'dragon_wave') {
+          const sz = Math.max(36, p.radius * 4.4);
+          sp.width = sz;
+          sp.height = sz;
+          sp.rotation = p.angle;
+          sp.tint = isFusion ? 0xffe4c4 : 0xffffff;
+          haloR = sz * 0.54;
+        } else if (p.kind === 'crimson_scythe') {
+          const sz = Math.max(34, p.radius * 4.2);
+          sp.width = sz;
+          sp.height = sz;
+          sp.rotation = p.spinAngle ?? time * 14;
+          sp.tint = isFusion ? 0xffa6c9 : 0xff8da1;
+          haloR = sz * 0.54;
+        } else if (p.kind === 'tidal_beam') {
+          const w = Math.max(46, p.length * 1.15, p.radius * 4.2);
+          const h = Math.max(36, p.radius * 3.5);
+          sp.width = w;
+          sp.height = h;
+          sp.rotation = p.angle;
+          sp.tint = isFusion ? 0xe0f2fe : 0xffffff;
+          haloR = Math.max(w, h) * 0.45;
+        } else if (p.kind === 'celestial_lance') {
+          const w = Math.max(44, p.length * 1.25, p.radius * 4.0);
+          const h = Math.max(26, p.radius * 2.9);
+          sp.width = w;
+          sp.height = h;
+          sp.rotation = p.angle;
+          sp.tint = isFusion ? 0xffd6e7 : 0xfff3c4;
+          haloR = Math.max(w, h) * 0.44;
+        } else if (p.kind === 'frost_shard') {
+          const w = Math.max(40, p.length * 1.2, p.radius * 3.8);
+          const h = Math.max(24, p.radius * 2.7);
+          sp.width = w;
+          sp.height = h;
+          sp.rotation = p.angle;
+          sp.tint = 0xcffafe;
+          haloR = Math.max(w, h) * 0.44;
+        } else {
+          // prism_boomerang -> proj_lotus_petal soaring along velocity vector
+          const sz = Math.max(34, p.radius * 4.2);
+          sp.width = sz;
+          sp.height = sz;
+          sp.rotation = Math.hypot(p.vx, p.vy) > 1 ? Math.atan2(p.vy, p.vx) : p.angle;
+          sp.tint = isFusion ? 0xffe4b5 : 0xffffff;
+          haloR = sz * 0.52;
+        }
       } else {
-        sp.rotation = p.angle;
+        const baked = textures.getProjectileTexture(p);
+        sp.texture = baked.texture;
+        sp.width = baked.w;
+        sp.height = baked.h;
+        sp.tint = 0xffffff;
+        haloR = Math.max(baked.w, baked.h) * 0.5;
+        if (p.kind === 'star_bolt') {
+          sp.rotation = time * 10 + p.id;
+        } else if (p.kind === 'prism_boomerang' || p.kind === 'crimson_scythe') {
+          sp.rotation = p.spinAngle ?? time * 14;
+        } else {
+          sp.rotation = p.angle;
+        }
+      }
+
+      // Soft additive halo bloom behind every projectile (extra plasma bloom for Fusion colors!)
+      const halo = nextProjGlow();
+      if (halo) {
+        const pulse = isFusion ? 1.15 + 0.12 * Math.sin(time * 12 + p.id) : 1;
+        const hs = haloR * (isFusion ? 2.5 : 1.75) * pulse;
+        halo.visible = true;
+        halo.texture = textures.whiteGlow64;
+        halo.x = p.x;
+        halo.y = p.y;
+        halo.width = hs;
+        halo.height = hs;
+        halo.tint = isFusion ? accHex : colHex;
+        halo.alpha = isFusion ? 0.52 : 0.28;
+        halo.rotation = 0;
       }
     }
     for (let i = pUsed; i < PROJ_POOL_CAP; i++) this.projPool[i].visible = false;
@@ -3206,7 +3455,12 @@ export class PixiGameRenderer {
   }
 
   // ------------------------------------------------------------------ Foreground Combat FX
-  private renderForegroundEffects(g: Graphics, state: RenderFrameState): void {
+  private renderForegroundEffects(
+    g: Graphics,
+    state: RenderFrameState,
+    textures: PixiTextureBank,
+    nextGlow: () => Sprite | null
+  ): void {
     const { effects, time } = state;
     const n = state.effectCount ?? effects.length;
     for (let i = 0; i < n; i++) {
@@ -3215,7 +3469,7 @@ export class PixiGameRenderer {
       if (ef.kind === 'arc_slash' || ef.kind === 'tidal_crescent') {
         this.drawCrescentSlashGfx(g, ef);
       } else if (ef.kind === 'lightning_bolt') {
-        this.drawLightningGfx(g, ef, time);
+        this.drawLightningGfx(g, ef, time, textures, nextGlow);
       } else if (ef.kind === 'chain_arc') {
         this.drawChainArcGfx(g, ef, time);
       } else if (ef.kind === 'shield_reflect') {
@@ -3224,11 +3478,33 @@ export class PixiGameRenderer {
         const alpha = Math.max(0, 1 - p);
         const r = ef.radius * (0.4 + 0.8 * ease.outCubic(p));
         if (!validCircle(ef.x, ef.y, r)) continue;
-        const isUltra = ef.radius >= 140 || isUltraGoldAccent(ef.accentColor);
-        g.circle(ef.x, ef.y, r).stroke({ width: 5 * alpha + 1.5, color: 0xfbbf24, alpha: alpha * 0.9 });
-        g.circle(ef.x, ef.y, r * 0.85).stroke({ width: 2, color: 0xffffff, alpha: alpha * 0.8 });
+        const isUltra = ef.radius >= 140 || isFusionPlasmaColors(ef.color, ef.accentColor);
+        const circleTex = textures.getCustomVfxTexture('aura_starlight_circle') ?? textures.runeRingTex;
+        const gl = nextGlow();
+        if (gl) {
+          gl.visible = true;
+          gl.texture = circleTex;
+          gl.x = ef.x;
+          gl.y = ef.y;
+          gl.width = r * 2.15;
+          gl.height = r * 2.15;
+          gl.tint = isUltra ? 0xfde68a : 0xfbbf24;
+          gl.alpha = alpha * 0.82;
+          gl.rotation = p * 0.9;
+        }
+        const flash = nextGlow();
+        if (flash) {
+          flash.visible = true;
+          flash.texture = textures.whiteGlow64;
+          flash.x = ef.x;
+          flash.y = ef.y;
+          flash.width = r * 2.2;
+          flash.height = r * 2.2;
+          flash.tint = 0xfffbeb;
+          flash.alpha = alpha * 0.45;
+          flash.rotation = 0;
+        }
         if (isUltra) {
-          g.circle(ef.x, ef.y, r * 1.12).stroke({ width: 3 * alpha + 1, color: 0xfde68a, alpha: alpha * 0.82 });
           for (let k = 0; k < 8; k++) {
             const a = (k / 8) * TAU + p * 1.1;
             const mx = ef.x + Math.cos(a) * r * 1.04;
@@ -3290,13 +3566,9 @@ export class PixiGameRenderer {
     const r = ef.radius * (0.12 + 0.88 * ease.outCubic(p));
     if (!validCircle(ef.x, ef.y, r)) return;
 
-    // Triple-ring supernova: rose-pink -> starlight-blue -> champagne-gold
-    g.circle(ef.x, ef.y, r).stroke({ width: 10 * fade + 2.5, color: 0xfb7299, alpha: fade * 0.92 });
-    g.circle(ef.x, ef.y, r * 0.84).stroke({ width: 6.5 * fade + 2, color: 0x60a5fa, alpha: fade * 0.88 });
-    g.circle(ef.x, ef.y, r * 0.66).stroke({ width: 4.5 * fade + 1.5, color: 0xfbbf24, alpha: fade * 0.85 });
-
-    // Central supernova flash core
+    // Central supernova flash core (soft layered bloom, zero harsh stroke rings)
     const coreR = Math.max(6, r * 0.24 * (1 - p * 0.65));
+    g.circle(ef.x, ef.y, coreR * 1.6).fill({ color: 0xfb7299, alpha: fade * 0.22 });
     g.circle(ef.x, ef.y, coreR).fill({ color: 0xfff7d6, alpha: fade * 0.55 });
     g.circle(ef.x, ef.y, coreR * 0.6).fill({ color: 0xffffff, alpha: fade * 0.82 });
 
@@ -3411,7 +3683,6 @@ export class PixiGameRenderer {
         drawWingArc(wAng, span, wingR, wingR * 0.22 * fade + 8, 0x93c5fd, 0.52 * fade);
         drawWingArc(wAng, span * 0.92, wingR * 1.03, wingR * 0.11 * fade + 4, 0xf8fafc, 0.88 * fade);
       }
-      g.circle(ef.x, ef.y, wingR * 0.92).stroke({ width: 3.5 * fade + 1, color: 0xe8e6f5, alpha: 0.65 * fade });
     }
   }
 
@@ -3419,11 +3690,10 @@ export class PixiGameRenderer {
     if (!validCircle(ef.x, ef.y, ef.radius)) return;
     const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
     const expand = ease.outCubic(Math.min(1, p * 2.6));
-    const fade = p > 0.72 ? Math.max(0, (1 - p) / 0.28) : 1;
     const R = ef.radius * (0.25 + 0.75 * expand);
     if (!validCircle(ef.x, ef.y, R)) return;
 
-    // Radiant 8-point starburst smite beams across foreground
+    // Radiant 8-point starburst smite beams across foreground (no harsh outer circle border)
     const smiteFade = p < 0.7 ? Math.max(0, 1 - p / 0.7) : 0;
     if (smiteFade > 0.02) {
       for (let k = 0; k < 8; k++) {
@@ -3440,13 +3710,10 @@ export class PixiGameRenderer {
         // Radial starburst ray connecting center to vertex
         g.moveTo(ef.x, ef.y)
           .lineTo(bx, by)
-          .stroke({ width: 3 * smiteFade + 1, color: 0xfde68a, alpha: 0.55 * smiteFade });
-        g.circle(bx, by, 14 * smiteFade + 4).stroke({ width: 2.2, color: 0xfef3c7, alpha: 0.85 * smiteFade });
+          .stroke({ width: 3 * smiteFade + 1, color: 0xfde68a, alpha: 0.48 * smiteFade });
+        g.circle(bx, by, 14 * smiteFade + 4).fill({ color: 0xfef3c7, alpha: 0.35 * smiteFade });
       }
     }
-
-    // Sanctified golden halo dome edge
-    g.circle(ef.x, ef.y, R * 0.99).stroke({ width: 3, color: 0xfffbeb, alpha: 0.65 * fade });
   }
 
   private drawUltAbyssalSingularityGfx(g: Graphics, ef: EffectEntity, time: number): void {
@@ -3456,22 +3723,6 @@ export class PixiGameRenderer {
     const r = ef.radius;
     const pulse = 1 + 0.08 * Math.sin(time * 12);
 
-    // Repeating inward gravitational pull rings
-    for (let k = 0; k < 2; k++) {
-      const pullCycle = (p * 3.2 + k * 0.5) % 1;
-      const pullR = Math.max(8, r * (1.02 - 0.82 * pullCycle));
-      const pullA = Math.sin(pullCycle * Math.PI) * 0.65 * fade;
-      g.circle(ef.x, ef.y, pullR).stroke({
-        width: 2.8,
-        color: k === 0 ? 0x38bdf8 : 0xa855f7,
-        alpha: pullA,
-      });
-    }
-
-    // Outer lensing boundary
-    g.circle(ef.x, ef.y, r * 0.98).stroke({ width: 2.6, color: 0xa855f7, alpha: 0.52 * fade });
-    g.circle(ef.x, ef.y, r * 0.94).stroke({ width: 1.5, color: 0x22d3ee, alpha: 0.42 * fade });
-
     // Orbiting quantum accretion arcs
     for (let k = 0; k < 4; k++) {
       const a0 = time * (2.6 + p * 3.5) + (k * TAU) / 4;
@@ -3479,25 +3730,25 @@ export class PixiGameRenderer {
       g.arc(ef.x, ef.y, arcR, a0, a0 + 1.15).stroke({
         width: 3.2,
         color: k % 2 === 0 ? 0x22d3ee : 0xe879f9,
-        alpha: 0.82 * fade,
+        alpha: 0.72 * fade,
         cap: 'round',
       });
     }
 
-    // Event-horizon core (pitch black sphere + glowing photon ring)
+    // Event-horizon core (soft feathered glow + pitch black singularity)
     const coreR = Math.max(10, r * 0.18 * pulse * (p > 0.86 ? 1 + (p - 0.86) * 5 : 1));
-    g.circle(ef.x, ef.y, coreR).fill({ color: 0x03000a, alpha: 0.96 * fade });
-    g.circle(ef.x, ef.y, coreR * 1.12).stroke({ width: 5, color: 0x38bdf8, alpha: 0.82 * fade });
-    g.circle(ef.x, ef.y, coreR * 1.02).stroke({ width: 2.2, color: 0xffffff, alpha: 0.95 * fade });
+    g.circle(ef.x, ef.y, coreR * 1.45).fill({ color: 0x38bdf8, alpha: 0.24 * fade });
+    g.circle(ef.x, ef.y, coreR * 1.15).fill({ color: 0xe0f2fe, alpha: 0.45 * fade });
+    g.circle(ef.x, ef.y, coreR).fill({ color: 0x03000a, alpha: 0.94 * fade });
 
-    // Final implosion shockwave ring when p > 0.84
+    // Final implosion glow flash when p > 0.84
     if (p > 0.84) {
       const impT = Math.min(1, (p - 0.84) / 0.16);
       const impR = r * (0.15 + 1.05 * ease.outCubic(impT));
       const impA = Math.max(0, 1 - impT);
       if (validCircle(ef.x, ef.y, impR)) {
-        g.circle(ef.x, ef.y, impR).stroke({ width: 12 * impA + 3, color: 0x38bdf8, alpha: impA * 0.95 });
-        g.circle(ef.x, ef.y, impR * 0.86).stroke({ width: 6 * impA + 2, color: 0xe879f9, alpha: impA * 0.9 });
+        g.circle(ef.x, ef.y, impR).fill({ color: 0x38bdf8, alpha: impA * 0.22 });
+        g.circle(ef.x, ef.y, impR * 0.68).fill({ color: 0xe879f9, alpha: impA * 0.28 });
       }
     }
   }
@@ -3556,23 +3807,30 @@ export class PixiGameRenderer {
     drawCrescent(a0 + (a1 - a0) * 0.25, a1, r + 1, Math.max(1.8, thick * 0.18), 0.9, 0xfffaf0, fade);
   }
 
-  private drawLightningGfx(g: Graphics, ef: EffectEntity, time: number): void {
+  private drawLightningGfx(
+    g: Graphics,
+    ef: EffectEntity,
+    time: number,
+    textures: PixiTextureBank,
+    nextGlow: () => Sprite | null
+  ): void {
     if (!ef.points || ef.points.length < 2 || !validCircle(ef.x, ef.y, ef.radius)) return;
     const p = Math.max(0, Math.min(1, 1 - safeFin(ef.life, 0) / Math.max(0.001, safeFin(ef.maxLife, 1))));
     const alpha = Math.max(0, 1 - p);
-    const isUltra = ef.radius >= 115 || isUltraGoldAccent(ef.accentColor);
+    const isUltra = ef.radius >= 115 || isFusionPlasmaColors(ef.color, ef.accentColor);
     const flick = Math.floor(time * 25) + ef.id * 7;
     const jit = (idx: number) => {
       const v = Math.sin(idx * 91.7 + flick * 13.1) * 43758.5453;
       return (v - Math.floor(v) - 0.5) * 10;
     };
 
-    g.ellipse(ef.x, ef.y, ef.radius * 0.45, ef.radius * 0.22).fill({ color: 0x0b0614, alpha: 0.45 * alpha });
+    g.ellipse(ef.x, ef.y, ef.radius * 0.45, ef.radius * 0.22).fill({ color: 0x0b0614, alpha: 0.4 * alpha });
 
     const boltOn = p < 0.45 && !(p > 0.12 && p < 0.16) && !(p > 0.27 && p < 0.3);
+    const colHex = parseHexColor(ef.color, 0xa855f7);
+    const accHex = parseHexColor(ef.accentColor, 0xe9d5ff);
     if (boltOn) {
       const pts = ef.points;
-      const colHex = parseHexColor(ef.color, 0xa855f7);
       const strokeBolt = (width: number, color: number, a: number) => {
         if (!validPoint(pts[0].x, pts[0].y)) return;
         g.moveTo(pts[0].x, pts[0].y);
@@ -3589,20 +3847,21 @@ export class PixiGameRenderer {
       strokeBolt(1.6, 0xffffff, 0.95);
     }
 
-    const rx = ef.radius * (0.3 + 0.9 * ease.outCubic(p));
-    const ry = ef.radius * (0.15 + 0.45 * ease.outCubic(p));
+    // Soft additive impact bloom (zero harsh solid stroke ellipse)
+    const rx = ef.radius * (0.35 + 0.85 * ease.outCubic(p));
+    const ry = ef.radius * (0.18 + 0.42 * ease.outCubic(p));
     if (rx > 0 && ry > 0) {
-      g.ellipse(ef.x, ef.y, rx, ry).stroke({
-        width: 2.5 * alpha + 0.5,
-        color: parseHexColor(ef.accentColor, 0xe9d5ff),
-        alpha: alpha * 0.8,
-      });
-      if (isUltra) {
-        g.ellipse(ef.x, ef.y, rx * 1.12, ry * 1.12).stroke({
-          width: 2.2 * alpha + 0.6,
-          color: 0xfde68a,
-          alpha: alpha * 0.72,
-        });
+      const gl = nextGlow();
+      if (gl) {
+        gl.visible = true;
+        gl.texture = textures.whiteGlow64;
+        gl.x = ef.x;
+        gl.y = ef.y;
+        gl.width = rx * 2.1;
+        gl.height = ry * 2.1;
+        gl.tint = isUltra ? 0xfde68a : accHex;
+        gl.alpha = alpha * (boltOn ? 0.78 : 0.42);
+        gl.rotation = 0;
       }
     }
   }
@@ -4072,35 +4331,85 @@ export class PixiGameRenderer {
     if (this.destroyed) return;
     this.destroyed = true;
     this.isReady = false;
-    this.unhookFx();
 
-    if (this.contextLostCanvas) {
-      this.contextLostCanvas.removeEventListener('webglcontextlost', this.handleContextLost, false);
-      this.contextLostCanvas = null;
+    // 1) Immediately halt Pixi ticker BEFORE destroying any GPU resources
+    try {
+      this.app?.ticker?.stop();
+    } catch {
+      // ignore
     }
 
-    this.particles?.destroy();
+    // 2) Immediately detach Pixi <canvas> from DOM so WebGPU/WebGL compositor
+    //    stops holding stale swapchains while transitioning back to Lobby
+    const liveCanvas = this.app?.canvas ?? this.contextLostCanvas;
+    if (this.contextLostCanvas) {
+      try {
+        this.contextLostCanvas.removeEventListener('webglcontextlost', this.handleContextLost, false);
+      } catch {
+        // ignore
+      }
+      this.contextLostCanvas = null;
+    }
+    if (liveCanvas && liveCanvas.parentNode) {
+      try {
+        liveCanvas.parentNode.removeChild(liveCanvas);
+      } catch {
+        // ignore
+      }
+    }
+
+    this.unhookFx();
+
+    // 3) Destroy particles, atmosphere render targets, prompt textures & texture bank cleanly
+    try {
+      this.particles?.destroy();
+    } catch {
+      // ignore
+    }
     this.particles = null;
-    this.atmosphere?.destroy();
+
+    try {
+      this.atmosphere?.destroy();
+    } catch {
+      // ignore
+    }
     this.atmosphere = null;
-    this.merchantPromptTex?.destroy(false);
+
+    try {
+      this.merchantPromptTex?.destroy(false);
+    } catch {
+      // ignore
+    }
     this.merchantPromptTex = null;
-    this.merchantPromptSource?.destroy();
+
+    try {
+      this.merchantPromptSource?.destroy();
+    } catch {
+      // ignore
+    }
     this.merchantPromptSource = null;
-    this.textures?.destroy();
+
+    try {
+      this.textures?.destroy();
+    } catch {
+      // ignore
+    }
     this.textures = null;
 
+    // 4) Destroy Pixi Application with full child + texture + textureSource release
     if (this.app) {
       try {
-        this.app.destroy({ removeView: true }, { children: true });
+        this.app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
       } catch {
         // ignore double-destroy or lost-context errors
       }
       this.app = null;
     }
 
+    // 5) Clear all pools, scratch buffers, GPU FX items & offscreen canvas caches
     this.enemyPool.length = 0;
     this.pickupPool.length = 0;
+    this.projGlowPool.length = 0;
     this.projPool.length = 0;
     this.enemyProjPool.length = 0;
     this.orbitalPool.length = 0;
@@ -4113,5 +4422,14 @@ export class PixiGameRenderer {
     this.groundGlowPool.length = 0;
     this.spectacleGlowPool.length = 0;
     this.damagePool.length = 0;
+    this.scratchVisible.length = 0;
+    this.scratchBosses.length = 0;
+    this.scratchPoly.length = 0;
+    for (let i = 0; i < this.dmgItems.length; i++) this.dmgItems[i].active = false;
+    for (let i = 0; i < this.rings.length; i++) this.rings[i].active = false;
+    for (let i = 0; i < this.pillars.length; i++) this.pillars[i].active = false;
+    this.onFatalError = null;
+
+    clearCanvasCaches();
   }
 }

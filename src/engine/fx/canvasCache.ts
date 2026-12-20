@@ -223,6 +223,57 @@ export function mixHex(a: string, b: string, t: number): string {
   return `rgb(${c(0)}, ${c(1)}, ${c(2)})`;
 }
 
+const cacheClearers = new Set<() => void>();
+
+/**
+ * Register a module-local cache clear callback invoked by `clearCanvasCaches()`.
+ */
+export function registerCanvasCacheClearer(fn: () => void): void {
+  cacheClearers.add(fn);
+}
+
+function releaseCanvas(c: HTMLCanvasElement): void {
+  try {
+    c.width = 0;
+    c.height = 0;
+  } catch {
+    // ignore detached canvas errors
+  }
+}
+
+/**
+ * Release all cached offscreen canvases (glow sprites, keyed sprites, shadow sprite,
+ * and registered FX caches) so no backing buffers linger when returning to Lobby.
+ */
+export function clearCanvasCaches(): void {
+  for (const per of glowCache.values()) {
+    for (const c of per.values()) releaseCanvas(c);
+    per.clear();
+  }
+  glowCache.clear();
+  glowCount = 0;
+
+  for (const per of keyedCache.values()) {
+    for (const c of per.values()) releaseCanvas(c);
+    per.clear();
+  }
+  keyedCache.clear();
+  keyedCount = 0;
+
+  if (shadowSprite) {
+    releaseCanvas(shadowSprite);
+    shadowSprite = null;
+  }
+
+  for (const fn of cacheClearers) {
+    try {
+      fn();
+    } catch {
+      // ignore individual clearer failures
+    }
+  }
+}
+
 /** Same hash as renderer.ts hash2D — keep deterministic decal placement in sync. */
 export function hash2D(ix: number, iy: number): number {
   let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);

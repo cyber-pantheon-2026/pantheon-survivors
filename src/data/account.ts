@@ -121,15 +121,16 @@ export function addAccountXp(
   };
 }
 
-const STAGE_GOLD_SCALES: readonly number[] = [0.18, 0.38, 0.62, 0.92, 1.28, 1.75];
+const STAGE_GOLD_SCALES: readonly number[] = [0.09, 0.18, 0.29, 0.44, 0.60, 0.82];
 
 /**
  * Economy rebalance multiplier applied to in-run gold drops across Stages 1–6.
- * Stage 1 stays lean (0.18×), while higher stages and Endless (×1.25) reward progression.
+ * Rebalanced to ~45% of legacy inflation so Stage 2 clears award ~20k–30k G and
+ * high-tier Shop Skills (2,000–4,500 G) & Dual-ULTRA Fusions (6,000–12,000 G) stay rewarding.
  */
 export function getStageGoldScale(stageIndex: number, isEndless: boolean): number {
   const idx = Math.max(1, Math.min(STAGE_GOLD_SCALES.length, Math.floor(stageIndex))) - 1;
-  const base = STAGE_GOLD_SCALES[idx] ?? 0.18;
+  const base = STAGE_GOLD_SCALES[idx] ?? 0.09;
   return isEndless ? +(base * 1.25).toFixed(4) : base;
 }
 
@@ -141,20 +142,23 @@ export const ACCOUNT_UNLOCK_MILESTONES: AccountUnlockMilestone[] = [
   {
     level: 1,
     title: {
-      'zh-TW': '初階軍械與倍速遺物',
-      en: 'Starter Armory & Speed Relic',
-      ja: '初期武器庫＆倍速聖遺物',
+      'zh-TW': '初階軍械・倍速與 AI 秘技 I',
+      en: 'Starter Armory, Speed & AI Skills I',
+      ja: '初期武器庫・倍速＆AI秘技 I',
     },
     summary: {
-      'zh-TW': '開放初光提燈、鎏金行囊、時光加速沙漏（依階解鎖 1.5x / 2x / 3x 戰鬥倍速）與星引磁力卷軸。',
-      en: 'Unlocks First Light Lantern, Gilded Satchel, Chrono Hourglass (unlocks 1.5x / 2x / 3x battle speed), and Astral Magnet Scroll.',
-      ja: '初光のランタン、金箔の行嚢、クロノ砂時計（1.5x / 2x / 3x 戦闘倍速を解放）、星引の磁力巻物を解放。',
+      'zh-TW': '開放初光提燈、時光加速沙漏，以及 DeepSeek / Kimi / Qwen 致敬秘技解鎖！',
+      en: 'Unlocks starter relics, Chrono Hourglass (1.5x–3x speed), and DeepSeek / Kimi / Qwen tribute weapons!',
+      ja: '初期遺物・クロノ砂時計、さらに DeepSeek / Kimi / Qwen 秘技の解放が可能に！',
     },
     shopItemIds: [
       'relic_first_light',
       'relic_gilded_satchel',
       'relic_chrono_hourglass',
       'consumable_magnet_scroll',
+      'skill_deepseek_cot',
+      'skill_kimi_moon',
+      'skill_qwen_matrix',
     ],
     accentColor: '#38bdf8',
     icon: '⏳',
@@ -162,14 +166,14 @@ export const ACCOUNT_UNLOCK_MILESTONES: AccountUnlockMilestone[] = [
   {
     level: 2,
     title: {
-      'zh-TW': '星輝與真龍超限',
-      en: 'Starlight & Dragon Ultras',
-      ja: '星輝＆真龍ウルトラ解放',
+      'zh-TW': '星輝真龍超限＆AI 秘技 II',
+      en: 'Starlight/Dragon Ultras & AI Skills II',
+      ja: '星輝真龍ウルトラ＆AI秘技 II',
     },
     summary: {
-      'zh-TW': '解鎖雙星軌輪與白龍弧光斬 ULTRA 藍圖、女武神印戒、命運重鑄骰、時光保留書籤與晨曦復甦藥水。',
-      en: 'Unlocks Twin Star & Dragon Arc ULTRA Blueprints, Valkyrie Signet, Fate Dice, Temporal Bookmark, and Dawn Revival Elixir.',
-      ja: 'ツインスター＆白龍ブレスのULTRA設計図、ヴァルキリー印章、運命のダイス、時の栞、暁の蘇生薬を解放。',
+      'zh-TW': '解鎖雙星/白龍 ULTRA 藍圖、女武神印戒、重抽/保留遺物，以及 Grok / MiniMax / Doubao 秘技！',
+      en: 'Unlocks Twin Star & Dragon Arc ULTRA Blueprints, Fate Dice, Temporal Bookmark, and Grok / MiniMax / Doubao skills!',
+      ja: '双星＆白龍ULTRA設計図、運命のダイス、時の栞、さらに Grok / MiniMax / Doubao 秘技を解放！',
     },
     shopItemIds: [
       'ultra_twin_star',
@@ -178,6 +182,9 @@ export const ACCOUNT_UNLOCK_MILESTONES: AccountUnlockMilestone[] = [
       'relic_fate_dice',
       'relic_temporal_bookmark',
       'consumable_dawn_elixir',
+      'skill_grok_whip',
+      'skill_minimax_conch',
+      'skill_doubao_star',
     ],
     accentColor: '#fb7299',
     icon: '✦',
@@ -185,124 +192,141 @@ export const ACCOUNT_UNLOCK_MILESTONES: AccountUnlockMilestone[] = [
   {
     level: 3,
     title: {
-      'zh-TW': '聖域與深淵超限',
-      en: 'Sanctuary & Abyssal Ultras',
-      ja: '聖域＆深淵ウルトラ解放',
+      'zh-TW': '雙ULTRA 融合啟程・星冕真龍霸域',
+      en: 'Dual-ULTRA Fusion I: Astral Sovereign',
+      ja: '双ULTRA融合 I：星冠真龍の覇域',
     },
     summary: {
-      'zh-TW': '解鎖聖女輝光聖域與深淵潮汐貫流 ULTRA 藍圖、時序懷錶與永凍魔典。',
-      en: 'Unlocks Saintess & Abyssal ULTRA Blueprints, Chrono Watch, Fortune Charm, and Cryo Grimoire.',
-      ja: '聖女聖域＆深淵潮汐のULTRA設計図、クロノ懐中時計、幸運札、永凍の魔導書を解放。',
+      'zh-TW': '解鎖首張雙ULTRA融合【星冕真龍霸域】、聖域/深淵 ULTRA、Perplexity/Midjourney/Sora 秘技與時序懷錶！',
+      en: 'Unlocks first Dual-ULTRA Fusion [Astral Sovereign Dominion], Saintess/Abyssal ULTRAs, and Perplexity/Midjourney/Sora skills!',
+      ja: '初の双ULTRA融合【星冠真龍の覇域】、聖域＆深淵ULTRA、Perplexity/Midjourney/Sora 秘技を解放！',
     },
     shopItemIds: [
+      'fusion_recipe_astral_sovereign',
       'ultra_saintess',
       'ultra_abyssal',
       'relic_chrono_watch',
       'armory_cryo_grimoire',
       'consumable_fortune_charm',
+      'skill_perplexity_arrow',
+      'skill_midjourney_brush',
+      'skill_sora_film',
     ],
-    accentColor: '#38bdf8',
-    icon: '☀',
+    accentColor: '#fb7185',
+    icon: '👑',
   },
   {
     level: 4,
     title: {
-      'zh-TW': '天界貫星槍超限',
-      en: 'Celestial Lance Ultra',
-      ja: '天界貫星槍ウルトラ解放',
+      'zh-TW': '雙ULTRA 融合 II・聖淵潮光＆AI 秘技 IV',
+      en: 'Dual-ULTRA Fusion II & AI Skills IV',
+      ja: '双ULTRA融合 II＆AI秘技 IV',
     },
     summary: {
-      'zh-TW': '解鎖天界貫星槍 ULTRA 藍圖，以及緋鐮與天盾星鏡的武庫專精。',
-      en: 'Unlocks Celestial Lance ULTRA Blueprint alongside Reaper & Aegis Armory Masteries.',
-      ja: '天界の貫星槍ULTRA設計図と、緋鎌・天盾星鏡の武庫マスタリーを解放。',
+      'zh-TW': '解鎖【聖淵潮光大聖堂】雙ULTRA融合、Cursor/Mistral/Copilot 秘技與天界貫星槍 ULTRA！',
+      en: 'Unlocks [Cathedral of Abyssal Tides] Fusion, Cursor/Mistral/Copilot skills, and Celestial Lance ULTRA!',
+      ja: '【聖淵潮光の大聖堂】融合、Cursor/Mistral/Copilot 秘技、天界貫星槍ULTRAを解放！',
     },
     shopItemIds: [
+      'fusion_recipe_sanctuary_abyss',
       'ultra_celestial_lance',
       'armory_reaper_blueprint',
       'armory_aegis_codex',
+      'skill_cursor_blade',
+      'skill_mistral_gale',
+      'skill_copilot_drones',
     ],
     accentColor: '#fbbf24',
-    icon: '✧',
+    icon: '🌊',
   },
   {
     level: 5,
     title: {
-      'zh-TW': '虛空天雷超限',
-      en: 'Void Lightning Ultra',
-      ja: 'ヴォイド雷撃ウルトラ解放',
+      'zh-TW': '雙ULTRA 融合 III・天罰雷暴＆極星奇點',
+      en: 'Dual-ULTRA Fusion III: Tempest & Singularity',
+      ja: '双ULTRA融合 III：天罰雷嵐＆極星特異点',
     },
     summary: {
-      'zh-TW': '解鎖虛空天雷 ULTRA 藍圖與奇點重力核心專精。',
-      en: 'Unlocks Void Lightning ULTRA Blueprint and Singularity Core Mastery.',
-      ja: 'ヴォイド・ライトニングULTRA設計図と特異点コアマスタリーを解放。',
+      'zh-TW': '同時解鎖【天罰蝶火雷暴】與【極星奇點貫滅】兩大雙ULTRA融合秘典，以及虛空天雷 ULTRA！',
+      en: 'Unlocks BOTH [Cataclysmic Tempest Judgment] and [Celestial Singularity Lance] Dual-ULTRA Fusions + Void Lightning ULTRA!',
+      ja: '【天罰蝶火の雷嵐】＆【極星特異点の貫滅】双ULTRA融合とヴォイド雷撃ULTRAを同時解放！',
     },
-    shopItemIds: ['ultra_void_lightning', 'armory_singularity_core'],
+    shopItemIds: [
+      'fusion_recipe_tempest_judgment',
+      'fusion_recipe_celestial_singularity',
+      'ultra_void_lightning',
+      'armory_singularity_core',
+    ],
     accentColor: '#a78bfa',
-    icon: '⚡',
+    icon: '⛈',
   },
   {
     level: 6,
     title: {
-      'zh-TW': '金蝶星隕與血誓封印',
-      en: 'Meteor Ultra & Blood Oath',
-      ja: '金蝶流星＆血誓の封印解放',
+      'zh-TW': '雙ULTRA 融合 IV・永凍月蝕＆血誓封印',
+      en: 'Dual-ULTRA Fusion IV: Prism Lunar Eclipse',
+      ja: '双ULTRA融合 IV：永凍月蝕＆血誓の封印',
     },
     summary: {
-      'zh-TW': '解鎖金蝶星隕雨 ULTRA 藍圖與高風險高報酬的【血誓封印】挑戰刻印。',
-      en: 'Unlocks Meteor Butterfly ULTRA Blueprint and the high-risk Blood Oath Challenge Seal.',
-      ja: '金蝶の流星雨ULTRA設計図と高難度試練【血誓の封印】を解放。',
+      'zh-TW': '解鎖【永凍月蝕結界】雙ULTRA融合、金蝶星隕雨 ULTRA 與高報酬【血誓封印】！',
+      en: 'Unlocks [Prism Lunar Eclipse] Dual-ULTRA Fusion, Meteor Butterfly ULTRA, and Blood Oath Seal!',
+      ja: '【永凍月蝕の結界】双ULTRA融合、金蝶流星ULTRA、高難度【血誓の封印】を解放！',
     },
-    shopItemIds: ['ultra_meteor_butterfly', 'modifier_blood_oath'],
-    accentColor: '#f59e0b',
-    icon: '🩸',
+    shopItemIds: [
+      'fusion_recipe_prism_eclipse',
+      'ultra_meteor_butterfly',
+      'modifier_blood_oath',
+    ],
+    accentColor: '#7dd3fc',
+    icon: '🌒',
   },
   {
     level: 7,
     title: {
-      'zh-TW': '稜鏡迴旋輪超限',
-      en: 'Prism Boomerang Ultra',
-      ja: 'プリズム輪ウルトラ解放',
+      'zh-TW': '雙ULTRA 融合 V・深思千問超算陣',
+      en: 'Dual-ULTRA Fusion V: Neural Overdrive',
+      ja: '双ULTRA融合 V：深思千問超算陣',
     },
     summary: {
-      'zh-TW': '解鎖稜鏡迴旋輪 ULTRA 藍圖，啟動萬華鏡斬輪的無死角高速切割。',
-      en: 'Unlocks Prism Boomerang ULTRA Blueprint for relentless Kaleidoscope Chakram crossfire.',
-      ja: 'プリズム・ブーメランULTRA設計図を解放し、万華鏡斬輪を解禁。',
+      'zh-TW': '解鎖 DeepSeek + Qwen 終極融合【深思千問超算陣】與稜鏡迴旋輪 ULTRA 藍圖！',
+      en: 'Unlocks DeepSeek + Qwen [Neural Overdrive Matrix] Dual-ULTRA Fusion and Prism Boomerang ULTRA!',
+      ja: 'DeepSeek＋Qwen 究極融合【深思千問オーバークロック陣】とプリズム輪ULTRAを解放！',
     },
-    shopItemIds: ['ultra_prism_boomerang'],
+    shopItemIds: ['fusion_recipe_neural_overdrive', 'ultra_prism_boomerang'],
     accentColor: '#6ee7b7',
-    icon: '✴',
+    icon: '🧠',
   },
   {
     level: 8,
     title: {
-      'zh-TW': '極霜冰環超限',
-      en: 'Frost Nova Ultra',
-      ja: '極霜氷環ウルトラ解放',
+      'zh-TW': '雙ULTRA 融合 VI・哥德幻影時空劇場',
+      en: 'Dual-ULTRA Fusion VI: Phantom Cinema',
+      ja: '双ULTRA融合 VI：ゴシック幻影劇場',
     },
     summary: {
-      'zh-TW': '解鎖極霜冰環 ULTRA 藍圖，喚醒絕對零度冰獄的極寒碎冰風暴。',
-      en: 'Unlocks Frost Nova Ring ULTRA Blueprint to awaken the Absolute Zero Glacier.',
-      ja: 'フロストノヴァ・リングULTRA設計図を解放し、絶対零度・氷獄を解禁。',
+      'zh-TW': '解鎖 Grok + Sora 終極融合【哥德幻影時空劇場】與極霜冰環 ULTRA 藍圖！',
+      en: 'Unlocks Grok + Sora [Phantom Gothic Cinema] Dual-ULTRA Fusion and Frost Nova ULTRA!',
+      ja: 'Grok＋Sora 究極融合【ゴシック幻影時空劇場】と極霜氷環ULTRAを解放！',
     },
-    shopItemIds: ['ultra_frost_nova'],
-    accentColor: '#7dd3fc',
-    icon: '❄',
+    shopItemIds: ['fusion_recipe_phantom_cinema', 'ultra_frost_nova'],
+    accentColor: '#e11d48',
+    icon: '🎭',
   },
   {
     level: 9,
     title: {
-      'zh-TW': '緋紅奪命鐮超限',
-      en: 'Crimson Scythe Ultra',
-      ja: '緋紅の大鎌ウルトラ解放',
+      'zh-TW': '雙ULTRA 融合 VII・全知架構機翼斬',
+      en: 'Dual-ULTRA Fusion VII: Omni-Architect',
+      ja: '双ULTRA融合 VII：全知アーキテクト',
     },
     summary: {
-      'zh-TW': '解鎖緋紅奪命鐮 ULTRA 藍圖，讓血月處決雙鐮撕裂高階頭目防線。',
-      en: 'Unlocks Crimson Scythe ULTRA Blueprint to unleash Bloodmoon Reaper executions.',
-      ja: 'クリムゾン・サイズULTRA設計図を解放し、血月処刑の大鎌を解禁。',
+      'zh-TW': '解鎖 Cursor + Copilot 最高階融合【全知架構機翼斬】與緋紅奪命鐮 ULTRA 藍圖！',
+      en: 'Unlocks the apex Cursor + Copilot [Omni-Architect Wing Array] Dual-ULTRA Fusion and Crimson Scythe ULTRA!',
+      ja: '最高峰 Cursor＋Copilot 融合【全知アーキテクト翼刃陣】と緋紅の大鎌ULTRAを解放！',
     },
-    shopItemIds: ['ultra_crimson_scythe'],
-    accentColor: '#f43f5e',
-    icon: '☽',
+    shopItemIds: ['fusion_recipe_omni_architect', 'ultra_crimson_scythe'],
+    accentColor: '#06b6d4',
+    icon: '🛸',
   },
   {
     level: 10,

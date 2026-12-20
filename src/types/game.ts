@@ -14,7 +14,30 @@ export type WeaponId =
   | 'frost_nova_ring'
   | 'crimson_scythe'
   | 'gravity_singularity'
-  | 'aegis_mirrors';
+  | 'aegis_mirrors'
+  // 12 New AI-Girl Reference Weapons (Shop 2,000+ G unlockable)
+  | 'deepseek_cot_wave'
+  | 'kimi_moon_domain'
+  | 'qwen_star_matrix'
+  | 'grok_gothic_whip'
+  | 'minimax_conch_pulse'
+  | 'doubao_bounce_star'
+  | 'perplexity_seeker_arrow'
+  | 'midjourney_prism_brush'
+  | 'sora_film_slash'
+  | 'cursor_blade_strike'
+  | 'mistral_gale_ring'
+  | 'copilot_wing_drones';
+
+export type FusionId =
+  | 'fusion_astral_sovereign'
+  | 'fusion_sanctuary_abyss'
+  | 'fusion_tempest_judgment'
+  | 'fusion_celestial_singularity'
+  | 'fusion_prism_eclipse'
+  | 'fusion_neural_overdrive'
+  | 'fusion_phantom_cinema'
+  | 'fusion_omni_architect';
 
 export type PassiveId =
   | 'starlight_crown'
@@ -56,9 +79,38 @@ export type ShopItemId =
   | 'ultra_frost_nova'
   | 'ultra_crimson_scythe'
   | 'ultra_gravity_singularity'
-  | 'ultra_aegis_mirrors';
+  | 'ultra_aegis_mirrors'
+  // 12 Shop-Unlockable AI-Girl Reference Skills (2,000–4,500 G)
+  | 'skill_deepseek_cot'
+  | 'skill_kimi_moon'
+  | 'skill_qwen_matrix'
+  | 'skill_grok_whip'
+  | 'skill_minimax_conch'
+  | 'skill_doubao_star'
+  | 'skill_perplexity_arrow'
+  | 'skill_midjourney_brush'
+  | 'skill_sora_film'
+  | 'skill_cursor_blade'
+  | 'skill_mistral_gale'
+  | 'skill_copilot_drones'
+  // 8 Dual-ULTRA Fusion Skill Recipes (6,000–12,000 G + Account Level)
+  | 'fusion_recipe_astral_sovereign'
+  | 'fusion_recipe_sanctuary_abyss'
+  | 'fusion_recipe_tempest_judgment'
+  | 'fusion_recipe_celestial_singularity'
+  | 'fusion_recipe_prism_eclipse'
+  | 'fusion_recipe_neural_overdrive'
+  | 'fusion_recipe_phantom_cinema'
+  | 'fusion_recipe_omni_architect';
 
-export type ShopCategory = 'relic' | 'armory' | 'ultra' | 'consumable' | 'modifier';
+export type ShopCategory =
+  | 'relic'
+  | 'skill'
+  | 'fusion'
+  | 'armory'
+  | 'ultra'
+  | 'consumable'
+  | 'modifier';
 
 export interface ShopItemDef {
   id: ShopItemId;
@@ -73,6 +125,8 @@ export interface ShopItemDef {
   maxQuantity: number; // 1 for single-purchase permanents; >1 for multi-rank permanents or stackable consumables
   weaponMasteryId?: WeaponId;
   ultraWeaponId?: WeaponId;
+  skillUnlockWeaponId?: WeaponId;
+  fusionUnlockId?: FusionId;
   requiredAccountLevel?: number;
 }
 
@@ -271,9 +325,29 @@ export interface WeaponDef {
   levels: WeaponLevelSpec[]; // index 0 = Lv 1 ... index maxLevel-1 = Lv max (6)
   ultraSpec?: WeaponLevelSpec;
   ultraBlueprintId?: ShopItemId;
+  /** If set, weapon only appears in battle upgrade drafts after purchasing this Shop item. */
+  shopUnlockId?: ShopItemId;
+  /** Optional AI heroine tribute tag (e.g. 'DeepSeek', 'Kimi', 'Grok'). */
+  referenceAi?: string;
+  /** Optional custom VFX texture key under public/vfx/ */
+  vfxSpriteKey?: string;
   statusEffect?: StatusEffectKind;
   synergyPassive?: PassiveId;
   evolvedName?: LocalizedText;
+}
+
+export interface FusionRecipeDef {
+  id: FusionId;
+  weaponA: WeaponId;
+  weaponB: WeaponId;
+  shopItemId: ShopItemId;
+  requiredAccountLevel: number;
+  name: LocalizedText;
+  summary: LocalizedText;
+  icon: string;
+  color: string;
+  accentColor: string;
+  spec: WeaponLevelSpec;
 }
 
 export interface PassiveDef {
@@ -420,6 +494,34 @@ export interface StageProgress {
   endlessBestKills: number;
 }
 
+export interface DailyQuestProgress {
+  id: string;
+  dateKey: string; // local YYYY-MM-DD
+  progress: number;
+  target: number;
+  rewardKeys: number;
+  claimed: boolean;
+}
+
+export interface GachaSaveState {
+  keys: number;
+  /** Duplicate star breakthroughs per character (0 = unlocked base, max 5 = ★★★★★) */
+  characterStars: Partial<Record<CharacterId, number>>;
+  totalPulls: number;
+  /** Stages whose first-clear +10 keys reward has already been granted */
+  claimedFirstClearKeyStages: StageId[];
+  dailyQuestDate: string; // local YYYY-MM-DD
+  dailyQuests: DailyQuestProgress[];
+}
+
+export interface GachaPullResult {
+  characterId: CharacterId;
+  outcome: 'unlocked' | 'star_up' | 'max_star_gold';
+  starsBefore: number;
+  starsAfter: number;
+  goldConverted: number;
+}
+
 export interface SaveData {
   version: number;
   updatedAt: number;
@@ -436,6 +538,8 @@ export interface SaveData {
   shop?: ShopSaveState;
   /** Persistent Account Level & XP for level-gated unlock meter. */
   account?: AccountProgress;
+  /** Free-key AI Heroine Gacha, 5-star breakthroughs, first-clear keys & Daily Quests. */
+  gacha?: GachaSaveState;
   unlockedCharacters: CharacterId[];
   settings: {
     locale: Locale;
@@ -455,12 +559,15 @@ export interface UpgradeChoice {
     | 'weapon_new'
     | 'weapon_upgrade'
     | 'weapon_ultra'
+    | 'weapon_fusion'
     | 'passive_new'
     | 'passive_upgrade'
     | 'endrun_flat_stat'
     | 'consumable_heal'
     | 'consumable_gold';
   weaponId?: WeaponId;
+  partnerWeaponId?: WeaponId;
+  fusionId?: FusionId;
   passiveId?: PassiveId;
   nextLevel?: number;
   flatStatKind?: FlatStatKind;
@@ -487,6 +594,8 @@ export interface ActiveWeaponSlot {
   id: WeaponId;
   level: number;
   isUltra?: boolean;
+  isFusion?: boolean;
+  fusionId?: FusionId;
 }
 
 export interface ActivePassiveSlot {
@@ -655,6 +764,8 @@ export interface RunResult {
   accountXpEarned?: number;
   accountLevelBefore?: number;
   accountLevelAfter?: number;
+  keysEarned?: number;
+  firstClearKeyReward?: boolean;
   weapons: ActiveWeaponSlot[];
   passives: ActivePassiveSlot[];
 }

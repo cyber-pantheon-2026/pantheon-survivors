@@ -16,7 +16,12 @@ import {
   GEAR_SLOT_LABELS,
   GEAR_SLOT_ORDER,
 } from '../data/battlefieldGear';
-import { PASSIVES, WEAPONS } from '../data/weapons';
+import {
+  FUSION_RECIPES,
+  FUSION_RECIPE_LIST,
+  PASSIVES,
+  WEAPONS,
+} from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
@@ -388,20 +393,41 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                 <div className="build-chips">
                   {weapons.map((slot) => {
                     const def = WEAPONS[slot.id];
+                    const fusion =
+                      slot.isFusion && slot.fusionId ? FUSION_RECIPES[slot.fusionId] : undefined;
+                    const isFusion = Boolean(fusion);
                     const isUltra = Boolean(slot.isUltra);
                     return (
                       <span
                         key={slot.id}
-                        className={`build-chip ${isUltra ? 'build-chip--ultra' : ''}`}
+                        className={`build-chip ${
+                          isFusion
+                            ? 'build-chip--ultra build-chip--fusion'
+                            : isUltra
+                              ? 'build-chip--ultra'
+                              : ''
+                        }`}
+                        style={
+                          isFusion
+                            ? {
+                                borderColor: 'rgba(251, 113, 133, 0.9)',
+                                background:
+                                  'linear-gradient(135deg, rgba(159, 18, 57, 0.55), rgba(180, 83, 9, 0.45))',
+                                boxShadow: '0 0 12px rgba(251, 113, 133, 0.38)',
+                              }
+                            : undefined
+                        }
                       >
-                        <span>{def?.icon ?? '✦'}</span>
+                        <span>{fusion?.icon ?? def?.icon ?? '✦'}</span>
                         <span>
-                          {def
-                            ? pick(isUltra && def.evolvedName ? def.evolvedName : def.name)
-                            : slot.id}
+                          {fusion
+                            ? pick(fusion.name)
+                            : def
+                              ? pick(isUltra && def.evolvedName ? def.evolvedName : def.name)
+                              : slot.id}
                         </span>
                         <span className="build-chip__lv">
-                          {isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
+                          {isFusion ? '★ FUSION' : isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
                         </span>
                       </span>
                     );
@@ -557,7 +583,10 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                   : undefined;
                 const blueprintUnlocked = weapon.ultraBlueprintId
                   ? ownedShopIds.includes(weapon.ultraBlueprintId)
-                  : true;
+                  : weapon.shopUnlockId
+                    ? ownedShopIds.includes(weapon.shopUnlockId)
+                    : true;
+                const isFused = Boolean(ownedWeapon?.isFusion);
                 const isEvolved = Boolean(ownedWeapon?.isUltra);
                 const isReady =
                   !isEvolved &&
@@ -574,7 +603,13 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                       : 'ultra-recipe-row--locked';
 
                 let statusBadge: string;
-                if (isEvolved) {
+                if (isFused) {
+                  statusBadge = pick({
+                    'zh-TW': '★ 已融合 FUSION',
+                    en: '★ FUSED',
+                    ja: '★ 融合済み',
+                  });
+                } else if (isEvolved) {
                   statusBadge = pick({
                     'zh-TW': '★ 已超限',
                     en: '★ EVOLVED',
@@ -655,6 +690,153 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                     </div>
 
                     <span className="ultra-recipe-row__badge">{statusBadge}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Section 4: Dual-ULTRA Fusion Recipes */}
+          <section className="tab-inspector__section tab-inspector__section--recipes" style={{ marginTop: '0.85rem' }}>
+            <div className="tab-inspector__section-head">
+              <h3 className="tab-inspector__section-title">
+                🔥{' '}
+                {pick({
+                  'zh-TW': `雙ULTRA 終極融合配方 (${FUSION_RECIPE_LIST.filter((r) => ownedShopIds.includes(r.shopItemId)).length}/${FUSION_RECIPE_LIST.length})`,
+                  en: `Dual-ULTRA Fusion Recipes (${FUSION_RECIPE_LIST.filter((r) => ownedShopIds.includes(r.shopItemId)).length}/${FUSION_RECIPE_LIST.length})`,
+                  ja: `双ULTRA 究極融合レシピ (${FUSION_RECIPE_LIST.filter((r) => ownedShopIds.includes(r.shopItemId)).length}/${FUSION_RECIPE_LIST.length})`,
+                })}
+              </h3>
+              <span className="tab-inspector__section-meta">
+                {pick({
+                  'zh-TW': '雙武器皆 ULTRA + 商店融合秘典 → 融合並空出 1 武器欄',
+                  en: 'Both ULTRA + Shop Fusion Recipe → Merges & frees 1 slot',
+                  ja: '両武器 ULTRA + 融合秘典 → 合体＆武器枠+1解放',
+                })}
+              </span>
+            </div>
+
+            <div className="ultra-recipe-grid">
+              {FUSION_RECIPE_LIST.map((recipe) => {
+                const defA = WEAPONS[recipe.weaponA];
+                const defB = WEAPONS[recipe.weaponB];
+                const slotA = weaponMap.get(recipe.weaponA);
+                const slotB = weaponMap.get(recipe.weaponB);
+                const recipeUnlocked = ownedShopIds.includes(recipe.shopItemId);
+                const isFused = weapons.some((w) => w.fusionId === recipe.id);
+                const isReady =
+                  !isFused &&
+                  recipeUnlocked &&
+                  Boolean(slotA?.isUltra && !slotA.isFusion) &&
+                  Boolean(slotB?.isUltra && !slotB.isFusion);
+
+                const rowStateClass = isFused
+                  ? 'ultra-recipe-row--evolved'
+                  : isReady
+                    ? 'ultra-recipe-row--ready'
+                    : recipeUnlocked
+                      ? 'ultra-recipe-row--unlocked'
+                      : 'ultra-recipe-row--locked';
+
+                let fusionBadge: string;
+                if (isFused) {
+                  fusionBadge = pick({
+                    'zh-TW': '★ 已融合 FUSION',
+                    en: '★ FUSED',
+                    ja: '★ 融合済み',
+                  });
+                } else if (isReady) {
+                  fusionBadge = pick({
+                    'zh-TW': '🔥 可立即融合！',
+                    en: '🔥 READY TO FUSE!',
+                    ja: '🔥 融合可能！',
+                  });
+                } else if (recipeUnlocked) {
+                  fusionBadge = pick({
+                    'zh-TW': '🔓 秘典已解鎖',
+                    en: '🔓 Recipe Unlocked',
+                    ja: '🔓 秘典解放済',
+                  });
+                } else {
+                  fusionBadge = pick({
+                    'zh-TW': `🔒 商店解鎖 (LV ${recipe.requiredAccountLevel})`,
+                    en: `🔒 Shop Unlock (LV ${recipe.requiredAccountLevel})`,
+                    ja: `🔒 ショップ解放 (LV ${recipe.requiredAccountLevel})`,
+                  });
+                }
+
+                return (
+                  <div
+                    key={recipe.id}
+                    className={`ultra-recipe-row ${rowStateClass}`}
+                    style={
+                      {
+                        '--recipe-accent': recipe.color,
+                        ...(isFused || isReady
+                          ? {
+                              borderColor: 'rgba(251, 113, 133, 0.85)',
+                              boxShadow: '0 0 12px rgba(251, 113, 133, 0.25)',
+                            }
+                          : {}),
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div className="ultra-recipe-row__formula">
+                      <span
+                        className={`ultra-recipe-node ${
+                          slotA?.isUltra || isFused ? 'ultra-recipe-node--owned' : ''
+                        }`}
+                      >
+                        <span className="ultra-recipe-node__icon" aria-hidden="true">
+                          {defA?.icon ?? '✦'}
+                        </span>
+                        <span className="ultra-recipe-node__name">
+                          {defA ? pick(defA.name) : recipe.weaponA}
+                        </span>
+                        {(slotA || isFused) && (
+                          <span className="ultra-recipe-node__lv">
+                            {isFused || slotA?.isUltra ? '★' : `Lv.${slotA?.level}`}
+                          </span>
+                        )}
+                      </span>
+
+                      <span className="ultra-recipe-row__op" aria-hidden="true">
+                        +
+                      </span>
+
+                      <span
+                        className={`ultra-recipe-node ${
+                          slotB?.isUltra || isFused ? 'ultra-recipe-node--owned' : ''
+                        }`}
+                      >
+                        <span className="ultra-recipe-node__icon" aria-hidden="true">
+                          {defB?.icon ?? '✦'}
+                        </span>
+                        <span className="ultra-recipe-node__name">
+                          {defB ? pick(defB.name) : recipe.weaponB}
+                        </span>
+                        {(slotB || isFused) && (
+                          <span className="ultra-recipe-node__lv">
+                            {isFused || slotB?.isUltra ? '★' : `Lv.${slotB?.level}`}
+                          </span>
+                        )}
+                      </span>
+
+                      <span className="ultra-recipe-row__op ultra-recipe-row__op--arrow" aria-hidden="true">
+                        →
+                      </span>
+
+                      <span
+                        className="ultra-recipe-node ultra-recipe-node--ultra"
+                        style={{ color: '#fda4af' }}
+                      >
+                        <span className="ultra-recipe-node__name">
+                          {recipe.icon} {pick(recipe.name)}
+                        </span>
+                      </span>
+                    </div>
+
+                    <span className="ultra-recipe-row__badge">{fusionBadge}</span>
                   </div>
                 );
               })}

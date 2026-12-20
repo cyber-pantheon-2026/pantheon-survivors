@@ -1,9 +1,17 @@
 import { getStageGoldScale } from '../data/account';
 import { rollBossLootOffer } from '../data/battlefieldGear';
+import { GACHA_FIRST_CLEAR_KEYS, getCharacterStarBonus } from '../data/gacha';
 import { computeShopBonuses, type ShopBonuses } from '../data/shop';
 import { ENEMY_ARCHETYPES } from '../data/stages';
 import { computeTalentBonuses, type ComputedTalentBonuses } from '../data/talents';
-import { PASSIVES, PASSIVE_LIST, WEAPONS, WEAPON_LIST } from '../data/weapons';
+import {
+  FUSION_RECIPES,
+  FUSION_RECIPE_LIST,
+  PASSIVES,
+  PASSIVE_LIST,
+  WEAPONS,
+  WEAPON_LIST,
+} from '../data/weapons';
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import {
@@ -33,6 +41,7 @@ import {
   type EnemyProjectileEntity,
   type EngineWorldState,
   type FlatStatKind,
+  type FusionRecipeDef,
   type GameEngineOptions,
   type GameEventDef,
   type GameSpeedMultiplier,
@@ -969,6 +978,30 @@ export class GameEngine {
     window.removeEventListener('pointermove', this.handlePointerMoveBound);
     window.removeEventListener('pointerup', this.handlePointerUpBound);
     window.removeEventListener('pointercancel', this.handlePointerUpBound);
+
+    // Aggressively release all entity arrays, scratch buffers & directors so returning
+    // to Lobby leaves zero lingering memory or tick overhead.
+    this.enemies.length = 0;
+    this.pickups.length = 0;
+    this.projectiles.length = 0;
+    this.enemyProjectiles.length = 0;
+    this.effects.length = 0;
+    this.pendingEffects.length = 0;
+    this.orbitals.length = 0;
+    this.props.length = 0;
+    this.scratchA.length = 0;
+    this.scratchB.length = 0;
+    this.targetsOut.length = 0;
+    this.targetsScore.length = 0;
+    this.trailPointPool.length = 0;
+    this.gemGrid.clear();
+    this.weaponCooldowns.clear();
+    this.keysDown.clear();
+    this.damageAuditLog.length = 0;
+    this.bossDirector.clear();
+    this.telegraphs.clear();
+    this.eventDirector.clear();
+    this.hazardDirector.clear();
   }
 
   public setPaused(paused: boolean): void {
@@ -1737,6 +1770,35 @@ export class GameEngine {
           3.2
         );
       }
+    } else if (
+      choice.kind === 'weapon_fusion' &&
+      choice.weaponId &&
+      choice.partnerWeaponId &&
+      choice.fusionId
+    ) {
+      const slotA = this.weapons.find((w) => w.id === choice.weaponId);
+      const slotBIdx = this.weapons.findIndex((w) => w.id === choice.partnerWeaponId);
+      const recipe = FUSION_RECIPES[choice.fusionId];
+      if (slotA && slotBIdx >= 0 && recipe && !slotA.isFusion) {
+        slotA.level = 6;
+        slotA.isUltra = true;
+        slotA.isFusion = true;
+        slotA.fusionId = recipe.id;
+        this.weapons.splice(slotBIdx, 1);
+        this.weaponCooldowns.delete(choice.partnerWeaponId);
+        this.weaponCooldowns.set(slotA.id, 0.08);
+        soundEngine.playLevelUp();
+        this.triggerScreenFlash('#f43f5e', 0.42);
+        this.addCameraShake(11);
+        this.showBanner(
+          L(
+            `★ 雙ULTRA 終極融合：${recipe.name['zh-TW']}！（空出 1 武器欄）`,
+            `★ DUAL-ULTRA FUSION: ${recipe.name.en}! (+1 Free Weapon Slot)`,
+            `★ 双ULTRA 究極融合：${recipe.name.ja}！（武器枠 +1 解放）`
+          ),
+          3.8
+        );
+      }
     } else if (choice.kind === 'passive_new' && choice.passiveId) {
       if (this.passives.length < this.passiveSlots && !this.passives.some((p) => p.id === choice.passiveId)) {
         this.passives.push({ id: choice.passiveId, level: 1 });
@@ -1808,9 +1870,17 @@ export class GameEngine {
 
     if (this.heldChoice) {
       const sameId = this.heldChoice.id === choice.id;
-      const sameWeapon = Boolean(choice.weaponId && this.heldChoice.weaponId === choice.weaponId);
+      const sameWeapon = Boolean(
+        choice.weaponId &&
+          (this.heldChoice.weaponId === choice.weaponId ||
+            this.heldChoice.partnerWeaponId === choice.weaponId ||
+            (choice.partnerWeaponId &&
+              (this.heldChoice.weaponId === choice.partnerWeaponId ||
+                this.heldChoice.partnerWeaponId === choice.partnerWeaponId)))
+      );
+      const sameFusion = Boolean(choice.fusionId && this.heldChoice.fusionId === choice.fusionId);
       const samePassive = Boolean(choice.passiveId && this.heldChoice.passiveId === choice.passiveId);
-      if (sameId || sameWeapon || samePassive) {
+      if (sameId || sameWeapon || sameFusion || samePassive) {
         this.heldChoice = null;
       }
     }
@@ -1912,6 +1982,9 @@ export class GameEngine {
   }
 
   private getWeaponSpec(slot: ActiveWeaponSlot): WeaponLevelSpec {
+    if (slot.isFusion && slot.fusionId && FUSION_RECIPES[slot.fusionId]) {
+      return FUSION_RECIPES[slot.fusionId].spec;
+    }
     const def = WEAPONS[slot.id];
     if (slot.isUltra && def.ultraSpec) {
       return def.ultraSpec;
@@ -1922,23 +1995,37 @@ export class GameEngine {
   private onBuildChanged(): void {
     this.statsCache = null;
     const stats = this.computeStats();
-    const slot = this.weapons.find((w) => w.id === 'saintess_sanctuary');
+    const auraSlot = this.weapons.find((w) => WEAPONS[w.id]?.kind === 'radiant_aura');
     const a = this.sanctuaryAura;
-    if (slot) {
-      const def = WEAPONS.saintess_sanctuary;
-      const spec = this.getWeaponSpec(slot);
+    if (auraSlot) {
+      const def = WEAPONS[auraSlot.id];
+      const spec = this.getWeaponSpec(auraSlot);
+      const fusionRecipe =
+        auraSlot.isFusion && auraSlot.fusionId ? FUSION_RECIPES[auraSlot.fusionId] : undefined;
       a.active = true;
       a.radius = 112 * spec.area * stats.areaMul;
-      a.color = slot.isUltra ? '#fde047' : def.color;
-      a.accent = slot.isUltra ? '#ffffff' : def.accentColor;
+      a.color = fusionRecipe
+        ? fusionRecipe.color
+        : auraSlot.isUltra
+          ? '#fde047'
+          : def.color;
+      a.accent = fusionRecipe
+        ? fusionRecipe.accentColor
+        : auraSlot.isUltra
+          ? '#ffffff'
+          : def.accentColor;
     } else {
       a.active = false;
       a.radius = 0;
     }
 
-    const aegisSlot = this.weapons.find((w) => w.id === 'aegis_mirrors');
+    const aegisSlot = this.weapons.find((w) => WEAPONS[w.id]?.kind === 'aegis_shield');
     if (aegisSlot) {
-      const maxShields = aegisSlot.isUltra ? 4 : Math.min(3, 1 + Math.floor(aegisSlot.level / 2));
+      const maxShields = aegisSlot.isFusion
+        ? 5
+        : aegisSlot.isUltra
+          ? 4
+          : Math.min(3, 1 + Math.floor(aegisSlot.level / 2));
       if (this.shieldCharges === 0 && this.shieldRechargeTimer <= 0) {
         this.shieldCharges = 1;
         this.shieldRechargeTimer = Math.max(3.5, 8.5 - aegisSlot.level * 0.7);
@@ -2049,21 +2136,40 @@ export class GameEngine {
     const ocMoveMul = ocActive ? 1.22 : 1;
     const ocCrit = ocActive ? 0.25 : 0;
 
+    // Character Gacha 0–5★ Breakthrough Bonuses (+6% HP/Might, +3% Speed/Area per star)
+    const starBonus = getCharacterStarBonus(
+      this.save.gacha?.characterStars?.[this.character.id]
+    );
+
     this.statsCache = {
       maxHp:
-        Math.round((base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) * (1 + passiveMaxHpMul)) +
+        Math.round(
+          (base.maxHp + this.talentBonuses.maxHp + this.bonusMaxHp) *
+            (1 + passiveMaxHpMul) *
+            starBonus.maxHpMul
+        ) +
         this.flatMaxHp +
         gearMaxHp,
       flatAttack: this.flatAttack + gearFlatAttack + talentFlatAttack + ocFlatAtk,
       moveSpeed:
-        (base.moveSpeed * (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) * frenzyMoveMul +
+        (base.moveSpeed *
+          (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) *
+          starBonus.speedMul *
+          frenzyMoveMul +
           this.flatSpeed +
           gearMoveSpeed) *
         ocMoveMul,
-      mightMul: base.might + this.talentBonuses.mightMul + passiveMight + this.bonusMight + gearMightMul + ocMight,
+      mightMul:
+        (base.might +
+          this.talentBonuses.mightMul +
+          passiveMight +
+          this.bonusMight +
+          gearMightMul +
+          ocMight) *
+        starBonus.mightMul,
       armor: base.armor + this.talentBonuses.armor + this.flatArmor + gearArmor,
       cooldownMul: Math.max(0.15, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul * ocCdMul),
-      areaMul: base.areaMul + passiveAreaMul + talentAreaMul + gearAreaMul,
+      areaMul: (base.areaMul + passiveAreaMul + talentAreaMul + gearAreaMul) * starBonus.areaMul,
       pickupRadius:
         base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul +
         this.flatPickup +
@@ -2113,6 +2219,9 @@ export class GameEngine {
   }
 
   private choiceKey(c: UpgradeChoice): string {
+    if (c.kind === 'weapon_fusion') {
+      return `weapon_fusion:${c.fusionId ?? c.id}`;
+    }
     if (c.kind === 'weapon_new' || c.kind === 'weapon_upgrade' || c.kind === 'weapon_ultra') {
       return `${c.kind}:${c.weaponId ?? c.id}`;
     }
@@ -2133,6 +2242,36 @@ export class GameEngine {
     }
 
     const candidates: WeightedCandidate[] = [];
+
+    // Highest priority: Dual-ULTRA Fusion Evolution when both ULTRA weapons & Shop Recipe are owned
+    for (const recipe of FUSION_RECIPE_LIST) {
+      if (!this.shopBonuses.unlockedFusions?.has(recipe.id)) continue;
+      if (this.weapons.some((w) => w.fusionId === recipe.id)) continue;
+      const slotA = this.weapons.find(
+        (w) => w.id === recipe.weaponA && Boolean(w.isUltra) && !w.isFusion
+      );
+      const slotB = this.weapons.find(
+        (w) => w.id === recipe.weaponB && Boolean(w.isUltra) && !w.isFusion
+      );
+      if (!slotA || !slotB) continue;
+      candidates.push({
+        weight: 22.0,
+        isWeapon: true,
+        choice: {
+          id: `w_fusion_${recipe.id}`,
+          kind: 'weapon_fusion',
+          weaponId: recipe.weaponA,
+          partnerWeaponId: recipe.weaponB,
+          fusionId: recipe.id,
+          nextLevel: 8,
+          title: recipe.name,
+          description: recipe.spec.description,
+          badge: L('★ 雙ULTRA 終極融合', '★ DUAL-ULTRA FUSION', '★ 双ULTRA 究極融合'),
+          icon: recipe.icon,
+          accentColor: '#fb7185',
+        },
+      });
+    }
 
     for (const slot of this.weapons) {
       const def = WEAPONS[slot.id];
@@ -2191,6 +2330,7 @@ export class GameEngine {
     if (this.weapons.length < this.weaponSlots) {
       for (const def of WEAPON_LIST) {
         if (this.weapons.some((w) => w.id === def.id)) continue;
+        if (def.shopUnlockId && !this.shopBonuses.unlockedSkills?.has(def.id)) continue;
         candidates.push({
           weight: 2.0,
           isWeapon: true,
@@ -2272,7 +2412,11 @@ export class GameEngine {
     if (this.heldChoice) {
       const held = this.heldChoice;
       let matchedIdx = pool.findIndex((c) => c.choice.id === held.id);
-      if (matchedIdx < 0 && held.weaponId) {
+      if (matchedIdx < 0 && held.kind === 'weapon_fusion' && held.fusionId) {
+        matchedIdx = pool.findIndex(
+          (c) => c.choice.kind === 'weapon_fusion' && c.choice.fusionId === held.fusionId
+        );
+      } else if (matchedIdx < 0 && held.weaponId) {
         if (held.kind === 'weapon_ultra') {
           matchedIdx = pool.findIndex(
             (c) => c.choice.kind === 'weapon_ultra' && c.choice.weaponId === held.weaponId
@@ -2321,8 +2465,26 @@ export class GameEngine {
 
     const hasWeaponPicked = () =>
       picked.some(
-        (c) => c.kind === 'weapon_new' || c.kind === 'weapon_upgrade' || c.kind === 'weapon_ultra'
+        (c) =>
+          c.kind === 'weapon_new' ||
+          c.kind === 'weapon_upgrade' ||
+          c.kind === 'weapon_ultra' ||
+          c.kind === 'weapon_fusion'
       );
+
+    // Always surface an available Dual-ULTRA Fusion immediately as a top-priority choice
+    if (picked.length < 3 && !picked.some((c) => c.kind === 'weapon_fusion')) {
+      const fusionPool = pool.filter((c) => c.choice.kind === 'weapon_fusion');
+      if (fusionPool.length > 0) {
+        const chosen = pickFromSubPool(fusionPool);
+        const card: UpgradeChoice = { ...chosen.choice, isHeld: false };
+        picked.push(card);
+        pickedKeys.add(card.id);
+        pickedKeys.add(this.choiceKey(card));
+        const idx = pool.indexOf(chosen);
+        if (idx >= 0) pool.splice(idx, 1);
+      }
+    }
 
     if (picked.length < 3 && !hasWeaponPicked()) {
       const weaponPool = pool.filter((c) => c.isWeapon);
@@ -3536,18 +3698,20 @@ export class GameEngine {
       if (!def) continue;
       const spec = this.getWeaponSpec(slot);
       const isUltra = Boolean(slot.isUltra);
+      const fusionRecipe =
+        slot.isFusion && slot.fusionId ? FUSION_RECIPES[slot.fusionId] : undefined;
 
-      if (def.id === 'twin_star_orbit') {
+      if (def.kind === 'orbital_and_bolt' && !hasOrbit) {
         hasOrbit = true;
         this.updateTwinStarOrbitals(dt, def, spec, slot.level, stats, isUltra);
-      } else if (def.id === 'saintess_sanctuary') {
+      } else if (def.kind === 'radiant_aura' && !hasSanctuary) {
         hasSanctuary = true;
         this.updateSaintessSanctuaryAura(dt, def, spec, stats, isUltra);
       }
 
       const cd = (this.weaponCooldowns.get(slot.id) ?? 0) - dt;
       if (cd <= 0) {
-        this.fireWeapon(def, spec, slot.level, stats, isUltra);
+        this.fireWeapon(def, spec, slot.level, stats, isUltra, fusionRecipe);
         this.weaponCooldowns.set(slot.id, Math.max(0.14, spec.cooldown * stats.cooldownMul));
       } else {
         this.weaponCooldowns.set(slot.id, cd);
@@ -3763,12 +3927,29 @@ export class GameEngine {
     spec: WeaponLevelSpec,
     level: number,
     stats: EffectiveStats,
-    isUltra = false
+    isUltra = false,
+    fusionRecipe?: FusionRecipeDef
   ): void {
+    // Dual-ULTRA Fusion fires both primary weapon AND a bonus secondary burst from partner weaponB!
+    if (fusionRecipe) {
+      const partnerDef = WEAPONS[fusionRecipe.weaponB];
+      if (partnerDef && partnerDef.id !== def.id) {
+        const partnerBase =
+          partnerDef.ultraSpec ?? partnerDef.levels[partnerDef.levels.length - 1];
+        const partnerSpec: WeaponLevelSpec = {
+          ...partnerBase,
+          damage: Math.max(partnerBase.damage, Math.round(spec.damage * 0.72)),
+          count: Math.max(2, Math.min(partnerBase.count + 2, Math.round(spec.count * 0.8))),
+          area: Math.max(partnerBase.area, spec.area * 0.92),
+        };
+        this.fireWeapon(partnerDef, partnerSpec, 6, stats, true, undefined);
+      }
+    }
+
     const dmg = Math.max(1, Math.round((spec.damage + stats.flatAttack) * this.getWeaponDamageMul(def, stats)));
     const count = Math.max(1, spec.count + stats.projectileBonus);
     const areaScale = spec.area * stats.areaMul * (isUltra ? 1.1 : 1);
-    const accent = isUltra ? '#fde047' : def.accentColor;
+    const accent = fusionRecipe ? fusionRecipe.accentColor : isUltra ? '#fde047' : def.accentColor;
 
     const sfxKind: WeaponKind =
       def.kind === 'frost_nova'
@@ -5419,7 +5600,7 @@ export class GameEngine {
     if (this.callbacks.onBossLootOffer && !this.stress && isGearRoll) {
       const isBossChest = chestId.startsWith('chest_boss_') || def.id.startsWith('chest_boss_');
       const bonusGold = Math.round(
-        (isBossChest ? 45 + this.stage.index * 15 : 28 + this.stage.index * 12) * stats.goldGainMul
+        (isBossChest ? 45 + this.stage.index * 15 : 28 + this.stage.index * 12) * 0.48 * stats.goldGainMul
       );
       const sourceName = isBossChest ? this.lastDefeatedBossName ?? def.name : def.name;
       const offer = rollBossLootOffer(
@@ -5823,9 +6004,16 @@ export class GameEngine {
     }
 
     const isEndless = this.mode === 'endless';
-    const clearBonusBase = this.content.campaign.clearGoldBonus ?? this.stage.clearGoldBonus;
+    const clearBonusBase = Math.round(
+      (this.content.campaign.clearGoldBonus ?? this.stage.clearGoldBonus) * 0.48
+    );
     const stageClearBonus = victory && !isEndless ? clearBonusBase : 0;
     const totalGoldEarned = this.goldCollected + stageClearBonus + this.milestoneBonus;
+
+    const claimedFirstClearKeys = this.save.gacha?.claimedFirstClearKeyStages ?? [];
+    const firstClearKeyReward =
+      victory && !isEndless && !claimedFirstClearKeys.includes(this.stage.id);
+    const keysEarned = firstClearKeyReward ? GACHA_FIRST_CLEAR_KEYS : 0;
 
     let newRecord = false;
     const prog = this.save.stageProgress?.[this.stage.id];
@@ -5854,6 +6042,8 @@ export class GameEngine {
       milestoneBonus: this.milestoneBonus,
       totalGoldEarned,
       newRecord,
+      keysEarned,
+      firstClearKeyReward,
       weapons: this.weapons.map((w) => ({ ...w })),
       passives: this.passives.map((p) => ({ ...p })),
     });

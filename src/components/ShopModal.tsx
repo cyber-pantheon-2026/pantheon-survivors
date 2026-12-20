@@ -9,7 +9,7 @@ import type {
 } from '../types/game';
 import { GAME_SPEED_TIERS } from '../types/game';
 import { SHOP_ITEMS, getShopItemCost, getShopItemRank } from '../data/shop';
-import { PASSIVES, WEAPONS } from '../data/weapons';
+import { FUSION_RECIPES, PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
@@ -25,7 +25,23 @@ type ShopFilterTab = 'all' | ShopCategory;
 
 const FILTER_TABS: Array<{ id: ShopFilterTab; label: LocalizedText }> = [
   { id: 'all', label: { 'zh-TW': '全部', en: 'All', ja: 'すべて' } },
-  { id: 'ultra', label: { 'zh-TW': '超限藍圖', en: 'Ultra', ja: 'ULTRA設計図' } },
+  {
+    id: 'skill',
+    label: {
+      'zh-TW': '⚡ 新技能 (2,000G+)',
+      en: '⚡ New Skills (2,000G+)',
+      ja: '⚡ 新スキル (2,000G+)',
+    },
+  },
+  {
+    id: 'fusion',
+    label: {
+      'zh-TW': '🔥 融合秘典 (6,000G+)',
+      en: '🔥 Fusion Tomes (6,000G+)',
+      ja: '🔥 融合秘典 (6,000G+)',
+    },
+  },
+  { id: 'ultra', label: { 'zh-TW': '★ 超限藍圖', en: '★ Ultra', ja: '★ ULTRA設計図' } },
   { id: 'relic', label: { 'zh-TW': '聖遺物', en: 'Relics', ja: '聖遺物' } },
   { id: 'armory', label: { 'zh-TW': '軍械專精', en: 'Armory', ja: '武器庫' } },
   { id: 'consumable', label: { 'zh-TW': '戰備道具', en: 'Consumables', ja: '消耗品' } },
@@ -34,6 +50,8 @@ const FILTER_TABS: Array<{ id: ShopFilterTab; label: LocalizedText }> = [
 
 const CATEGORY_LABELS: Record<ShopCategory, LocalizedText> = {
   relic: { 'zh-TW': '永久聖遺物', en: 'Relic', ja: '聖遺物' },
+  skill: { 'zh-TW': '⚡ AI 娘新技能', en: '⚡ New Skill', ja: '⚡ 新スキル' },
+  fusion: { 'zh-TW': '🔥 雙 ULTRA 融合', en: '🔥 Fusion Tome', ja: '🔥 融合秘典' },
   armory: { 'zh-TW': '武裝專精', en: 'Armory', ja: '武器庫' },
   ultra: { 'zh-TW': '★ 超限藍圖', en: '★ Ultra Blueprint', ja: '★ ULTRA設計図' },
   consumable: { 'zh-TW': '單場戰備', en: 'Consumable', ja: '消耗品' },
@@ -78,6 +96,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const countByTab = useMemo(() => {
     const counts: Record<ShopFilterTab, number> = {
       all: SHOP_ITEMS.length,
+      skill: 0,
+      fusion: 0,
       relic: 0,
       armory: 0,
       ultra: 0,
@@ -85,7 +105,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       modifier: 0,
     };
     for (const item of SHOP_ITEMS) {
-      counts[item.category] += 1;
+      counts[item.category] = (counts[item.category] ?? 0) + 1;
     }
     return counts;
   }, []);
@@ -118,6 +138,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const isConsumable = item.category === 'consumable';
     const isModifier = item.category === 'modifier';
     const isUltra = item.category === 'ultra';
+    const isSkill = item.category === 'skill';
+    const isFusion = item.category === 'fusion';
     const isMultiRank = !isConsumable && item.maxQuantity > 1;
     const currentRank = isMultiRank
       ? getShopItemRank(save.shop, item.id)
@@ -142,6 +164,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const synergyPassive =
       ultraWeapon?.synergyPassive ? PASSIVES[ultraWeapon.synergyPassive] : undefined;
 
+    const skillWeapon =
+      isSkill && item.skillUnlockWeaponId ? WEAPONS[item.skillUnlockWeaponId] : undefined;
+    const skillSynergy =
+      skillWeapon?.synergyPassive ? PASSIVES[skillWeapon.synergyPassive] : undefined;
+
+    const fusionRecipe =
+      isFusion && item.fusionUnlockId ? FUSION_RECIPES[item.fusionUnlockId] : undefined;
+    const fusionWeaponA = fusionRecipe ? WEAPONS[fusionRecipe.weaponA] : undefined;
+    const fusionWeaponB = fusionRecipe ? WEAPONS[fusionRecipe.weaponB] : undefined;
+
     const lockLabel = pick({
       'zh-TW': `需要帳號等級 LV ${reqLevel}`,
       en: `Requires Account LV ${reqLevel}`,
@@ -151,6 +183,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const cardClass = [
       'shop-card',
       isUltra ? 'shop-card--ultra' : '',
+      isSkill ? 'shop-card--skill' : '',
+      isFusion ? 'shop-card--fusion' : '',
       !isConsumable && isMaxRank && !isArmed ? 'shop-card--owned' : '',
       isArmed ? 'shop-card--armed' : '',
       isLevelLocked ? 'shop-card--locked' : '',
@@ -171,11 +205,49 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <div className="shop-card__meta">
             <div className="shop-card__head-row">
               <div className="shop-card__name">{pick(item.name)}</div>
-              <span className={`shop-card__cat ${isUltra ? 'shop-card__cat--ultra' : ''}`}>
+              <span
+                className={`shop-card__cat ${
+                  isUltra
+                    ? 'shop-card__cat--ultra'
+                    : isFusion
+                      ? 'shop-card__cat--fusion'
+                      : isSkill
+                        ? 'shop-card__cat--skill'
+                        : ''
+                }`}
+              >
                 {pick(CATEGORY_LABELS[item.category])}
               </span>
             </div>
             <span className="shop-card__effect">{pick(item.effectLabel)}</span>
+
+            {isSkill && skillWeapon && (
+              <div className="shop-card__ultra-req">
+                {skillWeapon.referenceAi && (
+                  <span className="shop-card__ultra-pill shop-card__ultra-pill--ai">
+                    ✦ {skillWeapon.referenceAi}
+                  </span>
+                )}
+                {skillSynergy && (
+                  <span className="shop-card__ultra-pill shop-card__ultra-pill--synergy">
+                    {pick({ 'zh-TW': '共鳴：', en: 'Synergy: ', ja: '共鳴：' })}
+                    {skillSynergy.icon} {pick(skillSynergy.name)}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isFusion && fusionRecipe && (
+              <div className="shop-card__ultra-req">
+                <span className="shop-card__ultra-pill shop-card__ultra-pill--fusion">
+                  {fusionWeaponA?.icon} {fusionWeaponA ? pick(fusionWeaponA.name) : fusionRecipe.weaponA} ULTRA
+                </span>
+                <span className="shop-card__fusion-plus">+</span>
+                <span className="shop-card__ultra-pill shop-card__ultra-pill--fusion">
+                  {fusionWeaponB?.icon} {fusionWeaponB ? pick(fusionWeaponB.name) : fusionRecipe.weaponB} ULTRA
+                </span>
+              </div>
+            )}
 
             {isUltra && (
               <div className="shop-card__ultra-req">
@@ -282,6 +354,40 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     en: 'Permanent · Toggleable',
                     ja: '恒久解放・切替可能',
                   })}
+                </span>
+              )
+            ) : isFusion ? (
+              isOwned ? (
+                <span className="status-badge">
+                  🔥 {pick({ 'zh-TW': '已解鎖融合秘典', en: 'FUSION UNLOCKED', ja: '融合解放済' })}
+                </span>
+              ) : (
+                <span>
+                  {pick({
+                    'zh-TW': `帳號 LV ${reqLevel} 可購買`,
+                    en: `Requires Account LV ${reqLevel}`,
+                    ja: `アカウント LV ${reqLevel} で解放`,
+                  })}
+                </span>
+              )
+            ) : isSkill ? (
+              isOwned ? (
+                <span className="status-badge">
+                  ⚡ {pick({ 'zh-TW': '已加入戰場技能池', en: 'IN BATTLE POOL', ja: '戦場プール解放済' })}
+                </span>
+              ) : (
+                <span>
+                  {reqLevel > 1
+                    ? pick({
+                        'zh-TW': `帳號 LV ${reqLevel} 可購買`,
+                        en: `Requires Account LV ${reqLevel}`,
+                        ja: `アカウント LV ${reqLevel} で解放`,
+                      })
+                    : pick({
+                        'zh-TW': '購買後永久加入升級抽池',
+                        en: 'Permanently added to battle draft',
+                        ja: '購入後に戦場抽選プールへ追加',
+                      })}
                 </span>
               )
             ) : isUltra ? (
@@ -408,9 +514,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </h2>
             <p className="modal-header__sub">
               {pick({
-                'zh-TW': '解鎖超限武器藍圖、收藏永久聖遺物與武裝專精，或裝填下場戰備道具',
-                en: 'Unlock Ultra weapon blueprints, acquire permanent relics & masteries, or arm consumables for your next run',
-                ja: 'ULTRA武器設計図・恒久聖遺物・武装熟練を解放し、次の出撃に備えよう',
+                'zh-TW': '解鎖 12 種 AI 娘新技能、8 大雙 ULTRA 融合秘典、超限藍圖與永久聖遺物',
+                en: 'Unlock 12 AI Heroine skills, 8 Dual-ULTRA Fusion tomes, Ultra blueprints, and permanent relics',
+                ja: '12種のAIヒロイン新スキル・8種のデュアルULTRA融合秘典・ULTRA設計図・聖遺物を解放',
               })}
             </p>
           </div>
@@ -461,9 +567,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  className={`shop-tab ${tab.id === 'ultra' ? 'shop-tab--ultra' : ''} ${
-                    active ? 'shop-tab--active' : ''
-                  }`}
+                  className={[
+                    'shop-tab',
+                    tab.id === 'ultra' ? 'shop-tab--ultra' : '',
+                    tab.id === 'skill' ? 'shop-tab--skill' : '',
+                    tab.id === 'fusion' ? 'shop-tab--fusion' : '',
+                    active ? 'shop-tab--active' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   onClick={() => {
                     soundEngine.unlock();
                     soundEngine.playUiClick();

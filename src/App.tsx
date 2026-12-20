@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CharacterId,
+  GachaPullResult,
   Locale,
   RunMode,
   RunResult,
@@ -14,17 +15,22 @@ import { CHARACTER_REGISTRY, getCharacterById } from './data/characters';
 import { getStageById } from './data/stages';
 import { I18nProvider } from './i18n/I18nContext';
 import {
+  claimAllDailyQuests,
+  claimDailyQuest,
   consumeArmedConsumables,
   getAccountProgress,
   getCampaignOrder,
+  getGachaKeys,
   isCampaignUnlocked,
   isModeUnlocked,
   loadSave,
+  performGachaPull,
   persistSave,
   purchaseShopItem,
   purchaseTalent,
   recordRunResult,
   refundAllTalents,
+  syncDailyQuests,
   toggleShopItemEnabled,
 } from './systems/saveManager';
 import { bgmEngine } from './systems/bgmEngine';
@@ -35,6 +41,9 @@ import { TopBar } from './components/TopBar';
 import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen, type RunCompleteOutcome } from './components/GameScreen';
+import { GachaModal } from './components/GachaModal';
+import { GuideModal } from './components/GuideModal';
+import { OptionModal } from './components/OptionModal';
 import { ShopModal } from './components/ShopModal';
 import { TalentShopModal } from './components/TalentShopModal';
 import { SaveModal } from './components/SaveModal';
@@ -48,6 +57,13 @@ function getFrontierStageId(save: SaveData): StageId {
     if (isCampaignUnlocked(save, s.id)) frontier = s.id;
   }
   return frontier;
+}
+
+function getFallbackUnlockedCharacter(save: SaveData): CharacterId {
+  const unlocked = save.unlockedCharacters ?? [];
+  if (unlocked.includes('gemini')) return 'gemini';
+  if (unlocked.length > 0) return unlocked[0];
+  return CHARACTER_REGISTRY[0]?.id ?? 'gemini';
 }
 
 const CLOUD_AUTOSYNC_STORAGE_KEY = 'pantheon_survivors_cloud_autosync';
@@ -71,13 +87,13 @@ function resolveAssetPath(baseUrl: string, rawPath: string): string {
 }
 
 export const App: React.FC = () => {
-  const [save, setSave] = useState<SaveData>(() => loadSave());
+  const [save, setSave] = useState<SaveData>(() => syncDailyQuests(loadSave()));
   const saveRef = useRef<SaveData>(save);
   saveRef.current = save;
 
   const [screen, setScreen] = useState<ScreenMode>('menu');
-  const [selectedCharacterId, setSelectedCharacterId] = useState<CharacterId>(
-    CHARACTER_REGISTRY[0]?.id ?? 'gemini',
+  const [selectedCharacterId, setSelectedCharacterId] = useState<CharacterId>(() =>
+    getFallbackUnlockedCharacter(save),
   );
   const [selectedStageId, setSelectedStageId] = useState<StageId>(() =>
     getFrontierStageId(save),
@@ -88,9 +104,13 @@ export const App: React.FC = () => {
   const [freshUnlocks, setFreshUnlocks] = useState<Set<string>>(() => new Set());
 
   const [accountMeterOpen, setAccountMeterOpen] = useState(false);
+  const [gachaOpen, setGachaOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [optionOpen, setOptionOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [showTalentsModal, setShowTalentsModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
   const [cloudAutoSync, setCloudAutoSync] = useState<boolean>(() => loadCloudAutoSyncPref());
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null);
@@ -108,12 +128,29 @@ export const App: React.FC = () => {
   const [lobbyBgHidden, setLobbyBgHidden] = useState<boolean>(false);
 
   const account = useMemo(() => getAccountProgress(save), [save]);
+  const gachaKeys = useMemo(() => getGachaKeys(save), [save]);
 
   const reduceEffects = Boolean(save.settings.reduceEffects);
   const backgroundRun = Boolean(save.settings.backgroundRun);
   const bgmMuted = Boolean(save.settings.bgmMuted);
   const bgmVolume =
     typeof save.settings.bgmVolume === 'number' ? save.settings.bgmVolume : 0.45;
+
+  const anyModalOpen =
+    accountMeterOpen ||
+    gachaOpen ||
+    guideOpen ||
+    optionOpen ||
+    shopOpen ||
+    showTalentsModal ||
+    showSaveModal;
+
+  // Always ensure selectedCharacterId falls back to an unlocked character ('gemini') if locked
+  useEffect(() => {
+    if (!save.unlockedCharacters.includes(selectedCharacterId)) {
+      setSelectedCharacterId(getFallbackUnlockedCharacter(save));
+    }
+  }, [save, selectedCharacterId]);
 
   // Never leave a locked stage/mode selected (e.g. after importing an older save).
   useEffect(() => {
@@ -127,13 +164,16 @@ export const App: React.FC = () => {
     }
   }, [save, selectedStageId, selectedMode]);
 
-  // Clear reveal flags once the player leaves the setup screen after seeing them,
-  // and resume atmospheric Lobby BGM when returning from gameplay to menu/setup.
+  // Clear reveal flags once the player leaves the setup screen,
+  // sync daily quests when returning to menu/setup, and resume Lobby BGM.
   const prevScreen = useRef<ScreenMode>(screen);
   useEffect(() => {
     const previous = prevScreen.current;
     if (previous === 'setup' && screen !== 'setup' && freshUnlocks.size > 0) {
       setFreshUnlocks(new Set());
+    }
+    if (screen === 'menu' && previous !== 'menu') {
+      setSave((prev) => syncDailyQuests(prev));
     }
     if (screen !== 'playing' && (previous === 'playing' || audioUnlockedRef.current)) {
       bgmEngine.playLobby();
@@ -161,7 +201,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Load optional gothic lobby backdrop via manifest (zero 404s, instant 1-line hot-swap)
+  // Load gothic cathedral lobby backdrop via manifest (supports arena/survivors_lobby_bg.webp)
   useEffect(() => {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     let cancelled = false;
@@ -210,7 +250,7 @@ export const App: React.FC = () => {
   }, [save]);
 
   const handleUpdateSave = useCallback((nextSave: SaveData) => {
-    setSave(nextSave);
+    setSave(syncDailyQuests(nextSave));
   }, []);
 
   const handleChangeLocale = useCallback((locale: Locale) => {
@@ -356,11 +396,45 @@ export const App: React.FC = () => {
     setSave((prev) => consumeArmedConsumables(prev));
   }, []);
 
+  const handleGachaPull = useCallback(
+    (
+      count: 1 | 10,
+    ): { results: GachaPullResult[]; totalGoldConverted: number } | null => {
+      const res = performGachaPull(saveRef.current, count);
+      if (!res) return null;
+      saveRef.current = res.save;
+      setSave(res.save);
+      return {
+        results: res.results,
+        totalGoldConverted: res.totalGoldConverted,
+      };
+    },
+    [],
+  );
+
+  const handleClaimDailyQuest = useCallback((questId: string) => {
+    setSave((prev) => claimDailyQuest(prev, questId).save);
+  }, []);
+
+  const handleClaimAllDailyQuests = useCallback(() => {
+    setSave((prev) => claimAllDailyQuests(prev).save);
+  }, []);
+
   const handleEnterSetup = useCallback((preselectCharacterId?: CharacterId) => {
-    if (preselectCharacterId) {
+    if (
+      preselectCharacterId &&
+      saveRef.current.unlockedCharacters.includes(preselectCharacterId)
+    ) {
       setSelectedCharacterId(preselectCharacterId);
     }
+    setSave((prev) => syncDailyQuests(prev));
     setScreen('setup');
+  }, []);
+
+  const handleSelectCharacter = useCallback((id: CharacterId) => {
+    if (saveRef.current.unlockedCharacters.includes(id)) {
+      setSelectedCharacterId(id);
+    }
   }, []);
 
   const handleSelectStage = useCallback((stageId: StageId, mode: RunMode) => {
@@ -369,12 +443,14 @@ export const App: React.FC = () => {
   }, []);
 
   const handleLaunchRun = useCallback(() => {
-    if (!isModeUnlocked(saveRef.current, selectedStageId, selectedMode)) return;
+    const current = saveRef.current;
+    if (!current.unlockedCharacters.includes(selectedCharacterId)) return;
+    if (!isModeUnlocked(current, selectedStageId, selectedMode)) return;
     soundEngine.unlock();
     bgmEngine.unlock();
     setRunKey((k) => k + 1);
     setScreen('playing');
-  }, [selectedStageId, selectedMode]);
+  }, [selectedCharacterId, selectedStageId, selectedMode]);
 
   const handleRunComplete = useCallback((result: RunResult): RunCompleteOutcome => {
     const outcome = recordRunResult(saveRef.current, result);
@@ -398,14 +474,20 @@ export const App: React.FC = () => {
           }
         });
     }
-    return {
+    const runOutcome: RunCompleteOutcome & {
+      keysEarned?: number;
+      firstClearKeyReward?: boolean;
+    } = {
       isNewRecord: outcome.isNewRecord,
       isNewBestClear: outcome.isNewBestClear,
       unlocks: outcome.unlocks,
       accountXpEarned: outcome.accountXpEarned,
       accountLevelBefore: outcome.accountLevelBefore,
       accountLevelAfter: outcome.accountLevelAfter,
+      keysEarned: outcome.keysEarned,
+      firstClearKeyReward: outcome.firstClearKeyReward,
     };
+    return runOutcome;
   }, []);
 
   const handlePlayAgain = useCallback(() => {
@@ -415,7 +497,6 @@ export const App: React.FC = () => {
     setScreen('playing');
   }, []);
 
-  // "Next Stage" from the result screen: the stage after the current one, once unlocked.
   const nextStageId = useMemo(() => {
     const order = getCampaignOrder();
     const idx = order.findIndex((s) => s.id === selectedStageId);
@@ -445,42 +526,42 @@ export const App: React.FC = () => {
     >
       <div
         className={`app-root ${screen === 'playing' ? 'app-root--playing' : ''} ${
-          reduceEffects ? 'fx-reduced' : ''
-        }`}
+          screen === 'menu' ? 'app-root--title' : ''
+        } ${reduceEffects ? 'fx-reduced' : ''}`}
       >
         {screen !== 'playing' && (
-          <>
-            <div
-              className={`lobby-bg-layer ${screen === 'setup' ? 'lobby-bg-layer--setup' : ''}`}
-              aria-hidden="true"
-            >
-              {lobbyBgUrl && !lobbyBgHidden && (
-                <img
-                  className={`lobby-bg-layer__img ${
-                    lobbyBgLoaded ? 'lobby-bg-layer__img--ready' : ''
-                  }`}
-                  src={lobbyBgUrl}
-                  alt=""
-                  decoding="async"
-                  onLoad={() => setLobbyBgLoaded(true)}
-                  onError={() => setLobbyBgHidden(true)}
-                />
-              )}
-              <div className="lobby-bg-layer__vignette" />
-              <div className="lobby-bg-layer__stars" />
-              <div className="lobby-bg-layer__crest-glow" />
-            </div>
-            <div className="starfield-layer" aria-hidden="true" />
-          </>
+          <div
+            className={`lobby-bg-layer ${screen === 'setup' ? 'lobby-bg-layer--setup' : 'lobby-bg-layer--title'}`}
+            aria-hidden="true"
+          >
+            {lobbyBgUrl && !lobbyBgHidden && (
+              <img
+                className={`lobby-bg-layer__img ${
+                  lobbyBgLoaded ? 'lobby-bg-layer__img--ready' : ''
+                }`}
+                src={lobbyBgUrl}
+                alt=""
+                decoding="async"
+                onLoad={() => setLobbyBgLoaded(true)}
+                onError={() => setLobbyBgHidden(true)}
+              />
+            )}
+            <div className="lobby-bg-layer__vignette" />
+            <div className="lobby-bg-layer__crest-glow" />
+          </div>
         )}
 
-        {screen !== 'playing' && (
+        {/* Ultra-clean minimal top-right Audio/Lang controls on Layer 1 Title Lobby; hidden on Setup (uses Ponkbonk header) & Playing */}
+        {screen === 'menu' && (
           <TopBar
+            minimal
             gold={save.gold}
+            keys={gachaKeys}
             account={account}
             muted={save.settings.muted}
             onGoHome={() => setScreen('menu')}
             onOpenAccountMeter={() => setAccountMeterOpen(true)}
+            onOpenGacha={() => setGachaOpen(true)}
             onOpenShop={() => setShopOpen(true)}
             onOpenTalents={() => setShowTalentsModal(true)}
             onOpenSave={() => setShowSaveModal(true)}
@@ -495,10 +576,12 @@ export const App: React.FC = () => {
               save={save}
               account={account}
               onPlay={handleEnterSetup}
+              onOpenGacha={() => setGachaOpen(true)}
               onOpenAccountMeter={() => setAccountMeterOpen(true)}
               onOpenShop={() => setShopOpen(true)}
               onOpenTalents={() => setShowTalentsModal(true)}
-              onOpenSave={() => setShowSaveModal(true)}
+              onOpenGuide={() => setGuideOpen(true)}
+              onOpenOption={() => setOptionOpen(true)}
             />
           )}
 
@@ -509,9 +592,13 @@ export const App: React.FC = () => {
               selectedStageId={selectedStageId}
               selectedMode={selectedMode}
               freshUnlocks={freshUnlocks}
-              onSelectCharacter={setSelectedCharacterId}
+              hasModalOpen={anyModalOpen}
+              onSelectCharacter={handleSelectCharacter}
               onSelectStage={handleSelectStage}
-              onToggleReduceEffects={handleToggleReduceEffects}
+              onOpenGacha={() => setGachaOpen(true)}
+              onOpenGuide={() => setGuideOpen(true)}
+              onOpenShop={() => setShopOpen(true)}
+              onOpenTalents={() => setShowTalentsModal(true)}
               onLaunch={handleLaunchRun}
               onBack={() => setScreen('menu')}
             />
@@ -553,6 +640,48 @@ export const App: React.FC = () => {
             save={save}
             onOpenShop={() => setShopOpen(true)}
             onClose={() => setAccountMeterOpen(false)}
+          />
+        )}
+
+        {gachaOpen && (
+          <GachaModal
+            save={save}
+            onPull={handleGachaPull}
+            onClaimDailyQuest={handleClaimDailyQuest}
+            onClaimAllDailyQuests={handleClaimAllDailyQuests}
+            onClose={() => setGachaOpen(false)}
+          />
+        )}
+
+        {guideOpen && (
+          <GuideModal
+            save={save}
+            account={account}
+            onOpenShop={() => setShopOpen(true)}
+            onOpenGacha={() => setGachaOpen(true)}
+            onClose={() => setGuideOpen(false)}
+          />
+        )}
+
+        {optionOpen && (
+          <OptionModal
+            locale={save.settings.locale}
+            muted={save.settings.muted}
+            volume={save.settings.volume}
+            bgmMuted={bgmMuted}
+            bgmVolume={bgmVolume}
+            reduceEffects={reduceEffects}
+            backgroundRun={backgroundRun}
+            cloudConnected={Boolean(cloudAccessToken)}
+            onChangeLocale={handleChangeLocale}
+            onToggleMute={handleToggleMute}
+            onChangeVolume={handleChangeVolume}
+            onToggleBgmMute={handleToggleBgmMute}
+            onChangeBgmVolume={handleChangeBgmVolume}
+            onToggleReduceEffects={handleToggleReduceEffects}
+            onToggleBackgroundRun={handleToggleBackgroundRun}
+            onOpenSaveModal={() => setShowSaveModal(true)}
+            onClose={() => setOptionOpen(false)}
           />
         )}
 

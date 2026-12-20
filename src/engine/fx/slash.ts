@@ -84,12 +84,19 @@ export function drawCrescentSlash(ctx: CanvasRenderingContext2D, ef: EffectEntit
   crescentPath(ctx, a0, a1, r, thick * 0.45, 0.82);
   ctx.fill();
 
-  // 3) hot edge — thin additive sliver on the cutting edge only
+  // 3) hot edge — thin additive sliver on the cutting edge only + soft luminous bloom
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = fade;
   ctx.fillStyle = '#fffaf0';
   crescentPath(ctx, a0 + (a1 - a0) * 0.25, a1, r + 1, Math.max(1.5, thick * 0.18), 0.9);
   ctx.fill();
+
+  // Soft additive glow bloom along the leading tip
+  const tipX = Math.cos(a1) * (r - thick * 0.25);
+  const tipY = Math.sin(a1) * (r - thick * 0.25);
+  const tipGlowR = Math.max(18, thick * 1.45);
+  ctx.globalAlpha = 0.55 * fade;
+  ctx.drawImage(getGlowSprite(ef.accentColor || ef.color, 0.22, 64), tipX - tipGlowR, tipY - tipGlowR, tipGlowR * 2, tipGlowR * 2);
 
   // 4) tidal: trailing foam droplets along the inner rim
   if (tidal) {
@@ -170,18 +177,20 @@ export function drawLightning(ctx: CanvasRenderingContext2D, ef: EffectEntity, t
     ctx.lineTo(mid.x + 30 + jit(5), mid.y + 34);
     ctx.stroke();
   }
-  // impact bloom (baked glow sprites) + expanding shock ring
+  // impact bloom (baked glow sprites) + soft additive energy ripple (no harsh stroke border)
   ctx.globalAlpha = alpha * (boltOn ? 0.9 : 0.35);
-  const br = ef.radius * 0.8;
+  const br = ef.radius * 0.85;
   ctx.drawImage(getGlowSprite(ef.color, 0.2, 64), ef.x - br, ef.y - br, br * 2, br * 2);
-  const wr = br * 0.45;
+  const wr = br * 0.48;
   ctx.drawImage(getGlowSprite('#ffffff', 0.3, 64), ef.x - wr, ef.y - wr, wr * 2, wr * 2);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.strokeStyle = ef.accentColor;
-  ctx.globalAlpha = alpha * 0.8;
-  ctx.lineWidth = 2.5 * alpha + 0.5;
-  ctx.beginPath();
-  ctx.ellipse(ef.x, ef.y, ef.radius * (0.3 + 0.9 * ease.outCubic(p)), ef.radius * (0.15 + 0.45 * ease.outCubic(p)), 0, 0, Math.PI * 2);
-  ctx.stroke();
+  const rippleR = ef.radius * (0.35 + 0.85 * ease.outCubic(p));
+  ctx.globalAlpha = alpha * 0.45;
+  ctx.drawImage(
+    getGlowSprite(ef.accentColor || ef.color, 0.15, 64),
+    ef.x - rippleR,
+    ef.y - rippleR * 0.5,
+    rippleR * 2,
+    rippleR
+  );
   ctx.restore();
 }

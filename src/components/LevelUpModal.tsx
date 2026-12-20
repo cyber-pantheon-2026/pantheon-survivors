@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import type { DraftState, UpgradeChoice } from '../types/game';
-import { PASSIVES, WEAPONS } from '../data/weapons';
+import { FUSION_RECIPES, PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
@@ -52,6 +52,9 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
   }, [choices, rerollsLeft, inspectorOpen, onSelect, onReroll]);
 
   const renderLevelProgress = (choice: UpgradeChoice): string | null => {
+    if (choice.kind === 'weapon_fusion') {
+      return '★ ULTRA + ★ ULTRA → ★ FUSION';
+    }
     if (choice.kind === 'weapon_ultra') {
       return 'Lv 6 → ★ ULTRA';
     }
@@ -109,9 +112,15 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
         <div className="tarot-grid">
           {choices.map((choice, idx) => {
             const levelText = renderLevelProgress(choice);
+            const isFusion = choice.kind === 'weapon_fusion';
             const isUltra = choice.kind === 'weapon_ultra';
             const isFlatStat = choice.kind === 'endrun_flat_stat';
             const isHeld = Boolean(choice.isHeld || heldChoiceId === choice.id);
+
+            const fusionRecipe =
+              isFusion && choice.fusionId ? FUSION_RECIPES[choice.fusionId] : undefined;
+            const fusionWeaponA = fusionRecipe ? WEAPONS[fusionRecipe.weaponA] : undefined;
+            const fusionWeaponB = fusionRecipe ? WEAPONS[fusionRecipe.weaponB] : undefined;
 
             const resolvedSynergyId =
               choice.synergyPassiveId ??
@@ -120,6 +129,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
 
             const cardClasses = [
               'tarot-card',
+              isFusion ? 'tarot-card--ultra tarot-card--fusion' : '',
               isUltra ? 'tarot-card--ultra' : '',
               isFlatStat ? 'tarot-card--flat' : '',
               isHeld ? 'tarot-card--held' : '',
@@ -133,7 +143,24 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
                 role="button"
                 tabIndex={0}
                 className={cardClasses}
-                style={{ '--card-accent': isUltra ? '#f6e3ad' : choice.accentColor } as React.CSSProperties}
+                style={
+                  {
+                    '--card-accent': isFusion
+                      ? '#fb7185'
+                      : isUltra
+                        ? '#f6e3ad'
+                        : choice.accentColor,
+                    ...(isFusion
+                      ? {
+                          borderColor: 'rgba(251, 113, 133, 0.95)',
+                          background:
+                            'linear-gradient(160deg, rgba(136, 19, 55, 0.92) 0%, rgba(30, 14, 34, 0.96) 52%, rgba(120, 53, 15, 0.88) 100%)',
+                          boxShadow:
+                            '0 0 28px rgba(244, 63, 94, 0.45), inset 0 0 18px rgba(253, 224, 71, 0.2)',
+                        }
+                      : {}),
+                  } as React.CSSProperties
+                }
                 onClick={() => {
                   soundEngine.playUiClick();
                   onSelect(choice);
@@ -202,20 +229,38 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
                   </button>
                 )}
 
-                <span className="tarot-card__badge">
-                  {isUltra
+                <span
+                  className="tarot-card__badge"
+                  style={
+                    isFusion
+                      ? {
+                          background:
+                            'linear-gradient(90deg, rgba(225, 29, 72, 0.9), rgba(245, 158, 11, 0.9))',
+                          color: '#fffbeb',
+                          borderColor: '#fde047',
+                        }
+                      : undefined
+                  }
+                >
+                  {isFusion
                     ? pick({
-                        'zh-TW': '★ ULTRA 覺醒 ★',
-                        en: '★ ULTRA EVOLUTION ★',
-                        ja: '★ ULTRA 覚醒 ★',
+                        'zh-TW': '★ 雙ULTRA 終極融合 ★',
+                        en: '★ DUAL-ULTRA FUSION ★',
+                        ja: '★ 双ULTRA 究極融合 ★',
                       })
-                    : isFlatStat
+                    : isUltra
                       ? pick({
-                          'zh-TW': '常數強化',
-                          en: 'FLAT STAT',
-                          ja: '定数強化',
+                          'zh-TW': '★ ULTRA 覺醒 ★',
+                          en: '★ ULTRA EVOLUTION ★',
+                          ja: '★ ULTRA 覚醒 ★',
                         })
-                      : pick(choice.badge)}
+                      : isFlatStat
+                        ? pick({
+                            'zh-TW': '常數強化',
+                            en: 'FLAT STAT',
+                            ja: '定数強化',
+                          })
+                        : pick(choice.badge)}
                 </span>
 
                 <div className="tarot-card__icon" aria-hidden="true">
@@ -227,6 +272,29 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
                 {levelText && <span className="tarot-card__level">{levelText}</span>}
 
                 <p className="tarot-card__desc">{pick(choice.description)}</p>
+
+                {isFusion && fusionWeaponA && fusionWeaponB && (
+                  <div
+                    className="tarot-card__synergy tarot-card__synergy--ultra"
+                    style={{
+                      borderColor: 'rgba(251, 113, 133, 0.75)',
+                      background: 'rgba(159, 18, 57, 0.45)',
+                      color: '#ffe4e6',
+                    }}
+                  >
+                    <span>
+                      {fusionWeaponA.icon} {pick(fusionWeaponA.name)} ★ + {fusionWeaponB.icon}{' '}
+                      {pick(fusionWeaponB.name)} ★ ·{' '}
+                      <strong>
+                        {pick({
+                          'zh-TW': '空出 1 武器欄',
+                          en: '+1 Free Slot',
+                          ja: '武器枠+1解放',
+                        })}
+                      </strong>
+                    </span>
+                  </div>
+                )}
 
                 {isUltra && synergyPassive && (
                   <div className="tarot-card__synergy tarot-card__synergy--ultra">

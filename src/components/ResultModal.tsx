@@ -3,7 +3,7 @@ import type { AccountProgress, RunMode, RunResult } from '../types/game';
 import { ACCOUNT_MAX_LEVEL, getXpForAccountLevel } from '../data/account';
 import { getCharacterById } from '../data/characters';
 import { getStageById } from '../data/stages';
-import { PASSIVES, WEAPONS } from '../data/weapons';
+import { FUSION_RECIPES, PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { CS, fmt, formatClock } from '../i18n/campaignStrings';
 import type { ProgressUnlock } from '../systems/saveManager';
@@ -47,6 +47,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   const clearTime = result.clearTimeSec ?? result.elapsedSec;
 
   const accountXpEarned = result.accountXpEarned ?? 0;
+  const keysEarned = result.keysEarned ?? 0;
   const accountLevelBefore = result.accountLevelBefore ?? account?.level ?? 1;
   const accountLevelAfter = result.accountLevelAfter ?? account?.level ?? accountLevelBefore;
   const leveledUpAccount = accountLevelAfter > accountLevelBefore;
@@ -167,6 +168,38 @@ export const ResultModal: React.FC<ResultModalProps> = ({
               <div className="result-metric__val">LV {result.level}</div>
             </div>
           </div>
+
+          {keysEarned > 0 && (
+            <div
+              className="result-first-clear-keys-badge"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.55rem',
+                padding: '0.7rem 1.1rem',
+                marginBottom: '0.85rem',
+                borderRadius: '0.75rem',
+                border: '1.5px solid rgba(250, 204, 21, 0.85)',
+                background:
+                  'linear-gradient(135deg, rgba(161, 98, 7, 0.42), rgba(234, 179, 8, 0.22), rgba(159, 18, 57, 0.35))',
+                boxShadow: '0 0 18px rgba(250, 204, 21, 0.28)',
+                color: '#fef08a',
+                fontWeight: 700,
+                fontSize: '0.98rem',
+                letterSpacing: '0.03em',
+              }}
+            >
+              <span aria-hidden="true">🔑</span>
+              <span>
+                {pick({
+                  'zh-TW': `首通獎勵 +${keysEarned} 把召喚鑰匙！`,
+                  en: `First Clear Reward: +${keysEarned} Summon Keys!`,
+                  ja: `初回クリア報酬：召喚の鍵 +${keysEarned} 本！`,
+                })}
+              </span>
+            </div>
+          )}
 
           {unlocks.length > 0 && (
             <div className="unlock-reveal">
@@ -290,18 +323,40 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             <div className="build-chips">
               {result.weapons.map((slot) => {
                 const w = WEAPONS[slot.id];
+                const fusion =
+                  slot.isFusion && slot.fusionId ? FUSION_RECIPES[slot.fusionId] : undefined;
+                const isFusion = Boolean(fusion);
                 const isUltra = Boolean(slot.isUltra);
                 return (
                   <span
                     key={`w-${slot.id}`}
-                    className={`build-chip ${isUltra ? 'build-chip--ultra' : ''}`}
+                    className={`build-chip ${
+                      isFusion
+                        ? 'build-chip--ultra build-chip--fusion'
+                        : isUltra
+                          ? 'build-chip--ultra'
+                          : ''
+                    }`}
+                    style={
+                      isFusion
+                        ? {
+                            borderColor: 'rgba(251, 113, 133, 0.9)',
+                            background:
+                              'linear-gradient(135deg, rgba(159, 18, 57, 0.55), rgba(180, 83, 9, 0.45))',
+                          }
+                        : undefined
+                    }
                   >
-                    <span>{w?.icon ?? '✦'}</span>
+                    <span>{fusion?.icon ?? w?.icon ?? '✦'}</span>
                     <span>
-                      {w ? pick(isUltra && w.evolvedName ? w.evolvedName : w.name) : slot.id}
+                      {fusion
+                        ? pick(fusion.name)
+                        : w
+                          ? pick(isUltra && w.evolvedName ? w.evolvedName : w.name)
+                          : slot.id}
                     </span>
                     <span className="build-chip__lv">
-                      {isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
+                      {isFusion ? '★ FUSION' : isUltra ? '★ ULTRA' : `Lv ${slot.level}`}
                     </span>
                   </span>
                 );
