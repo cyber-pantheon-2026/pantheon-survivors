@@ -589,6 +589,8 @@ export class PixiGameRenderer {
 
     if (!this.app || !this.isReady) return;
     this.app.renderer.resize(w, h, res);
+    this.app.canvas.style.width = '100%';
+    this.app.canvas.style.height = '100%';
     this.floorTile.width = w;
     this.floorTile.height = h;
     this.macroTile.width = w;
@@ -3899,7 +3901,7 @@ export class PixiGameRenderer {
     // Offscreen indicators
     this.renderOffscreenIndicators(g, state);
 
-    // Virtual joystick
+    // Virtual joystick — translucent neon celestial ring indicator
     const j = state.joystick;
     if (j.active) {
       const dx = j.currX - j.originX;
@@ -3909,12 +3911,26 @@ export class PixiGameRenderer {
       const ratio = dist > 0.001 ? clamped / dist : 0;
       const kx = j.originX + dx * ratio;
       const ky = j.originY + dy * ratio;
+
+      // Soft outer neon halo + translucent base disk
+      g.circle(j.originX, j.originY, j.maxRadius + 5).stroke({ width: 5, color: 0x38bdf8, alpha: 0.14 });
       g.circle(j.originX, j.originY, j.maxRadius)
-        .fill({ color: 0x18102d, alpha: 0.34 })
-        .stroke({ width: 2, color: 0xdfc07b, alpha: 0.55 });
-      g.circle(j.originX, j.originY, j.maxRadius * 0.64).stroke({ width: 1.2, color: 0xa78bfa, alpha: 0.38 });
-      g.circle(kx, ky, 9).fill({ color: 0xf7dfa4, alpha: 0.85 });
-      g.circle(kx, ky, 20).stroke({ width: 2, color: 0xf7dfa4, alpha: 0.85 });
+        .fill({ color: 0x120b24, alpha: 0.34 })
+        .stroke({ width: 2.2, color: 0x7dd3fc, alpha: 0.62 });
+      g.circle(j.originX, j.originY, j.maxRadius * 0.62).stroke({ width: 1.2, color: 0xc084fc, alpha: 0.42 });
+
+      // Subtle directional tether from origin to thumb knob
+      if (clamped > 6) {
+        g.moveTo(j.originX, j.originY)
+          .lineTo(kx, ky)
+          .stroke({ width: 2.5, color: 0x7dd3fc, alpha: 0.42 });
+      }
+
+      // Glowing thumb ring + bright core dot
+      g.circle(kx, ky, 22)
+        .fill({ color: 0x38bdf8, alpha: 0.18 })
+        .stroke({ width: 2.2, color: 0xf7dfa4, alpha: 0.9 });
+      g.circle(kx, ky, 9).fill({ color: 0xfef3c7, alpha: 0.92 });
     }
   }
 

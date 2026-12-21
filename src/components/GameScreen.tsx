@@ -277,8 +277,17 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       backgroundRun: backgroundRunRef.current,
     });
 
+    const syncCanvasSize = () => {
+      const host = canvasHostRef.current;
+      const rect = host?.getBoundingClientRect();
+      const vv = window.visualViewport;
+      const w = Math.round(rect && rect.width > 0 ? rect.width : (vv?.width ?? window.innerWidth));
+      const h = Math.round(rect && rect.height > 0 ? rect.height : (vv?.height ?? window.innerHeight));
+      engine.resize(w, h);
+    };
+
     engineRef.current = engine;
-    engine.resize(window.innerWidth, window.innerHeight);
+    syncCanvasSize();
     engine.start();
 
     if (consumedRunRef.current !== runIdentity) {
@@ -286,13 +295,24 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       onConsumeRunConsumablesRef.current?.();
     }
 
-    const handleResize = () => {
-      engine.resize(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener('resize', handleResize);
+    const hostEl = canvasHostRef.current;
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && hostEl
+        ? new ResizeObserver(() => syncCanvasSize())
+        : null;
+    if (resizeObserver && hostEl) {
+      resizeObserver.observe(hostEl);
+    }
+
+    window.addEventListener('resize', syncCanvasSize);
+    window.addEventListener('orientationchange', syncCanvasSize);
+    window.visualViewport?.addEventListener('resize', syncCanvasSize);
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncCanvasSize);
+      window.removeEventListener('orientationchange', syncCanvasSize);
+      window.visualViewport?.removeEventListener('resize', syncCanvasSize);
       engine.destroy();
       engineRef.current = null;
     };

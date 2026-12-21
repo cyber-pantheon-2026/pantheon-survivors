@@ -2988,34 +2988,56 @@ export function drawVirtualJoystick(ctx: CanvasRenderingContext2D, joystick: Vir
   const knobX = joystick.originX + dx * ratio;
   const knobY = joystick.originY + dy * ratio;
   ctx.save();
-  ctx.fillStyle = 'rgba(24, 16, 45, 0.34)';
-  ctx.strokeStyle = 'rgba(223, 192, 123, 0.55)';
-  ctx.lineWidth = 2;
+  // Soft outer neon ring glow
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius + 4, 0, TAU);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(18, 11, 36, 0.34)';
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.62)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius, 0, TAU);
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(167, 139, 250, 0.38)';
+
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
   ctx.setLineDash([5, 5]);
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius * 0.64, 0, TAU);
+  ctx.arc(joystick.originX, joystick.originY, joystick.maxRadius * 0.62, 0, TAU);
   ctx.stroke();
   ctx.setLineDash([]);
+
+  if (clampedDist > 6) {
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(joystick.originX, joystick.originY);
+    ctx.lineTo(knobX, knobY);
+    ctx.stroke();
+  }
+
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.8;
-  ctx.drawImage(getGlowSprite('#c4b5fd', 0.3, 64), knobX - 24, knobY - 24, 48, 48);
+  ctx.globalAlpha = 0.78;
+  ctx.drawImage(getGlowSprite('#7dd3fc', 0.34, 64), knobX - 26, knobY - 26, 52, 52);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  ctx.fillStyle = 'rgba(247, 223, 164, 0.85)';
-  ctx.strokeStyle = 'rgba(247, 223, 164, 0.85)';
-  ctx.lineWidth = 2;
+
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+  ctx.strokeStyle = 'rgba(247, 223, 164, 0.9)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(knobX, knobY, 22, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(254, 243, 199, 0.92)';
   ctx.beginPath();
   ctx.arc(knobX, knobY, 9, 0, TAU);
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(knobX, knobY, 20, 0, TAU);
-  ctx.stroke();
   ctx.restore();
 }
 

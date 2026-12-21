@@ -728,6 +728,7 @@ export class GameEngine {
   private readonly handlePointerDownBound: (e: PointerEvent) => void;
   private readonly handlePointerMoveBound: (e: PointerEvent) => void;
   private readonly handlePointerUpBound: (e: PointerEvent) => void;
+  private readonly handleTouchMoveBound: (e: TouchEvent) => void;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -918,12 +919,14 @@ export class GameEngine {
     this.handlePointerDownBound = this.onPointerDown.bind(this);
     this.handlePointerMoveBound = this.onPointerMove.bind(this);
     this.handlePointerUpBound = this.onPointerUp.bind(this);
+    this.handleTouchMoveBound = this.onTouchMove.bind(this);
 
     window.addEventListener('keydown', this.handleKeyDownBound);
     window.addEventListener('keyup', this.handleKeyUpBound);
     window.addEventListener('blur', this.handleBlurBound);
     document.addEventListener('visibilitychange', this.handleVisibilityChangeBound);
     canvas.addEventListener('pointerdown', this.handlePointerDownBound);
+    canvas.addEventListener('touchmove', this.handleTouchMoveBound, { passive: false });
     window.addEventListener('pointermove', this.handlePointerMoveBound);
     window.addEventListener('pointerup', this.handlePointerUpBound);
     window.addEventListener('pointercancel', this.handlePointerUpBound);
@@ -990,6 +993,7 @@ export class GameEngine {
     window.removeEventListener('blur', this.handleBlurBound);
     document.removeEventListener('visibilitychange', this.handleVisibilityChangeBound);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDownBound);
+    this.canvas.removeEventListener('touchmove', this.handleTouchMoveBound);
     window.removeEventListener('pointermove', this.handlePointerMoveBound);
     window.removeEventListener('pointerup', this.handlePointerUpBound);
     window.removeEventListener('pointercancel', this.handlePointerUpBound);
@@ -1737,8 +1741,8 @@ export class GameEngine {
     this.dpr = Math.min(2, renderDpr(this.width, this.height, this.adaptiveScale));
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
-    this.canvas.style.width = `${this.width}px`;
-    this.canvas.style.height = `${this.height}px`;
+    this.canvas.style.width = '100%';
+    this.canvas.style.height = '100%';
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.pixi?.resize(this.width, this.height, this.dpr);
   }
@@ -1980,6 +1984,14 @@ export class GameEngine {
   private onPointerDown(e: PointerEvent): void {
     if (this.isPaused() || this.ended) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    // Ignore taps originating from interactive HUD/modal controls
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, select, textarea, [role="button"], .modal-backdrop')) {
+      return;
+    }
+    // Keep existing joystick finger locked so a second finger tapping Ultimate doesn't hijack movement
+    if (this.joystick.active && this.activePointerId !== null) return;
+
     soundEngine.unlock();
     bgmEngine.unlock();
 
@@ -1993,19 +2005,51 @@ export class GameEngine {
     this.joystick.originY = y;
     this.joystick.currX = x;
     this.joystick.currY = y;
+
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic/unsupported pointer capture errors
+    }
   }
 
   private onPointerMove(e: PointerEvent): void {
     if (!this.joystick.active || e.pointerId !== this.activePointerId) return;
     const rect = this.canvas.getBoundingClientRect();
-    this.joystick.currX = e.clientX - rect.left;
-    this.joystick.currY = e.clientY - rect.top;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    this.joystick.currX = x;
+    this.joystick.currY = y;
+
+    // Gentle floating follow when finger drags far beyond maxRadius so direction reversal feels instant
+    const dx = x - this.joystick.originX;
+    const dy = y - this.joystick.originY;
+    const dist = Math.hypot(dx, dy);
+    const followThreshold = this.joystick.maxRadius * 1.55;
+    if (dist > followThreshold) {
+      const pull = dist - followThreshold;
+      this.joystick.originX += (dx / dist) * pull;
+      this.joystick.originY += (dy / dist) * pull;
+    }
   }
 
   private onPointerUp(e: PointerEvent): void {
     if (e.pointerId !== this.activePointerId) return;
+    try {
+      if (this.canvas.hasPointerCapture(e.pointerId)) {
+        this.canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
     this.activePointerId = null;
     this.joystick.active = false;
+  }
+
+  private onTouchMove(e: TouchEvent): void {
+    if (this.joystick.active && !this.isPaused() && !this.ended) {
+      e.preventDefault();
+    }
   }
 
   private clearInputs(): void {
@@ -2914,7 +2958,7 @@ export class GameEngine {
         const dx = this.joystick.currX - this.joystick.originX;
         const dy = this.joystick.currY - this.joystick.originY;
         const dist = Math.hypot(dx, dy);
-        if (dist > 6) {
+        if (dist > 4) {
           const mag = Math.min(1, dist / this.joystick.maxRadius);
           ix = (dx / dist) * mag;
           iy = (dy / dist) * mag;

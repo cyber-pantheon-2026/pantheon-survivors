@@ -685,6 +685,7 @@ const HudTabBtn = memo(function HudTabBtn({
     <button
       type="button"
       className={`hud-tab-btn ${equippedGearCount > 0 ? 'hud-tab-btn--geared' : ''}`}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={() => {
         soundEngine.unlock();
         soundEngine.playUiClick();
@@ -762,6 +763,7 @@ const HudSpeedBtn = memo(function HudSpeedBtn({
       className={`hud-speed-btn ${boosted ? 'hud-speed-btn--boosted' : ''} ${
         allLocked ? 'hud-speed-btn--locked' : ''
       }`}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={onCycleSpeed}
       title={tooltip}
       aria-label={tooltip}
@@ -876,6 +878,7 @@ const HudBattlefieldShopBtn = memo(function HudBattlefieldShopBtn({
         merchantNearby ? 'hud-bshop-btn--nearby' : 'hud-bshop-btn--locked'
       }`}
       disabled={!merchantNearby}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={() => {
         if (!merchantNearby) return;
         soundEngine.unlock();
@@ -912,8 +915,10 @@ const HudBattlefieldShopBtn = memo(function HudBattlefieldShopBtn({
 
 const HudShrinePrompt = memo(function HudShrinePrompt({
   store,
+  onOpenBattlefieldShop,
 }: {
   store: HudStore;
+  onOpenBattlefieldShop?: () => void;
 }) {
   const { pick } = useI18n();
   const show = useHudSelector(
@@ -923,18 +928,37 @@ const HudShrinePrompt = memo(function HudShrinePrompt({
   if (!show) return null;
 
   return (
-    <div className="hud-shrine-prompt" role="status" aria-live="polite">
+    <button
+      type="button"
+      className="hud-shrine-prompt"
+      role="status"
+      aria-live="polite"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => {
+        if (!onOpenBattlefieldShop) return;
+        soundEngine.unlock();
+        soundEngine.playUiClick();
+        onOpenBattlefieldShop();
+      }}
+    >
       <span className="hud-shrine-prompt__icon" aria-hidden="true">
         ⚖
       </span>
-      <span className="hud-shrine-prompt__text">
+      <span className="hud-shrine-prompt__text hud-shrine-prompt__text--desktop">
         {pick({
           'zh-TW': '按 [B] 開啟戰地補給商店',
           en: 'Press [B] to open Battlefield Shop',
           ja: '[B] で戦地商店を開く',
         })}
       </span>
-    </div>
+      <span className="hud-shrine-prompt__text hud-shrine-prompt__text--touch">
+        {pick({
+          'zh-TW': '點擊開啟戰地補給商店',
+          en: 'Tap to open Battlefield Shop',
+          ja: 'タップで戦地商店を開く',
+        })}
+      </span>
+    </button>
   );
 });
 
@@ -991,6 +1015,7 @@ const HudUltimateDock = memo(function HudUltimateDock({
         } as React.CSSProperties
       }
       disabled={!ult.ready || !onTriggerUltimate}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={() => {
         if (!ult.ready || !onTriggerUltimate) return;
         soundEngine.unlock();
@@ -1012,7 +1037,8 @@ const HudUltimateDock = memo(function HudUltimateDock({
 
       <div className="hud-ult-dock__body">
         <div className="hud-ult-dock__top">
-          <span className="hud-ult-dock__key">SPACE</span>
+          <span className="hud-ult-dock__key hud-ult-dock__key--desktop">SPACE</span>
+          <span className="hud-ult-dock__key hud-ult-dock__key--touch">⚡ TAP</span>
           <span className="hud-ult-dock__name">{pick(ult.name)}</span>
           <span className="hud-ult-dock__status">
             {ult.ready
@@ -1102,6 +1128,7 @@ export const GameHud = memo(function GameHud({
             <button
               type="button"
               className="hud-btn"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => {
                 soundEngine.unlock();
                 onToggleMute();
@@ -1113,6 +1140,7 @@ export const GameHud = memo(function GameHud({
             <button
               type="button"
               className="hud-btn"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => {
                 soundEngine.unlock();
                 soundEngine.playUiClick();
@@ -1132,15 +1160,24 @@ export const GameHud = memo(function GameHud({
       <PerfOverlay store={store} />
 
       <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
-        {pick({
-          'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · Tab 屬性/配方 · V 倍速 · 祭壇旁按 B 開啟商店 · Esc 暫停',
-          en: 'WASD / Arrows / Drag to Move · Space Ultimate · Tab Stats · V Speed · B at Shrine for Shop · Esc Pause',
-          ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · Tab ステータス · V 倍速 · 祭壇で B 戦地商店 · Esc ポーズ',
-        })}
+        <span className="hud-controls-hint__desktop">
+          {pick({
+            'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · Tab 屬性/配方 · V 倍速 · 祭壇旁按 B 開啟商店 · Esc 暫停',
+            en: 'WASD / Arrows / Drag to Move · Space Ultimate · Tab Stats · V Speed · B at Shrine for Shop · Esc Pause',
+            ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · Tab ステータス · V 倍速 · 祭壇で B 戦地商店 · Esc ポーズ',
+          })}
+        </span>
+        <span className="hud-controls-hint__mobile">
+          {pick({
+            'zh-TW': '單指拖曳任意處移動 · 點擊下方按鈕施放必殺技・檢視裝備與商店',
+            en: 'Drag anywhere to move · Tap bottom dock for Ultimate, Gear & Shop',
+            ja: '画面ドラッグで移動 · 下部ボタンで必殺技・装備・商店を操作',
+          })}
+        </span>
       </div>
 
       <HudHitOrigin store={store} />
-      <HudShrinePrompt store={store} />
+      <HudShrinePrompt store={store} onOpenBattlefieldShop={onOpenBattlefieldShop} />
 
       <HudUltimateDock
         store={store}

@@ -2802,7 +2802,8 @@ input[type='range']::-moz-range-thumb {
 
 /* ---- HUD Bottom-Center Shrine Proximity Prompt Pill ---- */
 .hud-shrine-prompt {
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   position: absolute;
   left: 50%;
   bottom: 82px;
@@ -8068,6 +8069,18 @@ input[type='range']::-moz-range-thumb {
   .ponk-stage-pills {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.hud-ult-dock__key--touch,
+.hud-shrine-prompt__text--touch,
+.hud-controls-hint__mobile {
+  display: none;
+}
+
+.hud-ult-dock__key--touch {
+  background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #38bdf8 100%);
+  color: #120820;
+  letter-spacing: 0.06em;
 }
 
 .shop-tier-mystery-banner {

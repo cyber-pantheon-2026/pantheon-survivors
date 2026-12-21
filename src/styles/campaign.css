@@ -1646,30 +1646,948 @@
   animation: launchPulse 1.6s ease-in-out infinite;
 }
 
-/* ---------- Responsive -------------------------------------------------- */
+/* ---------- Responsive & Mobile RWD (<= 900px) — Desktop >= 1024px 100% unchanged ---------- */
+@media (hover: none) and (pointer: coarse) {
+  .hud-ult-dock__key--desktop,
+  .hud-shrine-prompt__text--desktop,
+  .hud-controls-hint__desktop {
+    display: none;
+  }
+  .hud-ult-dock__key--touch,
+  .hud-shrine-prompt__text--touch,
+  .hud-controls-hint__mobile {
+    display: inline;
+  }
+}
+
 @media (max-width: 900px) {
+  /* Zero horizontal overflow & full 100dvh viewport */
+  html,
+  body,
+  #root,
+  .app-root {
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
+  .app-root--playing,
+  .game-screen {
+    width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
   .stage-grid {
     grid-template-columns: 1fr;
   }
-  .event-stack {
-    top: auto;
-    bottom: 52px;
-    right: 8px;
+
+  /* Swap keyboard keycap hints for touch TAP badges on mobile screens */
+  .hud-ult-dock__key--desktop,
+  .hud-shrine-prompt__text--desktop,
+  .hud-controls-hint__desktop {
+    display: none;
   }
-  .boss-bars {
-    width: min(420px, 92vw);
+  .hud-ult-dock__key--touch,
+  .hud-shrine-prompt__text--touch,
+  .hud-controls-hint__mobile {
+    display: inline;
   }
-}
-@media (max-width: 640px) {
+
+  /* Hide desktop keyboard hints on mobile */
+  .hud-tab-btn__key,
+  .hud-bshop-btn__key,
+  .hud-bshop-btn__label,
+  .hud-speed-btn__key,
+  .hud-now-playing,
+  .ponk-kbd,
+  .tarot-card__key,
+  .tarot-reroll-btn__key,
+  .boss-loot-action-btn__keys,
+  .bshop-footer-hint {
+    display: none;
+  }
+
+  /* ---- Mobile Gameplay HUD (Zero Clipping, Zero Overlap) ---- */
+  .hud-layer {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .hud-xp-wrap {
+    height: 10px;
+  }
+
+  .hud-level-pill {
+    top: calc(1px + env(safe-area-inset-top, 0px));
+    right: 6px;
+    width: 34px;
+    height: 34px;
+    font-size: 0.58rem;
+  }
+
+  .hud-top-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left center'
+      'right right';
+    padding: 6px 8px 0 8px;
+    gap: 4px 8px;
+    align-items: start;
+  }
+
+  .hud-left {
+    grid-area: left;
+    max-width: none;
+    min-width: 0;
+    gap: 3px;
+  }
+
+  .hud-vitals {
+    padding: 4px 7px 4px 5px;
+    gap: 6px;
+  }
+
+  .hud-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hud-hp-head {
+    font-size: 0.66rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .hud-hp-track {
+    height: 8px;
+  }
+
+  .hud-buffs-row {
+    gap: 3px;
+  }
+
+  .hud-buff-chip {
+    padding: 2px 5px;
+    font-size: 0.58rem;
+    white-space: nowrap;
+  }
+
+  .hud-slots-group {
+    gap: 2px;
+  }
+
+  .hud-slots-row {
+    gap: 3px;
+    margin-bottom: 2px;
+    flex-wrap: nowrap;
+  }
+
+  .hud-slot {
+    width: 22px;
+    height: 22px;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+  }
+
+  .hud-slot--passive {
+    width: 20px;
+    height: 20px;
+    font-size: 0.66rem;
+    flex-shrink: 0;
+  }
+
+  .hud-slot__lv {
+    width: 13px;
+    height: 13px;
+    min-width: 13px;
+    right: -3px;
+    bottom: -3px;
+    font-size: 0.48rem;
+  }
+
+  .hud-center {
+    grid-area: center;
+    padding-right: 38px;
+    gap: 4px;
+    min-width: 0;
+    align-items: flex-end;
+  }
+
   .hud-clock {
-    min-width: 140px;
-    padding: 4px 18px 6px;
+    min-width: 88px;
+    padding: 3px 12px 4px;
+    border-radius: 10px;
   }
+
+  .hud-clock::before,
+  .hud-clock::after {
+    font-size: 0.58rem;
+  }
+
+  .hud-clock::before {
+    left: 4px;
+  }
+
+  .hud-clock::after {
+    right: 4px;
+  }
+
+  .hud-clock__label {
+    font-size: 0.48rem;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+  }
+
   .hud-clock__digits {
-    font-size: 1.8rem;
+    font-size: 1.32rem;
   }
+
+  .hud-clock__track {
+    margin-top: 3px;
+    height: 3px;
+  }
+
+  .hud-clock__sub {
+    font-size: 0.56rem;
+    white-space: nowrap;
+  }
+
+  .hud-right {
+    grid-area: right;
+    padding-top: 0;
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .hud-right__row {
+    width: 100%;
+    gap: 5px;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+  }
+
+  .hud-metric-pill {
+    padding: 3px 7px;
+    font-size: 0.68rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .hud-speed-btn {
+    height: 30px;
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 0.66rem;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+
+  .hud-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.84rem;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+
+  /* Compact slim Event toast pill anchored cleanly near top below HP/XP/Clock */
+  .event-stack {
+    position: fixed;
+    top: calc(134px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100vw - 16px);
+    width: auto;
+    z-index: 13;
+  }
+
+  .event-banner {
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    border-left-width: 3px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .event-banner__icon {
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+
+  .event-banner__body {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .event-banner__label,
   .event-banner__desc {
     display: none;
+  }
+
+  .event-banner__title {
+    font-size: 0.74rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 52vw;
+  }
+
+  .event-banner__meter {
+    margin-top: 0;
+    height: 14px;
+    min-width: 44px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .event-banner__time {
+    font-size: 0.58rem;
+    line-height: 14px;
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+
+  /* Boss bars sit below the compact event pill so neither collides with HUD or battlefield */
+  .boss-bars {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(166px + env(safe-area-inset-top, 0px));
+    width: min(350px, calc(100vw - 16px));
+    z-index: 11;
+  }
+
+  .boss-bar {
+    padding: 5px 9px 6px;
+  }
+
+  .boss-bar__name {
+    font-size: 0.86rem;
+  }
+
+  .boss-bar__title {
+    display: none;
+  }
+
+  .hud-banner {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(202px + env(safe-area-inset-top, 0px));
+    max-width: calc(100vw - 24px);
+    padding: 5px 12px;
+    font-size: 0.74rem;
+    z-index: 12;
+  }
+
+  /* Thumb-friendly Bottom Action Dock: Left [Gear/Stats] · Center [Ultimate TAP] · Right [Shop] */
+  .hud-tab-btn {
+    position: fixed;
+    left: 10px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    z-index: 15;
+    height: 48px;
+    min-width: 50px;
+    padding: 0 11px;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+
+  .hud-tab-btn__icon {
+    font-size: 1.16rem;
+  }
+
+  .hud-bshop-btn {
+    position: fixed;
+    right: 10px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    z-index: 15;
+    height: 48px;
+    min-width: 50px;
+    padding: 0 11px;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+
+  .hud-bshop-btn__icon {
+    font-size: 1.16rem;
+  }
+
+  .hud-ult-dock {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    min-width: 0;
+    width: min(232px, calc(100vw - 136px));
+    min-height: 48px;
+    padding: 6px 10px 6px 6px;
+    gap: 8px;
+    z-index: 15;
+    touch-action: manipulation;
+  }
+
+  .hud-ult-dock__emblem {
+    width: 34px;
+    height: 34px;
+  }
+
+  .hud-ult-dock__icon {
+    font-size: 1.05rem;
+  }
+
+  .hud-ult-dock__name {
+    font-size: 0.7rem;
+  }
+
+  .hud-ult-dock__status {
+    font-size: 0.64rem;
+    white-space: nowrap;
+  }
+
+  .hud-ult-dock__key--touch {
+    padding: 2px 6px;
+    font-size: 0.58rem;
+    white-space: nowrap;
+  }
+
+  .hud-shrine-prompt {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+    padding: 6px 13px;
+    font-size: 0.72rem;
+    z-index: 14;
+    touch-action: manipulation;
+  }
+
+  .hud-hit-origin {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    font-size: 0.68rem;
+    padding: 4px 10px;
+  }
+
+  .hud-hit-origin--raised {
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .hud-controls-hint {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+    font-size: 0.7rem;
+    padding: 5px 12px;
+  }
+
+  /* ---- Prevent vertical letter-by-letter wrapping on pills, tabs & stat chips ---- */
+  .gold-pill,
+  .status-badge,
+  .soon-pill,
+  .shop-tab,
+  .talent-tab,
+  .guide-tab,
+  .guide-subfilter,
+  .save-tab,
+  .ponk-filter-tab,
+  .ponk-mode-btn,
+  .ponk-tag,
+  .ponk-bonus-chip,
+  .ponk-mini-chip,
+  .ponk-first-clear-pill,
+  .build-chip,
+  .boss-loot-tier-badge,
+  .boss-loot-slot-badge,
+  .boss-loot-affix-badge,
+  .boss-loot-temp-badge,
+  .boss-loot-chip,
+  .boss-loot-delta,
+  .boss-loot-stat-row__label,
+  .boss-loot-stat-row__val,
+  .inspector-stat-card__label,
+  .inspector-stat-card__value,
+  .shop-card__cat,
+  .shop-card__ultra-pill,
+  .gacha-f2p-pill,
+  .gacha-guide-chip,
+  .tarot-hold-counter,
+  .tarot-card__level,
+  .result-metric__label,
+  .result-metric__val,
+  .pause-audio-btn {
+    white-space: nowrap;
+  }
+
+  /* ---- Title Lobby RWD ---- */
+  .app-root--title {
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .top-bar--minimal {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    right: 12px;
+  }
+
+  .title-lobby {
+    min-height: 100dvh;
+    padding: calc(58px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .title-lobby__left {
+    width: 100%;
+    max-width: 100%;
+    gap: 16px;
+  }
+
+  .title-brand__title {
+    font-size: clamp(1.58rem, 6.8vw, 2.2rem);
+  }
+
+  .title-menu__btn {
+    min-height: 46px;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+  }
+
+  .title-menu__btn:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .title-lobby__footer {
+    gap: 6px;
+  }
+
+  /* ---- Ponkbonk Setup / Character & Loadout Prep RWD ---- */
+  .ponk-setup {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    min-height: 100dvh;
+    gap: 10px;
+    overflow-x: hidden;
+  }
+
+  .ponk-topbar {
+    gap: 8px;
+  }
+
+  .ponk-topbar__left,
+  .ponk-topbar__right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .ponk-title-pill {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    padding: 6px 12px;
+  }
+
+  .ponk-title-pill__name {
+    font-size: 0.84rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ponk-split {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .ponk-dossier,
+  .ponk-roster-wall {
+    padding: 10px;
+    min-width: 0;
+  }
+
+  .ponk-hero-banner {
+    grid-template-columns: 1fr;
+    text-align: center;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .ponk-hero-banner__tags,
+  .ponk-stars-row,
+  .ponk-bonus-chips {
+    justify-content: center;
+  }
+
+  .ponk-radar__svg {
+    max-width: 196px;
+  }
+
+  .ponk-abilities-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .ponk-weapon-card {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .ponk-weapon-card__synergy {
+    width: 100%;
+    align-items: flex-start;
+    padding-left: 0;
+    padding-top: 8px;
+    border-left: none;
+    border-top: 1px solid rgba(217, 181, 106, 0.22);
+  }
+
+  .ponk-stage-pills {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ponk-stage-records {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .ponk-deploy-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .ponk-deploy-bar__left {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .ponk-deploy-bar__right {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .ponk-deploy-btn {
+    width: 100%;
+    min-width: 0;
+    padding: 12px 16px;
+  }
+
+  .ponk-roster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: none;
+  }
+
+  /* ---- Shared Modal Shell RWD (92dvh Scrollable Single-Column) ---- */
+  .modal-backdrop,
+  .modal-backdrop--inspector {
+    padding: 8px;
+    align-items: center;
+    overflow-y: auto;
+  }
+
+  .modal-panel,
+  .modal-panel--narrow,
+  .modal-panel--wide,
+  .modal-panel.tab-inspector,
+  .boss-loot-modal--sbs {
+    width: 100%;
+    max-width: calc(100vw - 16px);
+    max-height: 92dvh;
+    border-width: 14px;
+    border-image-width: 14px;
+    overflow: hidden;
+  }
+
+  .modal-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 2px 2px 14px;
+  }
+
+  .modal-header > div {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .modal-header__title {
+    font-size: 1.15rem;
+    line-height: 1.25;
+  }
+
+  .modal-header__sub {
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+
+  .modal-body {
+    padding: 12px 2px 6px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 2px 2px;
+  }
+
+  .modal-footer > button,
+  .modal-footer .save-btn-row,
+  .modal-footer .save-btn-row > button {
+    width: 100%;
+  }
+
+  .save-btn-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  /* Scrollable single-line tabs (never wrap CJK/EN labels vertically) */
+  .shop-tabs,
+  .talent-tabs,
+  .guide-tabs,
+  .guide-subfilters,
+  .save-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding-bottom: 6px;
+    max-width: 100%;
+  }
+
+  .shop-tab,
+  .talent-tab,
+  .guide-tab,
+  .guide-subfilter,
+  .save-tab {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    font-size: 0.78rem;
+  }
+
+  /* Shop, Battlefield Shop, Talents, Guide, Gacha, Inspector, Boss Loot Grids */
+  .shop-grid,
+  .bshop-grid,
+  .talent-grid,
+  .guide-weapon-grid,
+  .guide-boss-grid,
+  .gacha-layout,
+  .gacha-actions,
+  .boss-loot-sbs-grid,
+  .tab-inspector__body--two-col,
+  .tab-inspector__loadout,
+  .inspector-gear-grid,
+  .ultra-recipe-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shop-card__bottom,
+  .bshop-card__bottom,
+  .gacha-header-right,
+  .bshop-header-right,
+  .volume-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tab-inspector__body--two-col {
+    padding: 10px 2px 6px;
+  }
+
+  .tab-inspector__body--two-col .inspector-stats-grid,
+  .inspector-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .inspector-stat-card {
+    padding: 7px 8px;
+    min-width: 0;
+  }
+
+  .inspector-stat-card__label {
+    font-size: 0.68rem;
+  }
+
+  .inspector-stat-card__value {
+    font-size: 0.84rem;
+  }
+
+  .ultra-recipe-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .ultra-recipe-row__formula {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  /* Boss Loot Side-by-Side Comparison Modal */
+  .boss-loot-sbs-arrow {
+    transform: rotate(90deg);
+    height: 22px;
+  }
+
+  .boss-loot-pane {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .boss-loot-stat-row {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .boss-loot-modal__footer {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .boss-loot-action-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Level-Up 3-Card Tarot Picker */
+  .tarot-container {
+    width: 100%;
+    max-width: calc(100vw - 16px);
+    max-height: 92dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    gap: 10px;
+    padding: 8px 2px 12px;
+  }
+
+  .tarot-heading {
+    font-size: 1.32rem;
+    padding-bottom: 12px;
+  }
+
+  .tarot-sub {
+    font-size: 0.82rem;
+    padding: 0 6px;
+  }
+
+  .tarot-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .tarot-card {
+    border-width: 16px;
+    border-image-width: 16px;
+    min-height: 0;
+    padding: 14px 8px 10px;
+    gap: 8px;
+  }
+
+  .tarot-card::before {
+    top: -15px;
+    font-size: 0.68rem;
+  }
+
+  .tarot-card__icon {
+    width: 56px;
+    height: 56px;
+    font-size: 1.6rem;
+  }
+
+  .tarot-card__title {
+    font-size: 1.02rem;
+  }
+
+  .tarot-card__desc {
+    font-size: 0.82rem;
+    padding: 8px 10px;
+  }
+
+  .tarot-actions-bar {
+    margin-top: 6px;
+    padding: 8px 10px;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .tarot-reroll-btn,
+  .tarot-inspector-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  /* Result, Gacha & Option Modals */
+  .result-hero {
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+  }
+
+  .result-portrait {
+    width: 88px;
+    height: 112px;
+  }
+
+  .result-title {
+    font-size: 1.45rem;
+  }
+
+  .result-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .result-metric {
+    padding: 8px 6px;
+  }
+
+  .result-metric__val {
+    font-size: 1.15rem;
+  }
+
+  .gacha-pool-grid,
+  .gacha-reveal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .option-cloud-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .option-lang-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ponk-stage-pills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .boss-warning__band {
     gap: 10px;
