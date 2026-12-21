@@ -37,6 +37,7 @@ import { bgmEngine } from './systems/bgmEngine';
 import { uploadSaveToDrive } from './systems/cloudSave';
 import { soundEngine } from './systems/soundEngine';
 import { AccountMeterModal } from './components/AccountMeter';
+import { CoopLobbyModal } from './components/CoopLobbyModal';
 import { TopBar } from './components/TopBar';
 import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
@@ -48,6 +49,7 @@ import { ShopModal } from './components/ShopModal';
 import { TalentShopModal } from './components/TalentShopModal';
 import { SaveModal } from './components/SaveModal';
 import { unlockKey } from './components/StageSelect';
+import { survivorsRealtime } from './net/survivorsRealtime';
 
 /** Furthest campaign stage the player can currently play. */
 function getFrontierStageId(save: SaveData): StageId {
@@ -104,6 +106,8 @@ export const App: React.FC = () => {
   const [freshUnlocks, setFreshUnlocks] = useState<Set<string>>(() => new Set());
 
   const [accountMeterOpen, setAccountMeterOpen] = useState(false);
+  const [coopOpen, setCoopOpen] = useState(false);
+  const [activeCoopRun, setActiveCoopRun] = useState<{ seed: number } | null>(null);
   const [gachaOpen, setGachaOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [optionOpen, setOptionOpen] = useState(false);
@@ -138,6 +142,7 @@ export const App: React.FC = () => {
 
   const anyModalOpen =
     accountMeterOpen ||
+    coopOpen ||
     gachaOpen ||
     guideOpen ||
     optionOpen ||
@@ -154,6 +159,7 @@ export const App: React.FC = () => {
 
   // Never leave a locked stage/mode selected (e.g. after importing an older save).
   useEffect(() => {
+    if (activeCoopRun) return;
     if (!isModeUnlocked(save, selectedStageId, selectedMode)) {
       if (selectedMode === 'endless' && isCampaignUnlocked(save, selectedStageId)) {
         setSelectedMode('campaign');
@@ -162,7 +168,21 @@ export const App: React.FC = () => {
         setSelectedMode('campaign');
       }
     }
-  }, [save, selectedStageId, selectedMode]);
+  }, [save, selectedStageId, selectedMode, activeCoopRun]);
+
+  // Listen for Host launching a synchronized 2–4P Co-op run
+  useEffect(() => {
+    return survivorsRealtime.onGameStarted((ev) => {
+      soundEngine.unlock();
+      bgmEngine.unlock();
+      setSelectedStageId(ev.stageId);
+      setSelectedMode('campaign');
+      setActiveCoopRun({ seed: ev.seed });
+      setCoopOpen(false);
+      setRunKey((k) => k + 1);
+      setScreen('playing');
+    });
+  }, []);
 
   // Clear reveal flags once the player leaves the setup screen,
   // sync daily quests when returning to menu/setup, and resume Lobby BGM.
@@ -448,6 +468,7 @@ export const App: React.FC = () => {
     if (!isModeUnlocked(current, selectedStageId, selectedMode)) return;
     soundEngine.unlock();
     bgmEngine.unlock();
+    setActiveCoopRun(null);
     setRunKey((k) => k + 1);
     setScreen('playing');
   }, [selectedCharacterId, selectedStageId, selectedMode]);
@@ -493,9 +514,23 @@ export const App: React.FC = () => {
   const handlePlayAgain = useCallback(() => {
     soundEngine.unlock();
     bgmEngine.unlock();
+    if (activeCoopRun && survivorsRealtime.getRoom()) {
+      setScreen('menu');
+      setCoopOpen(true);
+      return;
+    }
+    setActiveCoopRun(null);
     setRunKey((k) => k + 1);
     setScreen('playing');
-  }, []);
+  }, [activeCoopRun]);
+
+  const handleReturnFromRun = useCallback(() => {
+    if (activeCoopRun) {
+      setActiveCoopRun(null);
+      void survivorsRealtime.leaveRoom();
+    }
+    setScreen('setup');
+  }, [activeCoopRun]);
 
   const nextStageId = useMemo(() => {
     const order = getCampaignOrder();
@@ -512,9 +547,13 @@ export const App: React.FC = () => {
   }, [nextStageId]);
 
   const handleOpenTalentsFromResult = useCallback(() => {
+    if (activeCoopRun) {
+      setActiveCoopRun(null);
+      void survivorsRealtime.leaveRoom();
+    }
     setScreen('setup');
     setShowTalentsModal(true);
-  }, []);
+  }, [activeCoopRun]);
 
   const selectedCharacter = getCharacterById(selectedCharacterId);
   const selectedStage = getStageById(selectedStageId);
@@ -576,6 +615,7 @@ export const App: React.FC = () => {
               save={save}
               account={account}
               onPlay={handleEnterSetup}
+              onOpenCoop={() => setCoopOpen(true)}
               onOpenGacha={() => setGachaOpen(true)}
               onOpenAccountMeter={() => setAccountMeterOpen(true)}
               onOpenShop={() => setShopOpen(true)}
@@ -595,6 +635,7 @@ export const App: React.FC = () => {
               hasModalOpen={anyModalOpen}
               onSelectCharacter={handleSelectCharacter}
               onSelectStage={handleSelectStage}
+              onOpenCoop={() => setCoopOpen(true)}
               onOpenGacha={() => setGachaOpen(true)}
               onOpenGuide={() => setGuideOpen(true)}
               onOpenShop={() => setShopOpen(true)}
@@ -612,6 +653,8 @@ export const App: React.FC = () => {
               save={save}
               account={account}
               runKey={runKey}
+              coopBridge={activeCoopRun ? survivorsRealtime : null}
+              coopSeed={activeCoopRun ? activeCoopRun.seed : null}
               muted={save.settings.muted}
               volume={save.settings.volume}
               bgmMuted={bgmMuted}
@@ -627,12 +670,28 @@ export const App: React.FC = () => {
               onToggleBackgroundRun={handleToggleBackgroundRun}
               onRunComplete={handleRunComplete}
               onPlayAgain={handlePlayAgain}
-              onNextStage={selectedMode === 'campaign' && nextStageId ? handleNextStage : null}
+              onNextStage={selectedMode === 'campaign' && nextStageId && !activeCoopRun ? handleNextStage : null}
               onOpenTalentsFromResult={handleOpenTalentsFromResult}
-              onReturnSetup={() => setScreen('setup')}
+              onReturnSetup={handleReturnFromRun}
             />
           )}
         </main>
+
+        {coopOpen && (
+          <CoopLobbyModal
+            save={save}
+            selectedCharacterId={selectedCharacterId}
+            selectedStageId={selectedStageId}
+            onSelectCharacter={handleSelectCharacter}
+            onSelectStage={(stageId) => setSelectedStageId(stageId)}
+            onFallbackSolo={() => {
+              setCoopOpen(false);
+              setActiveCoopRun(null);
+              setScreen('setup');
+            }}
+            onClose={() => setCoopOpen(false)}
+          />
+        )}
 
         {accountMeterOpen && (
           <AccountMeterModal

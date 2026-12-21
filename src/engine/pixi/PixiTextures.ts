@@ -321,6 +321,7 @@ export class PixiTextureBank {
   private readonly enemyBulletCache = new Map<string, Texture>();
   private readonly orbitalCache = new Map<string, Texture>();
   private readonly glyphCache = new Map<string, BakedGlyphTexture>();
+  private readonly nameTagCache = new Map<string, { texture: Texture; w: number; h: number }>();
 
   // Optional custom boss sprite manifest + lazy GPU upload cache (0 failed network requests!)
   private bossManifestState: 'idle' | 'loading' | 'ready' = 'idle';
@@ -3384,6 +3385,53 @@ export class PixiTextureBank {
     return c;
   }
 
+  /** Cached crisp 2x co-op teammate name badge texture. */
+  getNameTagTexture(
+    name: string,
+    accentColor: string,
+    downed: boolean,
+  ): { texture: Texture; w: number; h: number } {
+    const clean = (name || 'Ally').slice(0, 18);
+    const key = `${clean}|${accentColor}|${downed ? 1 : 0}`;
+    const hit = this.nameTagCache.get(key);
+    if (hit && !hit.texture.destroyed) return hit;
+
+    const label = downed ? `✚ ${clean}` : clean;
+    const S = 2;
+    if (!this.probeCtx) {
+      const probe = makeCanvas(8, 8);
+      this.probeCtx = ctx2d(probe);
+    }
+    this.probeCtx.font = `700 11px ${FONT_STACK}`;
+    const measured = this.probeCtx.measureText(label).width;
+    const w = Math.min(152, Math.max(52, Math.ceil(measured) + 18));
+    const h = 20;
+
+    const c = makeCanvas(w * S, h * S);
+    const g = ctx2d(c);
+    g.scale(S, S);
+    g.fillStyle = downed ? 'rgba(69, 10, 26, 0.92)' : 'rgba(13, 10, 28, 0.88)';
+    g.strokeStyle = downed ? '#fb7185' : accentColor;
+    g.lineWidth = 1.5;
+    g.fillRect(0.75, 0.75, w - 1.5, h - 1.5);
+    g.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
+
+    g.font = `700 11px ${FONT_STACK}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = downed ? '#ffe4e6' : '#f8fafc';
+    g.fillText(label, w * 0.5, h * 0.54, w - 10);
+
+    const entry = { texture: this.fromCanvas(c), w, h };
+    if (this.nameTagCache.size > 32) {
+      // Keep cache bounded
+      const firstKey = this.nameTagCache.keys().next().value;
+      if (firstKey) this.nameTagCache.delete(firstKey);
+    }
+    this.nameTagCache.set(key, entry);
+    return entry;
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -3410,6 +3458,7 @@ export class PixiTextureBank {
     this.enemyBulletCache.clear();
     this.orbitalCache.clear();
     this.glyphCache.clear();
+    this.nameTagCache.clear();
     this.bossManifestUrls.clear();
     this.customBossImages.clear();
     this.customBossTextures.clear();

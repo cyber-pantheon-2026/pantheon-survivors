@@ -28,6 +28,7 @@ import {
   drawPickups,
   drawPlayerHpBar,
   drawProjectiles,
+  drawRemotePlayers,
   drawVirtualJoystick,
   beginWorldTransform,
   type RenderFrameState,
@@ -332,6 +333,7 @@ export function renderGameFrameFx(
   }
   fx.stats.enemiesDrawn = scratchVisible.length + scratchBosses.length;
 
+  drawRemotePlayers(ctx, state);
   drawPlayerPolished(ctx, p, time, { squash: fx.playerSpring.xy, dir });
   (hooks.drawPlayerHpBar ?? drawPlayerHpBar)(ctx, state);
   (hooks.drawOrbitals ?? drawOrbitals)(ctx, state);

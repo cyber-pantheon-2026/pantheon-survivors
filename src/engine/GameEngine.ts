@@ -1,5 +1,6 @@
 import { getStageGoldScale } from '../data/account';
 import { rollBossLootOffer } from '../data/battlefieldGear';
+import { getCharacterById } from '../data/characters';
 import { GACHA_FIRST_CLEAR_KEYS, getCharacterStarBonus } from '../data/gacha';
 import { computeShopBonuses, type ShopBonuses } from '../data/shop';
 import { ENEMY_ARCHETYPES } from '../data/stages';
@@ -31,6 +32,14 @@ import {
   type ChestReward,
   type ChestRewardItem,
   type ChestTier,
+  type CoopEngineBridge,
+  type CoopHudMate,
+  type CoopHudState,
+  type CoopRemoteBossHpEvent,
+  type CoopRemotePosEvent,
+  type CoopRemoteReviveEvent,
+  type CoopRemoteSkillEvent,
+  type CoopRoomState,
   type DamageOriginInfo,
   type DestructiblePropEntity,
   type DifficultyRampDef,
@@ -55,6 +64,7 @@ import {
   type PlayerStatsSnapshot,
   type ProjectileEntity,
   type PropKind,
+  type RemotePlayerRenderState,
   type RewardChestDef,
   type RewardChestId,
   type RewardEntry,
@@ -140,6 +150,19 @@ interface SimProjectile extends ProjectileEntity {
   bleedDps?: number;
   freezeDur?: number;
 }
+
+interface CoopRemotePlayer extends RemotePlayerRenderState {
+  targetX: number;
+  targetY: number;
+  hasPos: boolean;
+  lastUpdateMs: number;
+}
+
+const COOP_POS_SEND_INTERVAL = 0.05; // 20Hz volatile stream
+const COOP_BOSS_EMIT_INTERVAL = 0.15;
+const COOP_DOWNED_REVIVE_SEC = 12;
+const COOP_FAST_REVIVE_RADIUS = 110;
+const COOP_FAST_REVIVE_DURATION_SEC = 1.4;
 
 // ---- tuning / caps ----
 const STEP_SEC = 1 / 60;
@@ -601,6 +624,25 @@ export class GameEngine {
   private playerSprite: HTMLImageElement | null = null;
   private playerSpriteLoaded = false;
 
+  // Co-op multiplayer sync (inactive / null in solo)
+  private coopBridge: CoopEngineBridge | null = null;
+  private readonly coopUnsubs: Array<() => void> = [];
+  private readonly remotePlayers = new Map<string, CoopRemotePlayer>();
+  private readonly remoteRenderList: RemotePlayerRenderState[] = [];
+  private readonly remoteSpriteCache = new Map<string, { img: HTMLImageElement; loaded: boolean }>();
+  private coopPosAccum = 0;
+  private coopBossEmitAccum = 0;
+  private readonly coopBossDmgAccum = new Map<
+    string,
+    { damage: number; hp: number; maxHp: number; x: number; y: number; name: string }
+  >();
+  private localDowned = false;
+  private localDownedRemainSec = 0;
+  private localReviveProgress = 0;
+  private localAllDownGrace = 0;
+  private coopReviveEmitAccum = 0;
+  private readonly localDownedRenderState = { active: false, remainSec: 0, reviveProgress: 0 };
+
   // Build state
   private weapons: ActiveWeaponSlot[] = [];
   private passives: ActivePassiveSlot[] = [];
@@ -880,6 +922,9 @@ export class GameEngine {
     this.seedInitialProps();
     this.spawnMerchantShrine();
     this.world.merchantShrine = this.merchantShrine;
+    if (options?.coopBridge) {
+      this.initCoop(options.coopBridge);
+    }
     if (this.stress) this.setupStress();
     if (this.perfEnabled) this.installDebugHook();
 
@@ -1021,6 +1066,7 @@ export class GameEngine {
     this.telegraphs.clear();
     this.eventDirector.clear();
     this.hazardDirector.clear();
+    this.teardownCoop();
   }
 
   public setPaused(paused: boolean): void {
@@ -1350,7 +1396,7 @@ export class GameEngine {
   }
 
   public triggerUltimate(): boolean {
-    if (this.ended || this.isPaused() || this.ultimateCd > 0) return false;
+    if (this.ended || this.isPaused() || this.ultimateCd > 0 || this.localDowned) return false;
     const ult = this.character.ultimate;
     if (!ult) return false;
 
@@ -1615,6 +1661,16 @@ export class GameEngine {
         ),
         2.8
       );
+    }
+
+    if (this.coopBridge) {
+      this.coopBridge.emitSkill({
+        kind: 'ultimate',
+        x: Math.round(this.playerX),
+        y: Math.round(this.playerY),
+        characterId: this.character.id,
+        color: ult.color,
+      });
     }
 
     this.emitHud();
@@ -2876,6 +2932,7 @@ export class GameEngine {
 
     // 1. Player (uses external pushes accumulated last step)
     this.updatePlayerMovement(dt, stats);
+    this.updateCoop(dt, stats);
 
     // 2. Camera
     const camLerp = 1 - Math.exp(-10 * dt);
@@ -2901,7 +2958,9 @@ export class GameEngine {
     // 6. Weapons, projectiles, effects, destructible props, merchant shrine
     this.updateProps(dt);
     this.updateMerchantShrine(dt);
-    this.updateWeapons(dt, stats);
+    if (!this.localDowned) {
+      this.updateWeapons(dt, stats);
+    }
     this.updateProjectiles(dt);
     this.updateEffects(dt);
 
@@ -2941,8 +3000,8 @@ export class GameEngine {
     let ix = 0;
     let iy = 0;
 
-    if (this.playerStunTimer > 0) {
-      // Player is briefly stunned by an Earthquake Slam (cannot steer, auto-weapons keep firing)
+    if (this.playerStunTimer > 0 || this.localDowned) {
+      // Player is stunned or downed (cannot steer)
       ix = 0;
       iy = 0;
     } else if (this.stress) {
@@ -5173,19 +5232,19 @@ export class GameEngine {
     knockX: number,
     knockY: number,
     color: string,
-    opts?: { forceCrit?: boolean; isDot?: boolean }
+    opts?: { forceCrit?: boolean; isDot?: boolean; fromRemote?: boolean }
   ): void {
     if (enemy.hp <= 0) return;
     void color;
 
     let finalDmg = amount;
     // Shock amplifies all incoming damage by +25%
-    if ((enemy.shockTimer ?? 0) > 0) {
+    if (!opts?.fromRemote && (enemy.shockTimer ?? 0) > 0) {
       finalDmg *= 1.25;
     }
 
     let isCrit = Boolean(opts?.forceCrit);
-    if (!opts?.isDot && !isCrit) {
+    if (!opts?.fromRemote && !opts?.isDot && !isCrit) {
       const critChance = this.computeStats().critChance;
       if (critChance > 0 && this.rng() < critChance) {
         isCrit = true;
@@ -5197,6 +5256,30 @@ export class GameEngine {
     enemy.hp -= dmg;
     if (!opts?.isDot) {
       enemy.hitFlash = 0.1;
+    }
+
+    if (!opts?.fromRemote && this.coopBridge && (enemy.bossKind || enemy.archetype.isBoss)) {
+      const bossKey = enemy.bossId ?? enemy.archetype.id;
+      const existing = this.coopBossDmgAccum.get(bossKey);
+      if (existing) {
+        existing.damage += dmg;
+        existing.hp = Math.max(0, Math.round(enemy.hp));
+        existing.maxHp = Math.round(enemy.maxHp);
+        existing.x = Math.round(enemy.x);
+        existing.y = Math.round(enemy.y);
+      } else {
+        this.coopBossDmgAccum.set(bossKey, {
+          damage: dmg,
+          hp: Math.max(0, Math.round(enemy.hp)),
+          maxHp: Math.round(enemy.maxHp),
+          x: Math.round(enemy.x),
+          y: Math.round(enemy.y),
+          name: enemy.archetype.name.en,
+        });
+      }
+      if (enemy.hp <= 0) {
+        this.flushCoopBossDamage();
+      }
     }
 
     if (knockX !== 0 || knockY !== 0) {
@@ -5288,7 +5371,7 @@ export class GameEngine {
   }
 
   private damagePlayer(rawDamage: number, stats: EffectiveStats, source?: DamageSourceMeta): void {
-    if (this.invulnTimer > 0 || this.ended || this.stress) return;
+    if (this.invulnTimer > 0 || this.ended || this.stress || this.localDowned) return;
 
     // Aegis Mirrors shield charge absorbs incoming hit with golden reflect shockwave + brief i-frame
     if (this.shieldCharges > 0) {
@@ -5383,6 +5466,8 @@ export class GameEngine {
     if (this.hp <= 0) {
       if (this.revivesLeft > 0) {
         this.triggerRevive(stats);
+      } else if (this.hasLivingCoopTeammate()) {
+        this.enterCoopDownedState();
       } else {
         this.finishRun(false);
       }
@@ -6154,6 +6239,7 @@ export class GameEngine {
       unlockedSpeeds: [...this.unlockedSpeeds],
       lastDamageOrigin: this.damageOriginTimer > 0 && this.lastDamageOrigin ? { ...this.lastDamageOrigin } : null,
       equippedGearCount: Object.keys(this.equippedGear).length,
+      coop: this.buildCoopHudState(),
     });
   }
 
@@ -6216,6 +6302,567 @@ export class GameEngine {
     });
   }
 
+  // ==================== CO-OP MULTIPLAYER SYNC ====================
+
+  private initCoop(bridge: CoopEngineBridge): void {
+    this.coopBridge = bridge;
+    this.syncCoopSeats(bridge.getRoom());
+
+    this.coopUnsubs.push(
+      bridge.onRoomUpdate((room) => {
+        if (this.destroyed) return;
+        this.syncCoopSeats(room);
+        this.emitHud();
+      }),
+      bridge.onRemotePos((ev) => {
+        if (this.destroyed || this.ended) return;
+        this.handleRemotePos(ev);
+      }),
+      bridge.onRemoteSkill((ev) => {
+        if (this.destroyed || this.ended) return;
+        this.handleRemoteSkill(ev);
+      }),
+      bridge.onRemoteBossHp((ev) => {
+        if (this.destroyed || this.ended) return;
+        this.handleRemoteBossHp(ev);
+      }),
+      bridge.onRemoteRevive((ev) => {
+        if (this.destroyed || this.ended) return;
+        this.handleRemoteRevive(ev);
+      }),
+    );
+  }
+
+  private teardownCoop(): void {
+    for (const unsub of this.coopUnsubs) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+    this.coopUnsubs.length = 0;
+    this.remotePlayers.clear();
+    this.remoteRenderList.length = 0;
+    this.remoteSpriteCache.clear();
+    this.coopBossDmgAccum.clear();
+    this.coopBridge = null;
+  }
+
+  private ensureRemoteSprite(characterId: string): { img: HTMLImageElement; loaded: boolean } {
+    const cached = this.remoteSpriteCache.get(characterId);
+    if (cached) return cached;
+    const def = getCharacterById(characterId);
+    const img = new Image();
+    img.decoding = 'async';
+    const entry = { img, loaded: false };
+    img.onload = () => {
+      entry.loaded = true;
+      for (const rp of this.remotePlayers.values()) {
+        if (rp.characterId === characterId) {
+          rp.sprite = img;
+          rp.spriteLoaded = true;
+        }
+      }
+    };
+    img.src = `${import.meta.env.BASE_URL}${def.sprites.chibi}`;
+    this.remoteSpriteCache.set(characterId, entry);
+    return entry;
+  }
+
+  private syncCoopSeats(room: CoopRoomState | null): void {
+    if (!room) {
+      for (const rp of this.remotePlayers.values()) {
+        rp.connected = false;
+      }
+      return;
+    }
+    const localId = this.coopBridge?.getSocketId() ?? null;
+    const activeIds = new Set<string>();
+    for (const seat of room.seats) {
+      if (!seat.socketId || seat.socketId === localId || seat.isBot) continue;
+      activeIds.add(seat.socketId);
+      const charDef = getCharacterById(seat.characterId);
+      const spEntry = this.ensureRemoteSprite(charDef.id);
+      const existing = this.remotePlayers.get(seat.socketId);
+      if (existing) {
+        existing.seatIndex = seat.seatIndex;
+        existing.name = seat.name;
+        existing.characterId = charDef.id;
+        existing.character = charDef;
+        existing.connected = seat.connected;
+        existing.sprite = spEntry.img;
+        existing.spriteLoaded = spEntry.loaded;
+      } else {
+        const spawnAngle = ((seat.seatIndex + 1) * Math.PI * 2) / 4;
+        const sx = this.playerX + Math.cos(spawnAngle) * 72;
+        const sy = this.playerY + Math.sin(spawnAngle) * 72;
+        this.remotePlayers.set(seat.socketId, {
+          socketId: seat.socketId,
+          seatIndex: seat.seatIndex,
+          name: seat.name,
+          characterId: charDef.id,
+          x: sx,
+          y: sy,
+          targetX: sx,
+          targetY: sy,
+          vx: 0,
+          vy: 0,
+          facingX: 1,
+          faceX: 0,
+          faceY: 1,
+          hp: charDef.stats.maxHp,
+          maxHp: charDef.stats.maxHp,
+          walkPhase: 0,
+          downed: false,
+          reviveProgress: 0,
+          connected: seat.connected,
+          character: charDef,
+          sprite: spEntry.img,
+          spriteLoaded: spEntry.loaded,
+          hasPos: false,
+          lastUpdateMs: performance.now(),
+        });
+      }
+    }
+    for (const [id, rp] of this.remotePlayers) {
+      if (!activeIds.has(id)) {
+        rp.connected = false;
+        this.remotePlayers.delete(id);
+      }
+    }
+  }
+
+  private handleRemotePos(ev: CoopRemotePosEvent): void {
+    let rp = this.remotePlayers.get(ev.from);
+    if (!rp) {
+      const room = this.coopBridge?.getRoom();
+      const seat = room?.seats.find((s) => s.socketId === ev.from);
+      const charDef = getCharacterById(seat?.characterId ?? 'gemini');
+      const spEntry = this.ensureRemoteSprite(charDef.id);
+      rp = {
+        socketId: ev.from,
+        seatIndex: seat?.seatIndex ?? this.remotePlayers.size + 1,
+        name: seat?.name ?? 'Ally',
+        characterId: charDef.id,
+        x: ev.x,
+        y: ev.y,
+        targetX: ev.x,
+        targetY: ev.y,
+        vx: ev.vx,
+        vy: ev.vy,
+        facingX: ev.facing < 0 ? -1 : 1,
+        faceX: 0,
+        faceY: 1,
+        hp: Math.max(0, ev.hp),
+        maxHp: Math.max(charDef.stats.maxHp, ev.hp),
+        walkPhase: 0,
+        downed: ev.hp <= 0,
+        reviveProgress: 0,
+        connected: true,
+        character: charDef,
+        sprite: spEntry.img,
+        spriteLoaded: spEntry.loaded,
+        hasPos: true,
+        lastUpdateMs: performance.now(),
+      };
+      this.remotePlayers.set(ev.from, rp);
+      return;
+    }
+
+    if (!rp.hasPos || Math.hypot(ev.x - rp.x, ev.y - rp.y) > 900) {
+      rp.x = ev.x;
+      rp.y = ev.y;
+      rp.hasPos = true;
+    }
+    rp.targetX = ev.x;
+    rp.targetY = ev.y;
+    rp.vx = ev.vx;
+    rp.vy = ev.vy;
+    if (ev.facing !== 0) rp.facingX = ev.facing < 0 ? -1 : 1;
+    const sp = Math.hypot(ev.vx, ev.vy);
+    if (sp > 6) {
+      rp.faceX = ev.vx / sp;
+      rp.faceY = ev.vy / sp;
+    }
+    rp.hp = Math.max(0, ev.hp);
+    if (ev.hp > rp.maxHp) rp.maxHp = ev.hp;
+    if (ev.hp > 0 && rp.downed) {
+      rp.downed = false;
+      rp.reviveProgress = 0;
+    } else if (ev.hp <= 0) {
+      rp.downed = true;
+    }
+    rp.connected = true;
+    rp.lastUpdateMs = performance.now();
+  }
+
+  private handleRemoteSkill(ev: CoopRemoteSkillEvent): void {
+    const { x, y, color, characterId, kind } = ev.payload;
+    const mate = this.remotePlayers.get(ev.from);
+    const charDef = getCharacterById(characterId || mate?.characterId || 'gemini');
+    const fxColor = color || charDef.palette.glow || '#67e8f9';
+    const radius = kind === 'ultimate' ? 380 : 210;
+
+    this.pushEffect(
+      kind === 'ultimate' ? 'ult_supernova' : 'revive_nova',
+      x,
+      y,
+      0,
+      radius,
+      Math.PI * 2,
+      kind === 'ultimate' ? 0.9 : 0.55,
+      fxColor,
+      '#ffffff',
+    );
+    this.fx.onShockwave(x, y, radius, fxColor);
+    if (!this.reduceEffects) {
+      emitLegacy(this.fx.particles, x, y, fxColor, kind === 'ultimate' ? 20 : 10, 'star');
+      emitLegacy(this.fx.particles, x, y, '#ffffff', kind === 'ultimate' ? 12 : 6, 'spark');
+    }
+    if (kind === 'ultimate') {
+      const mateName = mate?.name ?? charDef.name.en;
+      this.addCameraShake(5);
+      this.showBanner(
+        L(
+          `✦ 隊友 ${mateName} 施放必殺技！`,
+          `✦ ${mateName} unleashed Ultimate!`,
+          `✦ 仲間 ${mateName} が必殺技を発動！`,
+        ),
+        2.2,
+      );
+    }
+  }
+
+  private handleRemoteBossHp(ev: CoopRemoteBossHpEvent): void {
+    const { bossId, damage } = ev.payload;
+    if (!(damage > 0)) return;
+
+    let target: SimEnemy | null = null;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0 || (!e.bossKind && !e.archetype.isBoss)) continue;
+      const key = e.bossId ?? e.archetype.id;
+      if (bossId && key === bossId) {
+        target = e;
+        break;
+      }
+      if (!target) target = e;
+    }
+    if (!target) return;
+
+    const dmg = Math.max(1, Math.round(damage));
+    this.damageEnemy(target, dmg, 0, 0, '#67e8f9', { fromRemote: true, isDot: true });
+    this.fx.damage.spawn(
+      target.x + (this.rng() - 0.5) * 34,
+      target.y - target.radius * 0.85,
+      dmg,
+      { tier: 'normal', prefix: '✦' },
+    );
+  }
+
+  private handleRemoteRevive(ev: CoopRemoteReviveEvent): void {
+    const localId = this.coopBridge?.getSocketId();
+    const { kind, targetSocketId, progress } = ev.payload;
+
+    if (targetSocketId && targetSocketId === localId) {
+      if (kind === 'revived' && this.localDowned) {
+        this.completeCoopRevive(this.computeStats(), true);
+      } else if (kind === 'revive_progress' && this.localDowned) {
+        this.localReviveProgress = Math.max(this.localReviveProgress, clamp(progress, 0, 1));
+        if (this.localReviveProgress >= 1) {
+          this.completeCoopRevive(this.computeStats(), true);
+        }
+      }
+      return;
+    }
+
+    const mate = this.remotePlayers.get(targetSocketId) ?? this.remotePlayers.get(ev.from);
+    if (!mate) return;
+    if (kind === 'down') {
+      mate.downed = true;
+      mate.hp = 0;
+      mate.reviveProgress = 0;
+      this.showBanner(
+        L(
+          `✚ 隊友 ${mate.name} 倒下！靠近可快速救援`,
+          `✚ ${mate.name} is down! Approach to revive fast`,
+          `✚ 仲間 ${mate.name} がダウン！近づいて即時蘇生`,
+        ),
+        2.8,
+      );
+    } else if (kind === 'revive_progress') {
+      mate.downed = true;
+      mate.reviveProgress = Math.max(mate.reviveProgress, clamp(progress, 0, 1));
+    } else if (kind === 'revived') {
+      mate.downed = false;
+      mate.hp = Math.max(1, Math.round(mate.maxHp * 0.65));
+      mate.reviveProgress = 0;
+      this.fx.onShockwave(mate.x, mate.y, 240, '#34d399');
+      this.showBanner(
+        L(
+          `✦ 隊友 ${mate.name} 重返戰線！`,
+          `✦ ${mate.name} is back in the fight!`,
+          `✦ 仲間 ${mate.name} が戦線復帰！`,
+        ),
+        2.2,
+      );
+    }
+  }
+
+  private hasLivingCoopTeammate(): boolean {
+    if (!this.coopBridge) return false;
+    for (const rp of this.remotePlayers.values()) {
+      if (rp.connected && !rp.downed && rp.hp > 0) return true;
+    }
+    return false;
+  }
+
+  private enterCoopDownedState(): void {
+    this.localDowned = true;
+    this.localDownedRemainSec = COOP_DOWNED_REVIVE_SEC;
+    this.localReviveProgress = 0;
+    this.localAllDownGrace = 0;
+    this.hp = 0;
+    this.clearInputs();
+    const localId = this.coopBridge?.getSocketId() ?? '';
+    this.coopBridge?.emitRevive({
+      kind: 'down',
+      targetSocketId: localId,
+      x: Math.round(this.playerX),
+      y: Math.round(this.playerY),
+      progress: 0,
+    });
+    this.showBanner(
+      L(
+        '✚ 你已倒下！等待自動復甦或隊友靠近救援',
+        '✚ You are downed! Auto-reviving or wait for an ally',
+        '✚ ダウン状態！自動復帰か仲間の救援を待とう',
+      ),
+      3.5,
+    );
+    this.emitHud();
+  }
+
+  private completeCoopRevive(stats: EffectiveStats, byAlly = false): void {
+    this.localDowned = false;
+    this.localDownedRemainSec = 0;
+    this.localReviveProgress = 0;
+    this.localAllDownGrace = 0;
+    this.hp = Math.max(1, Math.round(this.maxHp * 0.65));
+    this.invulnTimer = 2.5;
+    this.addCameraShake(9);
+    this.triggerScreenFlash('#6ee7b7', 0.42);
+    soundEngine.playRevive();
+
+    const novaRadius = 280;
+    this.pushEffect('revive_nova', this.playerX, this.playerY, 0, novaRadius, Math.PI * 2, 0.6, '#34d399', '#ffffff');
+    const novaDmg = Math.round(110 * stats.mightMul);
+    const out = this.scratchB;
+    const n = this.hash.query(this.playerX, this.playerY, novaRadius, out);
+    for (let i = 0; i < n; i++) {
+      const e = out[i];
+      if (e.hp <= 0) continue;
+      const dx = e.x - this.playerX;
+      const dy = e.y - this.playerY;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist <= novaRadius + e.radius) {
+        this.damageEnemy(e, novaDmg, (dx / dist) * 340, (dy / dist) * 340, '#6ee7b7');
+      }
+    }
+
+    const localId = this.coopBridge?.getSocketId() ?? '';
+    this.coopBridge?.emitRevive({
+      kind: 'revived',
+      targetSocketId: localId,
+      x: Math.round(this.playerX),
+      y: Math.round(this.playerY),
+      progress: 1,
+    });
+    this.showBanner(
+      byAlly
+        ? L('✦ 隊友救援成功！生命回復 65%', '✦ Ally Revive Complete! Restored 65% HP', '✦ 仲間の蘇生完了！HP 65%回復')
+        : L('✦ 星界復甦完成！生命回復 65%', '✦ Astral Recovery Complete! Restored 65% HP', '✦ 星界復帰完了！HP 65%回復'),
+      2.6,
+    );
+    this.emitHud();
+  }
+
+  private flushCoopBossDamage(): void {
+    if (!this.coopBridge || this.coopBossDmgAccum.size === 0) return;
+    for (const [bossId, entry] of this.coopBossDmgAccum) {
+      if (entry.damage > 0) {
+        this.coopBridge.emitBossHp({
+          bossId,
+          damage: Math.round(entry.damage),
+          hp: entry.hp,
+          maxHp: entry.maxHp,
+          x: entry.x,
+          y: entry.y,
+          name: entry.name,
+        });
+      }
+    }
+    this.coopBossDmgAccum.clear();
+  }
+
+  private updateCoop(dt: number, stats: EffectiveStats): void {
+    if (!this.coopBridge) return;
+
+    // 1. Smoothly interpolate remote teammates at 60 FPS
+    const lerpAlpha = 1 - Math.exp(-14 * dt);
+    let connectedCount = 0;
+    let livingCount = 0;
+    let allyNearbyDownedLocal = false;
+
+    for (const rp of this.remotePlayers.values()) {
+      if (!rp.connected) continue;
+      connectedCount++;
+      const alive = !rp.downed && rp.hp > 0;
+      if (alive) livingCount++;
+
+      // Light dead-reckoning capped to keep motion silky between 50ms packets
+      const ageMs = performance.now() - rp.lastUpdateMs;
+      if (ageMs < 240 && alive) {
+        rp.targetX += rp.vx * dt * 0.65;
+        rp.targetY += rp.vy * dt * 0.65;
+      }
+      const dx = rp.targetX - rp.x;
+      const dy = rp.targetY - rp.y;
+      rp.x += dx * lerpAlpha;
+      rp.y += dy * lerpAlpha;
+
+      const moveSpeed = Math.hypot(rp.vx, rp.vy);
+      if (alive && (moveSpeed > 10 || Math.hypot(dx, dy) > 1.2)) {
+        rp.walkPhase += dt * (9.5 + (Math.min(280, moveSpeed) / 200) * 3);
+      }
+
+      if (this.localDowned && alive) {
+        if (Math.hypot(rp.x - this.playerX, rp.y - this.playerY) <= COOP_FAST_REVIVE_RADIUS) {
+          allyNearbyDownedLocal = true;
+        }
+      }
+    }
+
+    // 2. Local downed state countdown / fast revive / graceful solo fallback
+    if (this.localDowned) {
+      if (connectedCount === 0) {
+        // Everyone disconnected: never freeze — revive gracefully and continue solo
+        this.completeCoopRevive(stats, false);
+      } else if (livingCount === 0) {
+        this.localAllDownGrace += dt;
+        if (this.localAllDownGrace >= 1.5) {
+          this.localDowned = false;
+          this.finishRun(false);
+          return;
+        }
+      } else {
+        this.localAllDownGrace = 0;
+        this.localDownedRemainSec = Math.max(0, this.localDownedRemainSec - dt);
+        if (allyNearbyDownedLocal) {
+          this.localReviveProgress = Math.min(1, this.localReviveProgress + dt / COOP_FAST_REVIVE_DURATION_SEC);
+        }
+        if (this.localDownedRemainSec <= 0 || this.localReviveProgress >= 1) {
+          this.completeCoopRevive(stats, allyNearbyDownedLocal);
+        }
+      }
+    } else if (this.hp > 0) {
+      // 3. Local living player helping downed teammates within 110px
+      this.coopReviveEmitAccum += dt;
+      for (const rp of this.remotePlayers.values()) {
+        if (!rp.connected || (!rp.downed && rp.hp > 0)) continue;
+        const dist = Math.hypot(rp.x - this.playerX, rp.y - this.playerY);
+        if (dist <= COOP_FAST_REVIVE_RADIUS) {
+          rp.reviveProgress = Math.min(1, rp.reviveProgress + dt / COOP_FAST_REVIVE_DURATION_SEC);
+          if (rp.reviveProgress >= 1) {
+            rp.downed = false;
+            rp.hp = Math.max(1, Math.round(rp.maxHp * 0.65));
+            rp.reviveProgress = 0;
+            this.fx.onShockwave(rp.x, rp.y, 240, '#34d399');
+            soundEngine.playRevive();
+            this.coopBridge.emitRevive({
+              kind: 'revived',
+              targetSocketId: rp.socketId,
+              x: Math.round(rp.x),
+              y: Math.round(rp.y),
+              progress: 1,
+            });
+            this.showBanner(
+              L(
+                `✦ 已救起隊友 ${rp.name}！`,
+                `✦ Revived ${rp.name}!`,
+                `✦ 仲間 ${rp.name} を蘇生した！`,
+              ),
+              2.2,
+            );
+          } else if (this.coopReviveEmitAccum >= 0.16) {
+            this.coopReviveEmitAccum = 0;
+            this.coopBridge.emitRevive({
+              kind: 'revive_progress',
+              targetSocketId: rp.socketId,
+              x: Math.round(rp.x),
+              y: Math.round(rp.y),
+              progress: Math.round(rp.reviveProgress * 100) / 100,
+            });
+          }
+        }
+      }
+    }
+
+    // 4. 20Hz volatile position stream
+    this.coopPosAccum += dt;
+    if (this.coopPosAccum >= COOP_POS_SEND_INTERVAL) {
+      this.coopPosAccum = 0;
+      this.coopBridge.emitPos({
+        x: Math.round(this.playerX),
+        y: Math.round(this.playerY),
+        vx: Math.round(this.playerVx),
+        vy: Math.round(this.playerVy),
+        facing: this.facingX,
+        hp: this.localDowned ? 0 : Math.max(0, Math.round(this.hp)),
+      });
+    }
+
+    // 5. Throttled shared Raid Boss damage sync
+    this.coopBossEmitAccum += dt;
+    if (this.coopBossEmitAccum >= COOP_BOSS_EMIT_INTERVAL) {
+      this.coopBossEmitAccum = 0;
+      this.flushCoopBossDamage();
+    }
+  }
+
+  private buildCoopHudState(): CoopHudState | null {
+    if (!this.coopBridge) return null;
+    const room = this.coopBridge.getRoom();
+    if (!room) return null;
+    const localId = this.coopBridge.getSocketId();
+    const mates: CoopHudMate[] = [];
+    for (const rp of this.remotePlayers.values()) {
+      mates.push({
+        socketId: rp.socketId,
+        seatIndex: rp.seatIndex,
+        name: rp.name,
+        characterId: rp.characterId,
+        hp: Math.max(0, Math.round(rp.hp)),
+        maxHp: Math.max(1, Math.round(rp.maxHp)),
+        downed: rp.downed || rp.hp <= 0,
+        connected: rp.connected,
+        isHost: room.hostId === rp.socketId,
+      });
+    }
+    mates.sort((a, b) => a.seatIndex - b.seatIndex);
+    return {
+      roomCode: room.code,
+      pingMs: this.coopBridge.getPingMs(),
+      connected: this.coopBridge.isConnected(),
+      isHost: Boolean(localId && room.hostId === localId),
+      localDowned: this.localDowned,
+      localDownedRemainSec: Math.ceil(this.localDownedRemainSec),
+      localReviveProgress: this.localReviveProgress,
+      mates,
+    };
+  }
+
   // ==================== RENDER ====================
 
   private render(dt = 0): void {
@@ -6249,6 +6896,24 @@ export class GameEngine {
     }
     this.sanctuaryAura.pulsePhase = this.simTime;
     s.overclockTimer = this.overclock4090Timer;
+    if (this.coopBridge) {
+      this.remoteRenderList.length = 0;
+      for (const rp of this.remotePlayers.values()) {
+        if (rp.connected) this.remoteRenderList.push(rp);
+      }
+      s.remotePlayers = this.remoteRenderList;
+      if (this.localDowned) {
+        this.localDownedRenderState.active = true;
+        this.localDownedRenderState.remainSec = this.localDownedRemainSec;
+        this.localDownedRenderState.reviveProgress = this.localReviveProgress;
+        s.localDowned = this.localDownedRenderState;
+      } else {
+        s.localDowned = null;
+      }
+    } else {
+      s.remotePlayers = undefined;
+      s.localDowned = null;
+    }
     if (this.pixiReady && this.pixi) {
       try {
         const ok = this.pixi.render(s, this.fx, dt);

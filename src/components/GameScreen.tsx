@@ -5,6 +5,7 @@ import type {
   BossLootOffer,
   CharacterDef,
   ChestReward,
+  CoopEngineBridge,
   DraftState,
   GameSpeedMultiplier,
   HudSnapshot,
@@ -47,6 +48,8 @@ export interface GameScreenProps {
   save: SaveData;
   account: AccountProgress;
   runKey: number;
+  coopBridge?: CoopEngineBridge | null;
+  coopSeed?: number | null;
   muted: boolean;
   volume: number;
   bgmMuted: boolean;
@@ -121,6 +124,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   save,
   account,
   runKey,
+  coopBridge = null,
+  coopSeed = null,
   muted,
   volume,
   bgmMuted,
@@ -150,7 +155,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const consumedRunRef = useRef<string | null>(null);
 
   // One store per run; recreated when the run identity changes.
-  const runIdentity = `${runKey}|${character.id}|${stage.id}|${mode}`;
+  const runIdentity = `${runKey}|${character.id}|${stage.id}|${mode}|${coopSeed ?? 'solo'}`;
   const store = useMemo(
     () => new HudStore(createInitialHud(character, mode, save)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,6 +280,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       mode,
       reduceEffects: reduceEffectsRef.current,
       backgroundRun: backgroundRunRef.current,
+      seed: coopSeed ?? undefined,
+      coopBridge: coopBridge ?? null,
     });
 
     const syncCanvasSize = () => {

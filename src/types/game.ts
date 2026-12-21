@@ -754,6 +754,77 @@ export interface HudSnapshot {
   unlockedSpeeds?: GameSpeedMultiplier[];
   lastDamageOrigin?: DamageOriginInfo | null;
   equippedGearCount?: number;
+  coop?: CoopHudState | null;
+}
+
+export interface CoopSeat {
+  seatIndex: number;
+  socketId: string;
+  name: string;
+  characterId: CharacterId;
+  ready: boolean;
+  isBot: boolean;
+  connected: boolean;
+}
+
+export interface CoopRoomState {
+  code: string;
+  status: string;
+  hostId: string;
+  maxSeats: number;
+  seed?: number;
+  meta?: {
+    stageId?: StageId;
+    mode?: RunMode;
+  };
+  seats: CoopSeat[];
+  humanCount: number;
+}
+
+export interface CoopHudMate {
+  socketId: string;
+  seatIndex: number;
+  name: string;
+  characterId: CharacterId;
+  hp: number;
+  maxHp: number;
+  downed: boolean;
+  connected: boolean;
+  isHost: boolean;
+}
+
+export interface CoopHudState {
+  roomCode: string;
+  pingMs: number;
+  connected: boolean;
+  isHost: boolean;
+  localDowned: boolean;
+  localDownedRemainSec: number;
+  localReviveProgress: number;
+  mates: CoopHudMate[];
+}
+
+export interface RemotePlayerRenderState {
+  socketId: string;
+  seatIndex: number;
+  name: string;
+  characterId: CharacterId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facingX: number;
+  faceX: number;
+  faceY: number;
+  hp: number;
+  maxHp: number;
+  walkPhase: number;
+  downed: boolean;
+  reviveProgress: number;
+  connected: boolean;
+  character: CharacterDef;
+  sprite: HTMLImageElement | null;
+  spriteLoaded: boolean;
 }
 
 export interface RunResult {
@@ -827,6 +898,82 @@ export interface GameEngineOptions {
   stress?: boolean;
   /** Deterministic RNG seed (stress mode defaults to a fixed seed). */
   seed?: number;
+  /** Optional active Socket.IO co-op room bridge for 2–4P live multiplayer. */
+  coopBridge?: CoopEngineBridge | null;
+}
+
+export interface CoopPosPayload {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  hp: number;
+}
+
+export interface CoopRemotePosEvent extends CoopPosPayload {
+  from: string;
+  ts?: number;
+}
+
+export interface CoopSkillPayload {
+  kind: 'ultimate' | 'weapon_burst';
+  x: number;
+  y: number;
+  characterId: CharacterId;
+  color: string;
+}
+
+export interface CoopRemoteSkillEvent {
+  from: string;
+  payload: CoopSkillPayload;
+  ts?: number;
+}
+
+export interface CoopBossHpPayload {
+  bossId: string;
+  damage: number;
+  hp: number;
+  maxHp: number;
+  x: number;
+  y: number;
+  name: string;
+}
+
+export interface CoopRemoteBossHpEvent {
+  from: string;
+  payload: CoopBossHpPayload;
+  ts?: number;
+}
+
+export interface CoopRevivePayload {
+  kind: 'down' | 'revive_progress' | 'revived';
+  targetSocketId: string;
+  x: number;
+  y: number;
+  progress: number;
+}
+
+export interface CoopRemoteReviveEvent {
+  from: string;
+  payload: CoopRevivePayload;
+  ts?: number;
+}
+
+export interface CoopEngineBridge {
+  getSocketId(): string | null;
+  getRoom(): CoopRoomState | null;
+  isConnected(): boolean;
+  getPingMs(): number;
+  emitPos(data: CoopPosPayload): void;
+  emitSkill(payload: CoopSkillPayload): void;
+  emitBossHp(payload: CoopBossHpPayload): void;
+  emitRevive(payload: CoopRevivePayload): void;
+  onRoomUpdate(fn: (room: CoopRoomState | null, connected: boolean) => void): () => void;
+  onRemotePos(fn: (ev: CoopRemotePosEvent) => void): () => void;
+  onRemoteSkill(fn: (ev: CoopRemoteSkillEvent) => void): () => void;
+  onRemoteBossHp(fn: (ev: CoopRemoteBossHpEvent) => void): () => void;
+  onRemoteRevive(fn: (ev: CoopRemoteReviveEvent) => void): () => void;
 }
 
 // ---------------- Difficulty ramp ----------------

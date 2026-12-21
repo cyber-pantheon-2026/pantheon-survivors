@@ -24,8 +24,10 @@ import type {
   PickupEntity,
   PlayerRenderState,
   ProjectileEntity,
+  RemotePlayerRenderState,
   StageTheme,
 } from '../types/game';
+import { directionFromVector, getSprite8Image, isSprite8Ready } from '../data/sprites8';
 import {
   clearCanvasCaches,
   ctx2d,
@@ -131,6 +133,10 @@ export interface RenderFrameState {
   damageIndicator?: { angle: number; alpha: number } | null;
   /** active RTX 4090Ti Overclock buff remaining seconds (>0 = emerald rotating player ring) */
   overclockTimer?: number;
+  /** connected co-op teammates (empty/undefined in solo) */
+  remotePlayers?: RemotePlayerRenderState[];
+  /** local player downed state in co-op (auto-revive countdown + teammate revive progress) */
+  localDowned?: { active: boolean; remainSec: number; reviveProgress: number } | null;
   /** campaign / hazard / event / boss state published by the engine */
   world?: EngineWorldState;
   /** optional live entity counts (if the engine uses pooled arrays with a live length) */
@@ -2054,6 +2060,37 @@ export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFram
   ctx.fillStyle = hitFlashTimer > 0 ? '#ffffff' : hpRatio > 0.5 ? '#6ee7b7' : hpRatio > 0.25 ? '#fbbf24' : '#f43f5e';
   ctx.fillRect(bx, by, barW * hpRatio, barH);
 
+  // Local player downed beacon ring in co-op
+  const ld = state.localDowned;
+  if (ld && ld.active) {
+    const t = state.time;
+    const pulse = 0.72 + 0.28 * Math.sin(t * 7);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -t * 36;
+    ctx.beginPath();
+    ctx.arc(x, y, 110, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = `rgba(251, 113, 133, ${0.9 * pulse})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, 36 + 5 * pulse, 0, TAU);
+    ctx.stroke();
+
+    if (ld.reviveProgress > 0.01) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 42, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, ld.reviveProgress));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Overhead spinning golden stars when stunned (Canvas2D fallback)
   const stunTimer = state.world?.playerStunTimer ?? 0;
   if (stunTimer > 0) {
@@ -2177,6 +2214,120 @@ export function drawPlayerHpBar(ctx: CanvasRenderingContext2D, state: RenderFram
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------- co-op teammates
+export function drawRemotePlayers(ctx: CanvasRenderingContext2D, state: RenderFrameState): void {
+  const mates = state.remotePlayers;
+  if (!mates || mates.length === 0) return;
+  const time = state.time;
+
+  for (let i = 0; i < mates.length; i++) {
+    const rp = mates[i];
+    if (!rp.connected) continue;
+
+    const downed = rp.downed || rp.hp <= 0;
+    const speed = Math.hypot(rp.vx, rp.vy);
+    const moving = !downed && speed > 8;
+    const step = Math.abs(Math.sin(rp.walkPhase));
+    const bobY = downed ? 2 : moving ? -step * 5 : Math.sin(time * 2.2 + rp.seatIndex) * 1.4;
+    const accent = rp.character.palette.glow || '#67e8f9';
+
+    ctx.save();
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(8, 4, 18, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(rp.x, rp.y + 28, 22, 8, 0, 0, TAU);
+    ctx.fill();
+
+    // Distinct glowing teammate aura ring underneath
+    const auraR = downed ? 34 + 4 * Math.sin(time * 7) : 28;
+    ctx.strokeStyle = downed ? '#fb7185' : accent;
+    ctx.globalAlpha = downed ? 0.85 : 0.62;
+    ctx.lineWidth = downed ? 2.8 : 2;
+    ctx.beginPath();
+    ctx.ellipse(rp.x, rp.y + 24, auraR, auraR * 0.42, 0, 0, TAU);
+    ctx.stroke();
+
+    // Downed 110px fast-revive ring + progress arc
+    if (downed) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -time * 36;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, 110, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (rp.reviveProgress > 0.01) {
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, rp.reviveProgress));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Character sprite (8-dir -> chibi -> colored glowing silhouette)
+    ctx.globalAlpha = downed ? 0.55 : 0.94;
+    const dir = directionFromVector(rp.faceX, rp.faceY) ?? 's';
+    const dirImg = getSprite8Image(rp.characterId, dir);
+    if (isSprite8Ready(dirImg)) {
+      const drawH = 88;
+      const drawW = drawH * (dirImg.naturalWidth / Math.max(1, dirImg.naturalHeight));
+      ctx.drawImage(dirImg, rp.x - drawW * 0.5, rp.y + 30 + bobY - drawH, drawW, drawH);
+    } else if (rp.spriteLoaded && rp.sprite && rp.sprite.naturalWidth > 0) {
+      const drawH = 70;
+      const drawW = drawH * (rp.sprite.naturalWidth / Math.max(1, rp.sprite.naturalHeight));
+      ctx.save();
+      ctx.translate(rp.x, rp.y + 28 + bobY);
+      if (rp.facingX < 0) ctx.scale(-1, 1);
+      ctx.drawImage(rp.sprite, -drawW * 0.5, -drawH, drawW, drawH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = rp.character.palette.primary || '#67e8f9';
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y + bobY, 18, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Teammate name tag pill above head
+    ctx.globalAlpha = 1;
+    const label = downed ? `✚ ${rp.name}` : rp.name;
+    ctx.font = '700 11px "Cinzel", "Noto Sans TC", sans-serif';
+    const tw = Math.min(140, Math.max(42, ctx.measureText(label).width + 16));
+    const th = 18;
+    const tx = rp.x - tw * 0.5;
+    const ty = rp.y - 68;
+    ctx.fillStyle = downed ? 'rgba(69, 10, 26, 0.9)' : 'rgba(13, 10, 28, 0.86)';
+    ctx.strokeStyle = downed ? '#fb7185' : accent;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.strokeRect(tx, ty, tw, th);
+    ctx.fillStyle = downed ? '#ffe4e6' : '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, rp.x, ty + th * 0.52, tw - 8);
+
+    // Compact HP bar below feet
+    const barW = 42;
+    const barH = 4;
+    const bx = rp.x - barW * 0.5;
+    const by = rp.y + 36;
+    const ratio = Math.max(0, Math.min(1, rp.hp / Math.max(1, rp.maxHp)));
+    ctx.fillStyle = 'rgba(12, 8, 24, 0.88)';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = downed ? '#f43f5e' : ratio > 0.45 ? '#38bdf8' : '#fbbf24';
+    ctx.fillRect(bx, by, barW * ratio, barH);
+
     ctx.restore();
   }
 }
@@ -2975,6 +3126,23 @@ export function drawOffscreenIndicators(ctx: CanvasRenderingContext2D, state: Re
   if (shrine) {
     drawPointer(ctx, state, shrine.x, shrine.y, '#fde047', 'rgba(69, 26, 3, 0.96)', 'merchant');
   }
+  const mates = state.remotePlayers;
+  if (mates && mates.length > 0) {
+    for (let i = 0; i < mates.length; i++) {
+      const rp = mates[i];
+      if (!rp.connected) continue;
+      const downed = rp.downed || rp.hp <= 0;
+      drawPointer(
+        ctx,
+        state,
+        rp.x,
+        rp.y,
+        downed ? '#fb7185' : '#67e8f9',
+        downed ? 'rgba(88, 12, 32, 0.95)' : 'rgba(12, 36, 56, 0.94)',
+        'event',
+      );
+    }
+  }
 }
 
 // ---------------------------------------------------------------- joystick
@@ -3060,6 +3228,7 @@ export function renderGameFrame(ctx: CanvasRenderingContext2D, state: RenderFram
   drawPickups(ctx, state, vb);
   const ne = state.enemyCount ?? state.enemies.length;
   for (let i = 0; i < ne; i++) drawEnemy(ctx, state.enemies[i], state.time);
+  drawRemotePlayers(ctx, state);
   drawOrbitals(ctx, state);
   drawProjectiles(ctx, state, vb);
   drawMapLandmarks(ctx, state, 'front');

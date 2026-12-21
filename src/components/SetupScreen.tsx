@@ -39,6 +39,7 @@ export interface SetupScreenProps {
   hasModalOpen?: boolean;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectStage: (id: StageId, mode: RunMode) => void;
+  onOpenCoop: () => void;
   onOpenGacha: () => void;
   onOpenGuide: () => void;
   onOpenShop: () => void;
@@ -178,6 +179,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   hasModalOpen = false,
   onSelectCharacter,
   onSelectStage,
+  onOpenCoop,
   onOpenGacha,
   onOpenGuide,
   onOpenShop,
@@ -907,6 +909,17 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           {/* 5. Prominent Bottom Deploy Bar */}
           <div className="ponk-deploy-bar">
             <div className="ponk-deploy-bar__left">
+              <button
+                type="button"
+                className="btn-velvet ponk-quick-btn ponk-quick-btn--coop"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playUiClick();
+                  onOpenCoop();
+                }}
+              >
+                🌐 {pick({ 'zh-TW': '多人協作', en: 'Co-op', ja: 'マルチ協力' })}
+              </button>
               <button
                 type="button"
                 className="btn-velvet ponk-quick-btn"

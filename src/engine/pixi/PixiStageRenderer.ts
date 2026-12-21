@@ -24,9 +24,11 @@ import type {
   EventObjectState,
   HazardState,
   MerchantShrineState,
+  PlayerRenderState,
   StageTheme,
   TelegraphState,
 } from '../../types/game';
+import { directionFromVector } from '../../data/sprites8';
 import { CHEST_TIER_COLOR, type RenderFrameState } from '../renderer';
 import type { FxDirector } from '../fx/frame';
 import { clearCanvasCaches, hash2D } from '../fx/canvasCache';
@@ -256,6 +258,7 @@ export class PixiGameRenderer {
   private merchantPromptSource: CanvasSource | null = null;
   private enemyLayer!: Container;
   private bossLayer!: Container;
+  private remotePlayerLayer!: Container;
   private playerSprite!: Sprite;
   private playerFlashSprite!: Sprite;
   private playerBehindGhostSprite!: Sprite;
@@ -274,6 +277,8 @@ export class PixiGameRenderer {
   // Pre-allocated Sprite pools
   private enemyPool: Sprite[] = [];
   private bossPool: Sprite[] = [];
+  private remoteSpritePool: Sprite[] = [];
+  private remoteTagPool: Sprite[] = [];
   private pickupPool: Sprite[] = [];
   private projGlowPool: Sprite[] = [];
   private projPool: Sprite[] = [];
@@ -499,6 +504,7 @@ export class PixiGameRenderer {
     this.santaJensenSprite.visible = false;
     this.enemyLayer = new Container();
     this.bossLayer = new Container();
+    this.remotePlayerLayer = new Container();
     this.playerSprite = new Sprite(Texture.EMPTY);
     this.playerSprite.anchor.set(0.5, 1);
     this.playerFlashSprite = new Sprite(Texture.EMPTY);
@@ -528,6 +534,7 @@ export class PixiGameRenderer {
       this.worldFxGfx,
       // Keep colossal Bosses & Player crisply ABOVE ground vortices, meteor pools & player combat FX!
       this.bossLayer,
+      this.remotePlayerLayer,
       this.playerSprite,
       this.playerFlashSprite,
       this.landmarkForeLayer,
@@ -549,6 +556,8 @@ export class PixiGameRenderer {
     this.propPool = this.makeSpritePool(this.propLayer, PROP_POOL_CAP, false);
     this.enemyPool = this.makeSpritePool(this.enemyLayer, ENEMY_POOL_CAP, false);
     this.bossPool = this.makeSpritePool(this.bossLayer, 24, false);
+    this.remoteSpritePool = this.makeSpritePool(this.remotePlayerLayer, 4, false);
+    this.remoteTagPool = this.makeSpritePool(this.remotePlayerLayer, 4, false);
     this.projGlowPool = this.makeSpritePool(this.projGlowLayer, PROJ_POOL_CAP + ORBITAL_POOL_CAP, false);
     this.orbitalPool = this.makeSpritePool(this.orbitalLayer, ORBITAL_POOL_CAP, false);
     this.projPool = this.makeSpritePool(this.projectileLayer, PROJ_POOL_CAP, false);
@@ -949,7 +958,8 @@ export class PixiGameRenderer {
         nextGroundGlow
       );
 
-      // 8) Player (8-dir outlined sprite + contact shadow + hit flash + HP bar + Aegis/Frenzy)
+      // 8) Co-op teammates & Local Player (8-dir outlined sprite + contact shadow + hit flash + HP bar + Aegis/Frenzy)
+      this.renderRemotePlayers(state, textures, worldGfx, nextShadow, nextGroundGlow);
       this.renderPlayer(state, fx, textures, worldGfx, nextShadow);
 
       // 9) Orbitals, Player Projectiles, Enemy Projectiles
@@ -2763,6 +2773,163 @@ export class PixiGameRenderer {
       .stroke({ width: 2, color: 0xfb7185, alpha: alpha * 0.8 });
   }
 
+  // ------------------------------------------------------------------ Co-op Teammates
+  private renderRemotePlayers(
+    state: RenderFrameState,
+    textures: PixiTextureBank,
+    g: Graphics,
+    nextShadow: () => Sprite | null,
+    nextGlow: () => Sprite | null
+  ): void {
+    const mates = state.remotePlayers;
+    const count = mates ? Math.min(mates.length, this.remoteSpritePool.length) : 0;
+    const time = state.time;
+    let slot = 0;
+
+    for (let i = 0; i < count; i++) {
+      const rp = mates![i];
+      if (!rp.connected) continue;
+      const sp = this.remoteSpritePool[slot];
+      const tagSp = this.remoteTagPool[slot];
+      slot++;
+
+      const downed = rp.downed || rp.hp <= 0;
+      const speed = Math.hypot(rp.vx, rp.vy);
+      const moving = !downed && speed > 8;
+      const step = Math.abs(Math.sin(rp.walkPhase));
+      const bobY = downed ? 2 : moving ? -step * 5 : Math.sin(time * 2.2 + rp.seatIndex) * 1.4;
+      const accentHexStr = rp.character.palette.glow || '#67e8f9';
+      const accentNum = parseHexColor(accentHexStr, 0x67e8f9);
+
+      const dir = directionFromVector(rp.faceX, rp.faceY) ?? 's';
+      const proxyPlayer: PlayerRenderState = {
+        x: rp.x,
+        y: rp.y,
+        vx: rp.vx,
+        vy: rp.vy,
+        radius: 18,
+        facingX: rp.facingX,
+        faceX: rp.faceX,
+        faceY: rp.faceY,
+        hp: rp.hp,
+        maxHp: rp.maxHp,
+        hitFlashTimer: 0,
+        invulnTimer: 0,
+        walkPhase: rp.walkPhase,
+        character: rp.character,
+        sprite: rp.sprite,
+        spriteLoaded: rp.spriteLoaded,
+      };
+      const baked = textures.getPlayerTextures(proxyPlayer, dir);
+      const feetY = rp.y + (baked?.isDir8 ? DIR8_FEET_OFFSET : 30);
+
+      // Contact shadow
+      const sh = nextShadow();
+      if (sh) {
+        sh.visible = true;
+        sh.texture = textures.contactShadow;
+        sh.x = rp.x;
+        sh.y = feetY - 2;
+        sh.width = 44;
+        sh.height = 15;
+        sh.alpha = 0.48;
+      }
+
+      // Soft teammate aura glow under feet
+      const gl = nextGlow();
+      if (gl) {
+        gl.visible = true;
+        gl.texture = textures.whiteGlow64;
+        gl.x = rp.x;
+        gl.y = feetY - 6;
+        gl.width = downed ? 96 : 74;
+        gl.height = downed ? 46 : 36;
+        gl.tint = downed ? 0xf43f5e : accentNum;
+        gl.alpha = downed ? 0.45 + 0.2 * Math.sin(time * 7) : 0.32;
+        gl.rotation = 0;
+      }
+
+      // Distinct aura ellipse ring
+      const auraR = downed ? 34 + 4 * Math.sin(time * 7) : 28;
+      g.ellipse(rp.x, feetY - 6, auraR, auraR * 0.42).stroke({
+        width: downed ? 2.8 : 2,
+        color: downed ? 0xfb7185 : accentNum,
+        alpha: downed ? 0.88 : 0.68,
+      });
+
+      // Downed 110px fast-revive ring + progress arc
+      if (downed) {
+        for (let k = 0; k < 14; k++) {
+          const a0 = time * 0.5 + (k * TAU) / 14;
+          g.moveTo(rp.x + Math.cos(a0) * 110, rp.y + Math.sin(a0) * 110)
+            .arc(rp.x, rp.y, 110, a0, a0 + 0.24)
+            .stroke({ width: 2, color: 0xfb7185, alpha: 0.48 });
+        }
+        if (rp.reviveProgress > 0.01) {
+          const endA = -Math.PI * 0.5 + TAU * Math.min(1, rp.reviveProgress);
+          g.moveTo(rp.x, rp.y - 40)
+            .arc(rp.x, rp.y, 40, -Math.PI * 0.5, endA)
+            .stroke({ width: 4.2, color: 0x34d399, alpha: 0.95 });
+        }
+      }
+
+      // Sprite
+      if (baked) {
+        sp.visible = true;
+        sp.texture = baked.texture;
+        sp.anchor.set(0.5, 1);
+        sp.x = rp.x;
+        sp.y = feetY + bobY + baked.padS;
+        const flip = baked.isDir8 ? 1 : rp.facingX < 0 ? -1 : 1;
+        sp.scale.set(
+          flip * (baked.outW / Math.max(1, baked.texture.width)),
+          baked.outH / Math.max(1, baked.texture.height)
+        );
+        sp.rotation = moving ? (rp.vx / Math.max(1, speed)) * 0.05 : 0;
+        sp.alpha = downed ? 0.55 : 0.95;
+        sp.tint = downed ? 0xfda4af : 0xffffff;
+      } else {
+        sp.visible = true;
+        sp.texture = textures.fallbackPlayerTex;
+        sp.anchor.set(0.5, 0.5);
+        sp.x = rp.x;
+        sp.y = rp.y + bobY;
+        sp.scale.set(1, 1);
+        sp.rotation = 0;
+        sp.alpha = downed ? 0.55 : 0.92;
+        sp.tint = parseHexColor(rp.character.palette.primary, 0x67e8f9);
+      }
+
+      // Name tag pill above head
+      const tag = textures.getNameTagTexture(rp.name, accentHexStr, downed);
+      tagSp.visible = true;
+      tagSp.texture = tag.texture;
+      tagSp.anchor.set(0.5, 0.5);
+      tagSp.x = rp.x;
+      tagSp.y = rp.y - 62;
+      tagSp.width = tag.w;
+      tagSp.height = tag.h;
+      tagSp.alpha = 0.96;
+
+      // Compact HP bar below feet
+      const bw = 42;
+      const bh = 4;
+      const bx = rp.x - bw * 0.5;
+      const by = feetY + 6;
+      const ratio = Math.max(0, Math.min(1, rp.hp / Math.max(1, rp.maxHp)));
+      g.rect(bx - 1, by - 1, bw + 2, bh + 2).fill({ color: 0x0c0818, alpha: 0.9 });
+      g.rect(bx, by, bw * ratio, bh).fill({
+        color: downed ? 0xf43f5e : ratio > 0.45 ? 0x38bdf8 : 0xfbbf24,
+        alpha: 1,
+      });
+    }
+
+    for (let i = slot; i < this.remoteSpritePool.length; i++) {
+      this.remoteSpritePool[i].visible = false;
+      this.remoteTagPool[i].visible = false;
+    }
+  }
+
   // ------------------------------------------------------------------ Player
   private renderPlayer(
     state: RenderFrameState,
@@ -2871,6 +3038,26 @@ export class PixiGameRenderer {
       sp.tint = parseHexColor(p.character.palette.primary, 0xc4b5fd);
       fl.visible = false;
       this.playerBehindGhostSprite.visible = false;
+    }
+
+    // Local player downed beacon ring in co-op
+    const ld = state.localDowned;
+    if (ld && ld.active) {
+      const pulse = 0.72 + 0.28 * Math.sin(time * 7);
+      // 110px dashed-feel revive radius ring
+      for (let k = 0; k < 16; k++) {
+        const a0 = time * 0.45 + (k * TAU) / 16;
+        g.moveTo(p.x + Math.cos(a0) * 110, p.y + Math.sin(a0) * 110)
+          .arc(p.x, p.y, 110, a0, a0 + 0.22)
+          .stroke({ width: 2.2, color: 0xfb7185, alpha: 0.52 });
+      }
+      g.circle(p.x, p.y, 36 + 5 * pulse).stroke({ width: 3, color: 0xf43f5e, alpha: 0.9 * pulse });
+      if (ld.reviveProgress > 0.01) {
+        const endA = -Math.PI * 0.5 + TAU * Math.min(1, ld.reviveProgress);
+        g.moveTo(p.x, p.y - 42)
+          .arc(p.x, p.y, 42, -Math.PI * 0.5, endA)
+          .stroke({ width: 4.5, color: 0x34d399, alpha: 0.95 });
+      }
     }
 
     // Frenzy speed aura ring
@@ -4120,6 +4307,21 @@ export class PixiGameRenderer {
     if (shrine && validPoint(shrine.x, shrine.y)) {
       drawPtr(shrine.x, shrine.y, 0xfde047, 0x451a03, 'merchant');
     }
+    const mates = state.remotePlayers;
+    if (mates && mates.length > 0) {
+      for (let i = 0; i < mates.length; i++) {
+        const rp = mates[i];
+        if (!rp.connected || !validPoint(rp.x, rp.y)) continue;
+        const downed = rp.downed || rp.hp <= 0;
+        drawPtr(
+          rp.x,
+          rp.y,
+          downed ? 0xfb7185 : 0x67e8f9,
+          downed ? 0x580c20 : 0x0c2438,
+          'event'
+        );
+      }
+    }
   }
 
   destroy(): void {
@@ -4204,6 +4406,8 @@ export class PixiGameRenderer {
     // 5) Clear all pools, scratch buffers, GPU FX items & offscreen canvas caches
     this.enemyPool.length = 0;
     this.bossPool.length = 0;
+    this.remoteSpritePool.length = 0;
+    this.remoteTagPool.length = 0;
     this.pickupPool.length = 0;
     this.projGlowPool.length = 0;
     this.projPool.length = 0;

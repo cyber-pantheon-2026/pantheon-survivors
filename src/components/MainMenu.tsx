@@ -10,6 +10,7 @@ export interface MainMenuProps {
   save: SaveData;
   account: AccountProgress;
   onPlay: (preselectCharacterId?: CharacterId) => void;
+  onOpenCoop: () => void;
   onOpenGacha: () => void;
   onOpenAccountMeter: () => void;
   onOpenShop: () => void;
@@ -22,6 +23,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   save,
   account,
   onPlay,
+  onOpenCoop,
   onOpenGacha,
   onOpenAccountMeter,
   onOpenShop,
@@ -109,29 +111,33 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </span>
           </button>
 
-          {/* 2. Multiplayer (DISABLED grayed-out with crisp SOON pill) */}
+          {/* 2. Multiplayer Co-op (Unlocked 2–4P Real-Time Socket.IO!) */}
           <button
             type="button"
-            disabled
-            aria-disabled="true"
-            className="title-menu__btn title-menu__btn--disabled"
-            title={pick({
-              'zh-TW': '多人連線協作模式開發中',
-              en: 'Co-op Multiplayer coming soon',
-              ja: 'マルチプレイは近日実装予定',
-            })}
+            className="title-menu__btn title-menu__btn--coop"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              onOpenCoop();
+            }}
           >
             <span className="title-menu__icon" aria-hidden="true">
               🌐
             </span>
             <span className="title-menu__label">
               {pick({
-                'zh-TW': '多人連線',
-                en: 'Multiplayer',
-                ja: 'マルチプレイ',
+                'zh-TW': '多人協作連線',
+                en: 'Multiplayer Co-op',
+                ja: 'マルチ協力プレイ',
               })}
             </span>
-            <span className="soon-pill">SOON</span>
+            <span className="coop-live-pill">
+              {pick({
+                'zh-TW': '2–4人協作',
+                en: '2–4P LIVE',
+                ja: '2〜4人協力',
+              })}
+            </span>
           </button>
 
           {/* 3. Summon / AI Heroine Gacha (Live Free Key Badge + Daily Quest Red Dot) */}

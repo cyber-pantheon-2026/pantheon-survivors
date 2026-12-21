@@ -4,6 +4,7 @@ import type {
   BossHudInfo,
   BossWarningInfo,
   CharacterDef,
+  CoopHudState,
   DamageOriginInfo,
   EventHudInfo,
   GameSpeedMultiplier,
@@ -133,6 +134,116 @@ const HudBuffs = memo(function HudBuffs({ store }: { store: HudStore }) {
           </div>
         );
       })}
+    </div>
+  );
+});
+
+const HudCoopStrip = memo(function HudCoopStrip({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const sig = useHudSelector(store, (s) => {
+    const c = s.coop;
+    if (!c) return '';
+    const matesSig = c.mates
+      .map((m) => `${m.socketId}:${Math.round((m.hp / Math.max(1, m.maxHp)) * 20)}:${m.downed ? 1 : 0}:${m.connected ? 1 : 0}`)
+      .join(',');
+    return `${c.roomCode}|${c.connected ? 1 : 0}|${Math.round(c.pingMs / 10)}|${matesSig}`;
+  });
+  if (!sig) return null;
+  const coop = store.getSnapshot().coop as CoopHudState | null;
+  if (!coop) return null;
+
+  const onlineMates = coop.mates.filter((m) => m.connected);
+
+  return (
+    <div
+      className="hud-coop-strip"
+      aria-label={pick({ 'zh-TW': '協作小隊狀態', en: 'Co-op Squad Status', ja: '協力小隊ステータス' })}
+    >
+      <div className="hud-coop-strip__head">
+        <span
+          className={`hud-coop-strip__dot ${coop.connected ? 'hud-coop-strip__dot--on' : ''}`}
+          aria-hidden="true"
+        />
+        <span className="hud-coop-strip__code">{coop.roomCode}</span>
+        <span className="hud-coop-strip__count">
+          {onlineMates.length + 1}P
+        </span>
+        {coop.pingMs > 0 && (
+          <span className="hud-coop-strip__ping">{coop.pingMs}ms</span>
+        )}
+      </div>
+
+      {onlineMates.length > 0 && (
+        <div className="hud-coop-strip__mates">
+          {onlineMates.map((m) => {
+            const ratio = pct(m.hp, m.maxHp);
+            return (
+              <div
+                key={m.socketId}
+                className={`hud-coop-mate ${m.downed ? 'hud-coop-mate--down' : ''}`}
+                title={`${m.name} (${m.hp}/${m.maxHp})`}
+              >
+                <div className="hud-coop-mate__top">
+                  <span className="hud-coop-mate__name">
+                    {m.downed ? '✚ ' : ''}
+                    {m.name}
+                  </span>
+                </div>
+                <div className="hud-coop-mate__track">
+                  <div
+                    className="hud-coop-mate__fill hud-scale-fill"
+                    style={{ transform: `scaleX(${ratio})` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+});
+
+const HudCoopDownedBanner = memo(function HudCoopDownedBanner({ store }: { store: HudStore }) {
+  const { pick } = useI18n();
+  const sig = useHudSelector(store, (s) => {
+    const c = s.coop;
+    if (!c || !c.localDowned) return '';
+    return `${c.localDownedRemainSec}|${Math.round(c.localReviveProgress * 40)}`;
+  });
+  if (!sig) return null;
+  const coop = store.getSnapshot().coop as CoopHudState | null;
+  if (!coop || !coop.localDowned) return null;
+
+  return (
+    <div className="hud-coop-downed" role="status" aria-live="polite">
+      <div className="hud-coop-downed__head">
+        <span className="hud-coop-downed__icon" aria-hidden="true">
+          ✚
+        </span>
+        <strong className="hud-coop-downed__title">
+          {pick({
+            'zh-TW': `已倒下・${coop.localDownedRemainSec} 秒後自動復甦`,
+            en: `DOWNED · Auto-revive in ${coop.localDownedRemainSec}s`,
+            ja: `ダウン中・あと ${coop.localDownedRemainSec} 秒で自動復帰`,
+          })}
+        </strong>
+      </div>
+      <div className="hud-coop-downed__sub">
+        {pick({
+          'zh-TW': '隊友靠近光環範圍內即可極速救援',
+          en: 'An ally stepping inside your ring revives you rapidly',
+          ja: '仲間がリング内に入ると高速蘇生されます',
+        })}
+      </div>
+      {coop.localReviveProgress > 0.01 && (
+        <div className="hud-coop-downed__bar">
+          <div
+            className="hud-coop-downed__fill hud-scale-fill"
+            style={{ transform: `scaleX(${Math.min(1, coop.localReviveProgress)})` }}
+          />
+        </div>
+      )}
     </div>
   );
 });
@@ -1108,6 +1219,7 @@ export const GameHud = memo(function GameHud({
           <HudVitals store={store} character={character} />
           <HudBuffs store={store} />
           <HudSlots store={store} />
+          <HudCoopStrip store={store} />
         </div>
 
         <div className="hud-center">
@@ -1177,6 +1289,7 @@ export const GameHud = memo(function GameHud({
       </div>
 
       <HudHitOrigin store={store} />
+      <HudCoopDownedBanner store={store} />
       <HudShrinePrompt store={store} onOpenBattlefieldShop={onOpenBattlefieldShop} />
 
       <HudUltimateDock
