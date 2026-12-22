@@ -14,8 +14,26 @@ import type {
   StageId,
 } from '../types/game';
 
-export const REALTIME_URL = 'https://cyber-pantheon-realtime.e87870823.workers.dev';
-const NAMESPACE_URL = `${REALTIME_URL}/survivors`;
+export const DEFAULT_REALTIME_URL = 'https://cyber-pantheon-realtime.e87870823.workers.dev';
+
+export function resolveRealtimeUrl(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const override = new URLSearchParams(window.location.search).get('realtimeUrl')?.trim();
+      if (
+        override &&
+        (override.startsWith('http://127.0.0.1') || override.startsWith('http://localhost'))
+      ) {
+        return override.replace(/\/+$/, '');
+      }
+    } catch {
+      // Ignore URL parsing errors and fall back to default URL
+    }
+  }
+  return DEFAULT_REALTIME_URL;
+}
+
+export const REALTIME_URL = resolveRealtimeUrl();
 const ACK_TIMEOUT_MS = 9000;
 const PING_INTERVAL_MS = 4500;
 const NICKNAME_STORAGE_KEY = 'pantheon_survivors_coop_name';
@@ -29,6 +47,34 @@ export interface CoopRoomAck extends CoopAckBase {
   room?: CoopRoomState;
   seatIndex?: number;
   created?: boolean;
+}
+
+export interface CoopQuickMatchAck extends CoopRoomAck {
+  matched?: boolean;
+  searching?: boolean;
+  queuedAt?: number;
+}
+
+export interface CoopVisibilityAck extends CoopAckBase {
+  isPublic?: boolean;
+  room?: CoopRoomState;
+}
+
+export interface CoopKickAck extends CoopAckBase {
+  kickedSocketId?: string;
+  kickedSeatIndex?: number;
+  room?: CoopRoomState;
+}
+
+export interface CoopKickedEvent {
+  code: string;
+  reason: string;
+}
+
+export interface CoopMatchFoundEvent {
+  room: CoopRoomState;
+  seatIndex: number;
+  created: boolean;
 }
 
 export interface CoopGameStartedEvent {
@@ -51,6 +97,7 @@ export interface CoopRemoteStageSyncEvent {
 export interface CoopClientSnapshot {
   connected: boolean;
   connecting: boolean;
+  searching: boolean;
   socketId: string | null;
   room: CoopRoomState | null;
   pingMs: number;
@@ -103,6 +150,7 @@ function normalizeRoom(raw: unknown): CoopRoomState | null {
 
   return {
     code,
+    isPublic: r.isPublic === undefined ? true : Boolean(r.isPublic),
     status: typeof r.status === 'string' ? r.status : 'lobby',
     hostId: typeof r.hostId === 'string' ? r.hostId : '',
     maxSeats: typeof r.maxSeats === 'number' ? r.maxSeats : 4,
@@ -125,6 +173,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
   private socket: Socket | null = null;
   private connected = false;
   private connecting = false;
+  private searching = false;
   private socketId: string | null = null;
   private room: CoopRoomState | null = null;
   private pingMs = 0;
@@ -134,6 +183,8 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
   private readonly stateListeners = new Set<(snap: CoopClientSnapshot) => void>();
   private readonly roomListeners = new Set<(room: CoopRoomState | null, connected: boolean) => void>();
   private readonly gameStartListeners = new Set<(ev: CoopGameStartedEvent) => void>();
+  private readonly kickedListeners = new Set<(ev: CoopKickedEvent) => void>();
+  private readonly matchFoundListeners = new Set<(ev: CoopMatchFoundEvent) => void>();
   private readonly posListeners = new Set<(ev: CoopRemotePosEvent) => void>();
   private readonly skillListeners = new Set<(ev: CoopRemoteSkillEvent) => void>();
   private readonly bossHpListeners = new Set<(ev: CoopRemoteBossHpEvent) => void>();
@@ -144,6 +195,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     return {
       connected: this.connected,
       connecting: this.connecting,
+      searching: this.searching,
       socketId: this.socketId,
       room: this.room,
       pingMs: this.pingMs,
@@ -199,7 +251,8 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     this.notifyState();
 
     if (!this.socket) {
-      const sock = io(NAMESPACE_URL, {
+      const namespaceUrl = `${resolveRealtimeUrl()}/survivors`;
+      const sock = io(namespaceUrl, {
         transports: ['websocket', 'polling'],
         reconnection: true,
         timeout: 10000,
@@ -278,6 +331,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     sock.on('disconnect', () => {
       this.connected = false;
       this.connecting = false;
+      this.searching = false;
       this.stopPingLoop();
       this.notifyState();
     });
@@ -285,6 +339,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     sock.on('connect_error', (err: Error) => {
       this.connected = false;
       this.connecting = false;
+      this.searching = false;
       this.lastError = err?.message || 'CONNECTION_FAILED';
       this.notifyState();
     });
@@ -293,6 +348,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
       const normalized = normalizeRoom(raw);
       if (normalized) {
         this.room = normalized;
+        this.searching = false;
         this.notifyState();
       }
     });
@@ -301,6 +357,45 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
       if (this.room && typeof raw?.hostId === 'string') {
         this.room = { ...this.room, hostId: raw.hostId };
         this.notifyState();
+      }
+    });
+
+    sock.on('kicked', (raw: { code?: string; reason?: string }) => {
+      const ev: CoopKickedEvent = {
+        code: typeof raw?.code === 'string' ? raw.code : this.room?.code ?? '',
+        reason: typeof raw?.reason === 'string' ? raw.reason : 'KICKED_BY_HOST',
+      };
+      this.room = null;
+      this.searching = false;
+      this.lastError = null;
+      this.notifyState();
+      for (const fn of this.kickedListeners) {
+        try {
+          fn(ev);
+        } catch (err) {
+          console.error('[SurvivorsRealtime] kicked listener error:', err);
+        }
+      }
+    });
+
+    sock.on('match_found', (raw: { room?: unknown; seatIndex?: number; created?: boolean }) => {
+      const normalized = normalizeRoom(raw?.room);
+      if (!normalized) return;
+      this.room = normalized;
+      this.searching = false;
+      this.lastError = null;
+      this.notifyState();
+      const ev: CoopMatchFoundEvent = {
+        room: normalized,
+        seatIndex: typeof raw?.seatIndex === 'number' ? raw.seatIndex : 0,
+        created: Boolean(raw?.created),
+      };
+      for (const fn of this.matchFoundListeners) {
+        try {
+          fn(ev);
+        } catch (err) {
+          console.error('[SurvivorsRealtime] match_found listener error:', err);
+        }
       }
     });
 
@@ -545,6 +640,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
       const normalized = normalizeRoom(res.room);
       if (normalized) {
         this.room = normalized;
+        this.searching = false;
         this.lastError = null;
         this.notifyState();
         return { ...res, room: normalized };
@@ -577,6 +673,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
       const normalized = normalizeRoom(res.room);
       if (normalized) {
         this.room = normalized;
+        this.searching = false;
         this.lastError = null;
         this.notifyState();
         return { ...res, room: normalized };
@@ -591,19 +688,85 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     playerName: string;
     characterId: CharacterId;
     stageId: StageId;
-  }): Promise<CoopRoomAck> {
+    createIfEmpty?: boolean;
+  }): Promise<CoopQuickMatchAck> {
     const ok = await this.connect();
     if (!ok) return { ok: false, error: this.lastError ?? 'CONNECTION_FAILED' };
 
     const t0 = performance.now();
-    const res = await this.emitWithAck<CoopRoomAck>('quick_match', {
+    const res = await this.emitWithAck<CoopQuickMatchAck>('quick_match', {
       playerName: params.playerName,
       characterId: params.characterId,
       stageId: params.stageId,
+      createIfEmpty: params.createIfEmpty ?? false,
     });
     const rtt = Math.max(1, Math.round(performance.now() - t0));
     if (rtt < 10000) this.pingMs = rtt;
 
+    if (res.ok && res.room) {
+      const normalized = normalizeRoom(res.room);
+      if (normalized) {
+        this.room = normalized;
+        this.searching = false;
+        this.lastError = null;
+        this.notifyState();
+        return { ...res, matched: true, searching: false, room: normalized };
+      }
+    }
+    if (res.ok && res.searching) {
+      this.searching = true;
+      this.lastError = null;
+      this.notifyState();
+      return res;
+    }
+    this.searching = false;
+    this.lastError = res.error ?? 'MATCH_FAILED';
+    this.notifyState();
+    return res;
+  }
+
+  public async cancelQuickMatch(): Promise<CoopAckBase> {
+    const wasSearching = this.searching;
+    this.searching = false;
+    if (wasSearching) {
+      this.notifyState();
+    }
+    if (!this.socket?.connected) {
+      return { ok: true };
+    }
+    return this.emitWithAck<CoopAckBase>('cancel_quick_match', {});
+  }
+
+  public async setVisibility(isPublic: boolean): Promise<CoopVisibilityAck> {
+    if (!this.socket?.connected || !this.room) {
+      return { ok: false, error: 'NOT_IN_ROOM' };
+    }
+    const res = await this.emitWithAck<CoopVisibilityAck>('set_visibility', {
+      isPublic: Boolean(isPublic),
+    });
+    if (res.ok && res.room) {
+      const normalized = normalizeRoom(res.room);
+      if (normalized) {
+        this.room = normalized;
+        this.lastError = null;
+        this.notifyState();
+        return { ...res, isPublic: normalized.isPublic, room: normalized };
+      }
+    }
+    return res;
+  }
+
+  public async kickPlayer(params: {
+    targetSocketId?: string;
+    seatIndex?: number;
+  }): Promise<CoopKickAck> {
+    if (!this.socket?.connected || !this.room) {
+      return { ok: false, error: 'NOT_IN_ROOM' };
+    }
+    const res = await this.emitWithAck<CoopKickAck>('kick_player', {
+      targetSocketId: params.targetSocketId,
+      seatIndex: params.seatIndex,
+    });
     if (res.ok && res.room) {
       const normalized = normalizeRoom(res.room);
       if (normalized) {
@@ -613,8 +776,6 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
         return { ...res, room: normalized };
       }
     }
-    this.lastError = res.error ?? 'MATCH_FAILED';
-    this.notifyState();
     return res;
   }
 
@@ -647,6 +808,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
   public async leaveRoom(): Promise<void> {
     const hadRoom = Boolean(this.room);
     this.room = null;
+    this.searching = false;
     this.notifyState();
     if (hadRoom && this.socket?.connected) {
       await this.emitWithAck<CoopAckBase>('leave_room', {});
@@ -658,6 +820,7 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     this.room = null;
     this.connected = false;
     this.connecting = false;
+    this.searching = false;
     if (this.socket) {
       this.socket.disconnect();
       this.socket.removeAllListeners();
@@ -715,6 +878,20 @@ export class SurvivorsRealtimeClient implements CoopEngineBridge {
     this.gameStartListeners.add(fn);
     return () => {
       this.gameStartListeners.delete(fn);
+    };
+  }
+
+  public onKicked(fn: (ev: CoopKickedEvent) => void): () => void {
+    this.kickedListeners.add(fn);
+    return () => {
+      this.kickedListeners.delete(fn);
+    };
+  }
+
+  public onMatchFound(fn: (ev: CoopMatchFoundEvent) => void): () => void {
+    this.matchFoundListeners.add(fn);
+    return () => {
+      this.matchFoundListeners.delete(fn);
     };
   }
 

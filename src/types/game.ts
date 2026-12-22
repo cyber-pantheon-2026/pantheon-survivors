@@ -769,6 +769,7 @@ export interface CoopSeat {
 
 export interface CoopRoomState {
   code: string;
+  isPublic: boolean;
   status: string;
   hostId: string;
   maxSeats: number;

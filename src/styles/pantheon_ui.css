@@ -8233,6 +8233,48 @@ input[type='range']::-moz-range-thumb {
   flex-shrink: 0;
 }
 
+.coop-kicked-banner,
+.coop-info-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  min-width: 0;
+}
+
+.coop-kicked-banner {
+  background: linear-gradient(90deg, rgba(122, 31, 43, 0.72), rgba(58, 12, 22, 0.85));
+  border: 1px solid rgba(251, 113, 133, 0.72);
+  color: #ffe4e6;
+}
+
+.coop-info-banner {
+  background: linear-gradient(90deg, rgba(16, 48, 66, 0.75), rgba(38, 22, 62, 0.82));
+  border: 1px solid rgba(103, 232, 249, 0.65);
+  color: #e0f2fe;
+}
+
+.coop-banner-dismiss {
+  background: rgba(10, 7, 20, 0.55);
+  border: 1px solid rgba(243, 233, 210, 0.28);
+  color: inherit;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 0.78rem;
+}
+
+.coop-banner-dismiss:hover {
+  border-color: var(--brass-300);
+  color: var(--brass-200);
+}
+
 .coop-pre {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -8437,6 +8479,130 @@ input[type='range']::-moz-range-thumb {
   color: #cffafe;
 }
 
+/* Pre-create Public / Private Visibility Toggle */
+.coop-vis-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.coop-vis-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 10px;
+  background: rgba(13, 9, 26, 0.86);
+  border: 1px solid rgba(217, 181, 106, 0.28);
+  color: #cbd5e1;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.coop-vis-opt:hover:not(:disabled) {
+  border-color: rgba(246, 227, 173, 0.6);
+  transform: translateY(-1px);
+}
+
+.coop-vis-opt--active.coop-vis-opt--public {
+  background: linear-gradient(135deg, rgba(16, 56, 68, 0.85), rgba(18, 22, 46, 0.94));
+  border-color: rgba(103, 232, 249, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.28);
+  color: #ecfeff;
+}
+
+.coop-vis-opt--active.coop-vis-opt--private {
+  background: linear-gradient(135deg, rgba(68, 42, 22, 0.78), rgba(28, 14, 42, 0.94));
+  border-color: rgba(246, 227, 173, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(246, 227, 173, 0.26);
+  color: #fef3c7;
+}
+
+.coop-vis-opt__title {
+  font-family: var(--font-engraved);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.coop-vis-opt__sub {
+  font-size: 0.7rem;
+  line-height: 1.3;
+  color: var(--ui-text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* Quick Match Searching Countdown Card */
+.coop-searching-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: linear-gradient(135deg, rgba(15, 36, 58, 0.82), rgba(24, 14, 44, 0.92));
+  border: 1px solid rgba(103, 232, 249, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(246, 227, 173, 0.16);
+}
+
+.coop-searching-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.coop-searching-card__spinner {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid rgba(103, 232, 249, 0.28);
+  border-top-color: #67e8f9;
+  border-right-color: var(--brass-300);
+  flex-shrink: 0;
+  animation: coopSpin 0.95s linear infinite;
+}
+
+@keyframes coopSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.coop-searching-card__text {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #e0f2fe;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.coop-searching-card__track {
+  width: 100%;
+  height: 6px;
+  background: rgba(7, 4, 16, 0.85);
+  border: 1px solid rgba(217, 181, 106, 0.32);
+  overflow: hidden;
+}
+
+.coop-searching-card__fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #38bdf8, #f6e3ad);
+  transition: transform 200ms linear;
+}
+
+.coop-searching-card__cancel {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .coop-join-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -8519,6 +8685,53 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid rgba(217, 181, 106, 0.3);
   font-size: 0.78rem;
   color: #e2e8f0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.coop-vis-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-family: var(--font-engraved);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.coop-vis-badge--public {
+  background: rgba(16, 62, 68, 0.78);
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+.coop-vis-badge--private {
+  background: rgba(58, 34, 24, 0.8);
+  border: 1px solid rgba(246, 227, 173, 0.65);
+  color: #fef3c7;
+}
+
+.coop-vis-badge--btn {
+  cursor: pointer;
+  transition: filter 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+
+.coop-vis-badge--btn:hover:not(:disabled) {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+
+.coop-vis-badge--btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.coop-vis-badge__swap {
+  font-size: 0.78rem;
+  opacity: 0.85;
 }
 
 .coop-seats-grid {
@@ -8626,11 +8839,28 @@ input[type='range']::-moz-range-thumb {
   white-space: nowrap;
 }
 
+.coop-seat__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .coop-seat__badge {
   padding: 3px 8px;
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.coop-seat__kick-btn {
+  padding: 4px 9px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -8869,6 +9099,24 @@ input[type='range']::-moz-range-thumb {
   .coop-error-banner {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .coop-vis-toggle {
+    grid-template-columns: 1fr;
+  }
+
+  .coop-seat {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .coop-seat__actions {
+    gap: 5px;
+  }
+
+  .coop-seat__kick-btn {
+    padding: 4px 7px;
+    font-size: 0.66rem;
   }
 
   .hud-coop-strip {

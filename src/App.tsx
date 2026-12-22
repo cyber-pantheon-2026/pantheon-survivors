@@ -107,6 +107,7 @@ export const App: React.FC = () => {
 
   const [accountMeterOpen, setAccountMeterOpen] = useState(false);
   const [coopOpen, setCoopOpen] = useState(false);
+  const [coopKickedNotice, setCoopKickedNotice] = useState(false);
   const [activeCoopRun, setActiveCoopRun] = useState<{ seed: number } | null>(null);
   const [gachaOpen, setGachaOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -178,9 +179,22 @@ export const App: React.FC = () => {
       setSelectedStageId(ev.stageId);
       setSelectedMode('campaign');
       setActiveCoopRun({ seed: ev.seed });
+      setCoopKickedNotice(false);
       setCoopOpen(false);
       setRunKey((k) => k + 1);
       setScreen('playing');
+    });
+  }, []);
+
+  // Handle host kick even if modal was closed or while in a co-op run
+  useEffect(() => {
+    return survivorsRealtime.onKicked(() => {
+      setActiveCoopRun(null);
+      setCoopKickedNotice(true);
+      if (screenRef.current === 'playing') {
+        setScreen('menu');
+        setCoopOpen(true);
+      }
     });
   }, []);
 
@@ -682,14 +696,20 @@ export const App: React.FC = () => {
             save={save}
             selectedCharacterId={selectedCharacterId}
             selectedStageId={selectedStageId}
+            initialKickedNotice={coopKickedNotice}
+            onClearKickedNotice={() => setCoopKickedNotice(false)}
             onSelectCharacter={handleSelectCharacter}
             onSelectStage={(stageId) => setSelectedStageId(stageId)}
             onFallbackSolo={() => {
               setCoopOpen(false);
+              setCoopKickedNotice(false);
               setActiveCoopRun(null);
               setScreen('setup');
             }}
-            onClose={() => setCoopOpen(false)}
+            onClose={() => {
+              setCoopOpen(false);
+              setCoopKickedNotice(false);
+            }}
           />
         )}
 

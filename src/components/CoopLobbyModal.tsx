@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterId, CoopRoomState, SaveData, StageId } from '../types/game';
 import { CHARACTER_REGISTRY, getCharacterById } from '../data/characters';
 import { getStageById } from '../data/stages';
@@ -16,10 +16,27 @@ export interface CoopLobbyModalProps {
   save: SaveData;
   selectedCharacterId: CharacterId;
   selectedStageId: StageId;
+  initialKickedNotice?: boolean;
+  onClearKickedNotice?: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectStage: (stageId: StageId) => void;
   onFallbackSolo: () => void;
   onClose: () => void;
+}
+
+function getQuickMatchTimeoutSec(): number {
+  if (typeof window === 'undefined') return 60;
+  try {
+    const raw = new URLSearchParams(window.location.search).get('quickMatchTimeoutSec');
+    if (!raw) return 60;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 600) {
+      return Math.floor(parsed);
+    }
+  } catch {
+    // Fall back to default 60 seconds
+  }
+  return 60;
 }
 
 function mapErrorMessage(
@@ -27,6 +44,27 @@ function mapErrorMessage(
   pick: (t: { 'zh-TW': string; en: string; ja: string }) => string,
 ): string {
   const upper = (code ?? '').toUpperCase();
+  if (upper.includes('HOST_ONLY')) {
+    return pick({
+      'zh-TW': '僅限房主可執行此操作。',
+      en: 'Only the room host can perform this action.',
+      ja: 'この操作はホストのみ実行できます。',
+    });
+  }
+  if (upper.includes('PLAYER_NOT_FOUND')) {
+    return pick({
+      'zh-TW': '找不到該名成員，可能已離開房間。',
+      en: 'Player not found. They may have already left the room.',
+      ja: '対象メンバーが見つかりません。すでに退出した可能性があります。',
+    });
+  }
+  if (upper.includes('CANNOT_KICK_SELF')) {
+    return pick({
+      'zh-TW': '無法移出自己，請使用離開房間。',
+      en: 'You cannot kick yourself. Use Leave Room instead.',
+      ja: '自分自身はキックできません。退出ボタンをご利用ください。',
+    });
+  }
   if (upper.includes('NOT_FOUND') || upper.includes('NO_ROOM')) {
     return pick({
       'zh-TW': '找不到此房間代碼，請確認後再試。',
@@ -43,7 +81,7 @@ function mapErrorMessage(
   }
   if (upper.includes('STARTED') || upper.includes('IN_PROGRESS') || upper.includes('PLAYING')) {
     return pick({
-      'zh-TW': '此房間已經開始出擊，無法中途加入。',
+      'zh-TW': '此房間已經開始出擊，無法進行此操作。',
       en: 'This room has already launched into battle.',
       ja: 'このルームはすでに出撃済みです。',
     });
@@ -66,6 +104,8 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
   save,
   selectedCharacterId,
   selectedStageId,
+  initialKickedNotice = false,
+  onClearKickedNotice,
   onSelectCharacter,
   onSelectStage,
   onFallbackSolo,
@@ -73,6 +113,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
 }) => {
   const { pick } = useI18n();
   const baseUrl = import.meta.env.BASE_URL;
+  const quickMatchTimeoutSec = useMemo(() => getQuickMatchTimeoutSec(), []);
 
   const defaultName = useMemo(
     () =>
@@ -89,9 +130,19 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
   );
   const [nickname, setNickname] = useState<string>(() => loadSavedCoopNickname() || defaultName);
   const [joinCode, setJoinCode] = useState<string>('');
+  const [createIsPublic, setCreateIsPublic] = useState<boolean>(true);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [countdownSec, setCountdownSec] = useState<number>(quickMatchTimeoutSec);
+  const [wasKicked, setWasKicked] = useState<boolean>(initialKickedNotice);
+  const [autoCreatedNotice, setAutoCreatedNotice] = useState<boolean>(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+
+  const mountedRef = useRef<boolean>(true);
+  const searchActiveRef = useRef<boolean>(false);
+  const searchTimerRef = useRef<number | null>(null);
+  const autoCreateInFlightRef = useRef<boolean>(false);
 
   const stageOrder = useMemo(() => getCampaignOrder(), []);
   const unlockedChars = useMemo(
@@ -103,34 +154,103 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
     [],
   );
 
+  const effectiveNickname = (nickname.trim() || defaultName).slice(0, 18);
+
+  const latestParamsRef = useRef({
+    effectiveNickname,
+    selectedCharacterId,
+    selectedStageId,
+    pick,
+  });
+  latestParamsRef.current = {
+    effectiveNickname,
+    selectedCharacterId,
+    selectedStageId,
+    pick,
+  };
+
+  const stopQuickMatchTimer = useCallback(() => {
+    if (searchTimerRef.current !== null) {
+      window.clearInterval(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    searchActiveRef.current = false;
+    autoCreateInFlightRef.current = false;
+    setIsSearching(false);
+    setCountdownSec(quickMatchTimeoutSec);
+  }, [quickMatchTimeoutSec]);
+
+  useEffect(() => {
+    if (initialKickedNotice) {
+      setWasKicked(true);
+      onClearKickedNotice?.();
+    }
+  }, [initialKickedNotice, onClearKickedNotice]);
+
   // Subscribe to realtime client updates and eagerly warm connection when lobby opens
   useEffect(() => {
+    mountedRef.current = true;
     const unsubState = survivorsRealtime.onStateChange((next) => {
       setSnapshot(next);
+      if (next.room && searchActiveRef.current) {
+        stopQuickMatchTimer();
+      }
     });
     const unsubStage = survivorsRealtime.onRemoteStageSync((ev) => {
       if (ev.payload.kind === 'stage_select' && ev.payload.stageId) {
         onSelectStage(ev.payload.stageId);
       }
     });
+    const unsubMatch = survivorsRealtime.onMatchFound(() => {
+      stopQuickMatchTimer();
+      setErrorToast(null);
+      setWasKicked(false);
+      setAutoCreatedNotice(false);
+    });
+    const unsubKicked = survivorsRealtime.onKicked(() => {
+      stopQuickMatchTimer();
+      setBusyAction(null);
+      setErrorToast(null);
+      setAutoCreatedNotice(false);
+      setWasKicked(true);
+    });
     void survivorsRealtime.connect();
     return () => {
+      mountedRef.current = false;
       unsubState();
       unsubStage();
+      unsubMatch();
+      unsubKicked();
+      if (searchTimerRef.current !== null) {
+        window.clearInterval(searchTimerRef.current);
+        searchTimerRef.current = null;
+      }
+      if (searchActiveRef.current) {
+        searchActiveRef.current = false;
+        void survivorsRealtime.cancelQuickMatch();
+      }
     };
-  }, [onSelectStage]);
+  }, [onSelectStage, stopQuickMatchTimer]);
+
+  const handleCloseModal = useCallback(() => {
+    soundEngine.playUiClick();
+    if (searchActiveRef.current) {
+      stopQuickMatchTimer();
+      void survivorsRealtime.cancelQuickMatch();
+    }
+    onClose();
+  }, [onClose, stopQuickMatchTimer]);
 
   // Escape closes modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        soundEngine.playUiClick();
-        onClose();
+        handleCloseModal();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [handleCloseModal]);
 
   const room: CoopRoomState | null = snapshot.room;
   const localSocketId = snapshot.socketId;
@@ -142,8 +262,6 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
   const activeStageId: StageId = (room?.meta?.stageId as StageId | undefined) ?? selectedStageId;
   const activeStage = getStageById(activeStageId);
 
-  const effectiveNickname = (nickname.trim() || defaultName).slice(0, 18);
-
   const handleNicknameChange = (val: string) => {
     setNickname(val);
     if (val.trim()) saveCoopNickname(val);
@@ -152,7 +270,13 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
   const handleCreateRoom = async () => {
     soundEngine.unlock();
     soundEngine.playUiClick();
+    if (searchActiveRef.current) {
+      stopQuickMatchTimer();
+      await survivorsRealtime.cancelQuickMatch();
+    }
     setErrorToast(null);
+    setWasKicked(false);
+    setAutoCreatedNotice(false);
     setBusyAction('create');
     saveCoopNickname(effectiveNickname);
     const res = await survivorsRealtime.createRoom({
@@ -160,29 +284,104 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
       characterId: selectedCharacterId,
       stageId: selectedStageId,
       maxSeats: 4,
-      isPublic: true,
+      isPublic: createIsPublic,
     });
+    if (!mountedRef.current) return;
     setBusyAction(null);
     if (!res.ok) {
       setErrorToast(mapErrorMessage(res.error, pick));
     }
   };
 
+  const triggerAutoCreatePublicRoom = useCallback(async () => {
+    await survivorsRealtime.cancelQuickMatch();
+    if (!mountedRef.current || !searchActiveRef.current || survivorsRealtime.getRoom()) {
+      stopQuickMatchTimer();
+      return;
+    }
+    const {
+      effectiveNickname: currentName,
+      selectedCharacterId: currentChar,
+      selectedStageId: currentStage,
+      pick: currentPick,
+    } = latestParamsRef.current;
+
+    setBusyAction('auto-create');
+    saveCoopNickname(currentName);
+    const res = await survivorsRealtime.createRoom({
+      playerName: currentName,
+      characterId: currentChar,
+      stageId: currentStage,
+      maxSeats: 4,
+      isPublic: true,
+    });
+    if (!mountedRef.current) return;
+    stopQuickMatchTimer();
+    setBusyAction(null);
+    if (res.ok) {
+      setErrorToast(null);
+      setWasKicked(false);
+      setAutoCreatedNotice(true);
+    } else {
+      setErrorToast(mapErrorMessage(res.error, currentPick));
+    }
+  }, [stopQuickMatchTimer]);
+
   const handleQuickMatch = async () => {
     soundEngine.unlock();
     soundEngine.playUiClick();
     setErrorToast(null);
+    setWasKicked(false);
+    setAutoCreatedNotice(false);
     setBusyAction('quick');
     saveCoopNickname(effectiveNickname);
     const res = await survivorsRealtime.quickMatch({
       playerName: effectiveNickname,
       characterId: selectedCharacterId,
       stageId: selectedStageId,
+      createIfEmpty: false,
     });
+    if (!mountedRef.current) return;
     setBusyAction(null);
     if (!res.ok) {
       setErrorToast(mapErrorMessage(res.error, pick));
+      return;
     }
+    if (res.matched && res.room) {
+      stopQuickMatchTimer();
+      return;
+    }
+    if (res.searching && !survivorsRealtime.getRoom()) {
+      stopQuickMatchTimer();
+      searchActiveRef.current = true;
+      autoCreateInFlightRef.current = false;
+      setIsSearching(true);
+      setCountdownSec(quickMatchTimeoutSec);
+
+      const deadlineMs = Date.now() + quickMatchTimeoutSec * 1000;
+      searchTimerRef.current = window.setInterval(() => {
+        if (!mountedRef.current || !searchActiveRef.current || survivorsRealtime.getRoom()) {
+          stopQuickMatchTimer();
+          return;
+        }
+        const remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+        setCountdownSec(remaining);
+        if (remaining <= 0 && !autoCreateInFlightRef.current) {
+          autoCreateInFlightRef.current = true;
+          if (searchTimerRef.current !== null) {
+            window.clearInterval(searchTimerRef.current);
+            searchTimerRef.current = null;
+          }
+          void triggerAutoCreatePublicRoom();
+        }
+      }, 200);
+    }
+  };
+
+  const handleCancelQuickMatch = async () => {
+    soundEngine.playUiClick();
+    stopQuickMatchTimer();
+    await survivorsRealtime.cancelQuickMatch();
   };
 
   const handleJoinRoom = async (e?: React.FormEvent) => {
@@ -200,7 +399,13 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
     }
     soundEngine.unlock();
     soundEngine.playUiClick();
+    if (searchActiveRef.current) {
+      stopQuickMatchTimer();
+      await survivorsRealtime.cancelQuickMatch();
+    }
     setErrorToast(null);
+    setWasKicked(false);
+    setAutoCreatedNotice(false);
     setBusyAction('join');
     saveCoopNickname(effectiveNickname);
     const res = await survivorsRealtime.joinRoom({
@@ -208,6 +413,35 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
       playerName: effectiveNickname,
       characterId: selectedCharacterId,
     });
+    if (!mountedRef.current) return;
+    setBusyAction(null);
+    if (!res.ok) {
+      setErrorToast(mapErrorMessage(res.error, pick));
+    }
+  };
+
+  const handleToggleVisibility = async () => {
+    if (!room || !isHost || room.status !== 'lobby') return;
+    soundEngine.unlock();
+    soundEngine.playUiClick();
+    setErrorToast(null);
+    setBusyAction('visibility');
+    const res = await survivorsRealtime.setVisibility(!room.isPublic);
+    if (!mountedRef.current) return;
+    setBusyAction(null);
+    if (!res.ok) {
+      setErrorToast(mapErrorMessage(res.error, pick));
+    }
+  };
+
+  const handleKickPlayer = async (targetSocketId: string, seatIndex: number) => {
+    if (!room || !isHost) return;
+    soundEngine.unlock();
+    soundEngine.playUiClick();
+    setErrorToast(null);
+    setBusyAction(`kick-${seatIndex}`);
+    const res = await survivorsRealtime.kickPlayer({ targetSocketId, seatIndex });
+    if (!mountedRef.current) return;
     setBusyAction(null);
     if (!res.ok) {
       setErrorToast(mapErrorMessage(res.error, pick));
@@ -266,8 +500,10 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
 
   const handleLeaveRoom = async () => {
     soundEngine.playUiClick();
+    setAutoCreatedNotice(false);
     setBusyAction('leave');
     await survivorsRealtime.leaveRoom();
+    if (!mountedRef.current) return;
     setBusyAction(null);
   };
 
@@ -282,6 +518,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
       stageId: activeStageId,
       seed,
     });
+    if (!mountedRef.current) return;
     setBusyAction(null);
     if (!res.ok) {
       setErrorToast(mapErrorMessage(res.error, pick));
@@ -290,6 +527,10 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
 
   const handleSoloFallback = () => {
     soundEngine.playUiClick();
+    if (searchActiveRef.current) {
+      stopQuickMatchTimer();
+      void survivorsRealtime.cancelQuickMatch();
+    }
     void survivorsRealtime.leaveRoom();
     onFallbackSolo();
   };
@@ -299,7 +540,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
     const arr: Array<CoopRoomState['seats'][number] | null> = Array.from({ length: max }, () => null);
     if (room) {
       for (const s of room.seats) {
-        if (s.seatIndex >= 0 && s.seatIndex < max) {
+        if (s.seatIndex >= 0 && s.seatIndex < max && (Boolean(s.socketId) || s.isBot)) {
           arr[s.seatIndex] = s;
         }
       }
@@ -325,8 +566,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
       })}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          soundEngine.playUiClick();
-          onClose();
+          handleCloseModal();
         }
       }}
     >
@@ -366,10 +606,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
             <button
               type="button"
               className="modal-close"
-              onClick={() => {
-                soundEngine.playUiClick();
-                onClose();
-              }}
+              onClick={handleCloseModal}
               aria-label={pick({ 'zh-TW': '關閉', en: 'Close', ja: '閉じる' })}
             >
               ✕
@@ -378,6 +615,68 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
         </div>
 
         <div className="modal-body coop-modal__body">
+          {wasKicked && !room && (
+            <div
+              className="coop-kicked-banner"
+              role="alert"
+              data-testid="coop-kicked-banner"
+            >
+              <div className="coop-error-banner__msg">
+                <span aria-hidden="true">⛔</span>
+                <span>
+                  {pick({
+                    'zh-TW': '已被房主移出房間',
+                    en: 'You were removed from the room by the host.',
+                    ja: 'ホストによってルームから退出させられました。',
+                  })}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="coop-banner-dismiss"
+                onClick={() => setWasKicked(false)}
+                aria-label={pick({
+                  'zh-TW': '關閉提示',
+                  en: 'Dismiss notice',
+                  ja: '通知を閉じる',
+                })}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {autoCreatedNotice && room && (
+            <div
+              className="coop-info-banner"
+              role="status"
+              data-testid="coop-info-notice"
+            >
+              <div className="coop-error-banner__msg">
+                <span aria-hidden="true">✦</span>
+                <span>
+                  {pick({
+                    'zh-TW': '已為您自動建立公開房',
+                    en: 'Automatically created a public room for you.',
+                    ja: '公開ルームを自動作成しました。',
+                  })}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="coop-banner-dismiss"
+                onClick={() => setAutoCreatedNotice(false)}
+                aria-label={pick({
+                  'zh-TW': '關閉提示',
+                  en: 'Dismiss notice',
+                  ja: '通知を閉じる',
+                })}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {errorToast && (
             <div className="coop-error-banner" role="alert">
               <div className="coop-error-banner__msg">
@@ -502,41 +801,185 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
                   </h3>
                   <p className="coop-action-card__desc">
                     {pick({
-                      'zh-TW': '建立最多 4 人的公開協作房，或直接加入等待中的星界小隊。',
-                      en: 'Host a public 4-player co-op room or jump straight into an open squad.',
-                      ja: '最大4人の公開協力ルームを作成するか、待機中の小隊へ即参加できます。',
+                      'zh-TW': '建立最多 4 人的公開或私人協作房，或直接透過快速配對加入星界小隊。',
+                      en: 'Host a public or private 4-player co-op room, or use Quick Match to join an open squad.',
+                      ja: '最大4人の公開・非公開協力ルームを作成するか、クイックマッチで星界小隊へ参加できます。',
                     })}
                   </p>
 
-                  <div className="coop-action-stack">
-                    <button
-                      type="button"
-                      className="btn-gold coop-cta-btn"
-                      disabled={busyAction !== null}
-                      onClick={() => void handleCreateRoom()}
+                  {isSearching ? (
+                    <div
+                      className="coop-searching-card"
+                      data-testid="coop-quickmatch-searching"
+                      role="status"
+                      aria-live="polite"
                     >
-                      <span>✦</span>
-                      <span>
-                        {busyAction === 'create'
-                          ? pick({ 'zh-TW': '建立房間中…', en: 'Creating Room…', ja: 'ルーム作成中…' })
-                          : pick({ 'zh-TW': '建立協作房間', en: 'Create Co-op Room', ja: '協力ルームを作成' })}
-                      </span>
-                    </button>
+                      <div className="coop-searching-card__head">
+                        <span className="coop-searching-card__spinner" aria-hidden="true" />
+                        <span className="coop-searching-card__text">
+                          {pick({
+                            'zh-TW': `正在配對中… 剩餘 ${countdownSec} 秒（${quickMatchTimeoutSec} 秒後將自動建立公開房）`,
+                            en: `Searching for allies… ${countdownSec}s left (auto-creates a public room after ${quickMatchTimeoutSec}s)`,
+                            ja: `マッチング中… 残り ${countdownSec} 秒（${quickMatchTimeoutSec} 秒後に公開ルームを自動作成します）`,
+                          })}
+                        </span>
+                      </div>
+                      <div className="coop-searching-card__track" aria-hidden="true">
+                        <div
+                          className="coop-searching-card__fill"
+                          style={{
+                            transform: `scaleX(${Math.max(
+                              0,
+                              Math.min(1, countdownSec / Math.max(1, quickMatchTimeoutSec)),
+                            )})`,
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-velvet coop-searching-card__cancel"
+                        data-testid="coop-cancel-quickmatch-btn"
+                        disabled={busyAction === 'auto-create'}
+                        onClick={() => void handleCancelQuickMatch()}
+                      >
+                        {pick({
+                          'zh-TW': '取消配對',
+                          en: 'Cancel',
+                          ja: 'キャンセル',
+                        })}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="coop-field">
+                        <div className="coop-label">
+                          {pick({
+                            'zh-TW': '房間公開設定',
+                            en: 'Room Visibility',
+                            ja: 'ルーム公開設定',
+                          })}
+                        </div>
+                        <div
+                          className="coop-vis-toggle"
+                          role="radiogroup"
+                          aria-label={pick({
+                            'zh-TW': '房間公開設定',
+                            en: 'Room Visibility',
+                            ja: 'ルーム公開設定',
+                          })}
+                        >
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={createIsPublic}
+                            data-testid="coop-visibility-public"
+                            disabled={busyAction !== null}
+                            className={`coop-vis-opt ${
+                              createIsPublic ? 'coop-vis-opt--active coop-vis-opt--public' : ''
+                            }`}
+                            onClick={() => {
+                              soundEngine.playUiClick();
+                              setCreateIsPublic(true);
+                            }}
+                          >
+                            <span className="coop-vis-opt__title">
+                              🌐{' '}
+                              {pick({
+                                'zh-TW': '公開房間',
+                                en: 'Public Room',
+                                ja: '公開ルーム',
+                              })}
+                            </span>
+                            <span className="coop-vis-opt__sub">
+                              {pick({
+                                'zh-TW': '允許快速配對加入',
+                                en: 'Open to Quick Match',
+                                ja: 'クイックマッチ可',
+                              })}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={!createIsPublic}
+                            data-testid="coop-visibility-private"
+                            disabled={busyAction !== null}
+                            className={`coop-vis-opt ${
+                              !createIsPublic ? 'coop-vis-opt--active coop-vis-opt--private' : ''
+                            }`}
+                            onClick={() => {
+                              soundEngine.playUiClick();
+                              setCreateIsPublic(false);
+                            }}
+                          >
+                            <span className="coop-vis-opt__title">
+                              🔒{' '}
+                              {pick({
+                                'zh-TW': '私人房間',
+                                en: 'Private Room',
+                                ja: '非公開ルーム',
+                              })}
+                            </span>
+                            <span className="coop-vis-opt__sub">
+                              {pick({
+                                'zh-TW': '僅限房間代碼加入',
+                                en: 'Room code only',
+                                ja: 'コード参加のみ',
+                              })}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
 
-                    <button
-                      type="button"
-                      className="btn-velvet coop-cta-btn coop-cta-btn--quick"
-                      disabled={busyAction !== null}
-                      onClick={() => void handleQuickMatch()}
-                    >
-                      <span>⚡</span>
-                      <span>
-                        {busyAction === 'quick'
-                          ? pick({ 'zh-TW': '快速配對中…', en: 'Matching…', ja: 'マッチング中…' })
-                          : pick({ 'zh-TW': '快速配對', en: 'Quick Match', ja: 'クイックマッチ' })}
-                      </span>
-                    </button>
-                  </div>
+                      <div className="coop-action-stack">
+                        <button
+                          type="button"
+                          className="btn-gold coop-cta-btn"
+                          data-testid="coop-create-room-btn"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleCreateRoom()}
+                        >
+                          <span>✦</span>
+                          <span>
+                            {busyAction === 'create'
+                              ? pick({
+                                  'zh-TW': '建立房間中…',
+                                  en: 'Creating Room…',
+                                  ja: 'ルーム作成中…',
+                                })
+                              : pick({
+                                  'zh-TW': '建立協作房間',
+                                  en: 'Create Co-op Room',
+                                  ja: '協力ルームを作成',
+                                })}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn-velvet coop-cta-btn coop-cta-btn--quick"
+                          data-testid="coop-quickmatch-btn"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleQuickMatch()}
+                        >
+                          <span>⚡</span>
+                          <span>
+                            {busyAction === 'quick'
+                              ? pick({
+                                  'zh-TW': '快速配對中…',
+                                  en: 'Matching…',
+                                  ja: 'マッチング中…',
+                                })
+                              : pick({
+                                  'zh-TW': '快速配對',
+                                  en: 'Quick Match',
+                                  ja: 'クイックマッチ',
+                                })}
+                          </span>
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <form className="coop-action-card" onSubmit={(e) => void handleJoinRoom(e)}>
@@ -553,6 +996,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
                       maxLength={8}
                       className="coop-input coop-input--code"
                       value={joinCode}
+                      disabled={isSearching}
                       onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                       placeholder="A1B2C"
                       aria-label={pick({ 'zh-TW': '房間代碼', en: 'Room Code', ja: 'ルームコード' })}
@@ -560,7 +1004,7 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
                     <button
                       type="submit"
                       className="btn-velvet coop-join-btn"
-                      disabled={busyAction !== null || joinCode.trim().length < 4}
+                      disabled={isSearching || busyAction !== null || joinCode.trim().length < 4}
                     >
                       {busyAction === 'join'
                         ? pick({ 'zh-TW': '加入中…', en: 'Joining…', ja: '参加中…' })
@@ -603,6 +1047,51 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
                 </div>
 
                 <div className="coop-room__meta">
+                  {isHost && room.status === 'lobby' ? (
+                    <button
+                      type="button"
+                      className={`coop-vis-badge coop-vis-badge--btn ${
+                        room.isPublic ? 'coop-vis-badge--public' : 'coop-vis-badge--private'
+                      }`}
+                      data-testid="coop-toggle-visibility-btn"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleToggleVisibility()}
+                      title={
+                        room.isPublic
+                          ? pick({
+                              'zh-TW': '點擊切換為私人房間（僅限代碼加入）',
+                              en: 'Click to switch to Private Room (code only)',
+                              ja: 'クリックで非公開ルームに切替（コード参加のみ）',
+                            })
+                          : pick({
+                              'zh-TW': '點擊切換為公開房間（開放快速配對）',
+                              en: 'Click to switch to Public Room (allow Quick Match)',
+                              ja: 'クリックで公開ルームに切替（クイックマッチ可）',
+                            })
+                      }
+                    >
+                      <span data-testid="coop-room-visibility-badge">
+                        {room.isPublic
+                          ? `🌐 ${pick({ 'zh-TW': '公開房間', en: 'Public Room', ja: '公開ルーム' })}`
+                          : `🔒 ${pick({ 'zh-TW': '私人房間', en: 'Private Room', ja: '非公開ルーム' })}`}
+                      </span>
+                      <span className="coop-vis-badge__swap" aria-hidden="true">
+                        ⇄
+                      </span>
+                    </button>
+                  ) : (
+                    <span
+                      className={`coop-vis-badge ${
+                        room.isPublic ? 'coop-vis-badge--public' : 'coop-vis-badge--private'
+                      }`}
+                      data-testid="coop-room-visibility-badge"
+                    >
+                      {room.isPublic
+                        ? `🌐 ${pick({ 'zh-TW': '公開房間', en: 'Public Room', ja: '公開ルーム' })}`
+                        : `🔒 ${pick({ 'zh-TW': '私人房間', en: 'Private Room', ja: '非公開ルーム' })}`}
+                    </span>
+                  )}
+
                   <span className="coop-meta-chip">
                     {pick({ 'zh-TW': '目前戰場', en: 'Stage', ja: 'ステージ' })}:{' '}
                     <strong>
@@ -637,6 +1126,8 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
                   const char = getCharacterById(seat.characterId);
                   const isSeatHost = seat.socketId === room.hostId;
                   const isSelf = seat.socketId === localSocketId;
+                  const canKickSeat =
+                    isHost && !isSeatHost && !seat.isBot && seat.connected && Boolean(seat.socketId);
                   return (
                     <div
                       key={seat.socketId || idx}
@@ -676,18 +1167,31 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
                         </div>
                         <div className="coop-seat__char">{pick(char.name)}</div>
                       </div>
-                      <div
-                        className={`coop-seat__badge ${
-                          seat.ready || isSeatHost
-                            ? 'coop-seat__badge--ready'
-                            : 'coop-seat__badge--wait'
-                        }`}
-                      >
-                        {isSeatHost
-                          ? pick({ 'zh-TW': '房主', en: 'HOST', ja: 'ホスト' })
-                          : seat.ready
-                            ? pick({ 'zh-TW': '已就緒', en: 'READY', ja: '準備完了' })
-                            : pick({ 'zh-TW': '整備中', en: 'PREP', ja: '準備中' })}
+                      <div className="coop-seat__actions">
+                        <div
+                          className={`coop-seat__badge ${
+                            seat.ready || isSeatHost
+                              ? 'coop-seat__badge--ready'
+                              : 'coop-seat__badge--wait'
+                          }`}
+                        >
+                          {isSeatHost
+                            ? pick({ 'zh-TW': '房主', en: 'HOST', ja: 'ホスト' })
+                            : seat.ready
+                              ? pick({ 'zh-TW': '已就緒', en: 'READY', ja: '準備完了' })
+                              : pick({ 'zh-TW': '整備中', en: 'PREP', ja: '準備中' })}
+                        </div>
+                        {canKickSeat && (
+                          <button
+                            type="button"
+                            className="btn-danger coop-seat__kick-btn"
+                            data-testid={`coop-kick-btn-${seat.seatIndex}`}
+                            disabled={busyAction !== null}
+                            onClick={() => void handleKickPlayer(seat.socketId, seat.seatIndex)}
+                          >
+                            {pick({ 'zh-TW': '踢出', en: 'Kick', ja: 'キック' })}
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
