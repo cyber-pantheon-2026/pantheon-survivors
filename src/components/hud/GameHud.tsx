@@ -248,6 +248,45 @@ const HudCoopDownedBanner = memo(function HudCoopDownedBanner({ store }: { store
   );
 });
 
+const LockGuardIcon = () => (
+  <svg
+    className="hud-slot__lock-icon"
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+  >
+    {/* Subtle guard shield silhouette behind padlock */}
+    <path
+      d="M12 2.2L4.2 5.4v5.3c0 5.1 3.3 9.7 7.8 11.1 4.5-1.4 7.8-6 7.8-11.1V5.4L12 2.2z"
+      fill="rgba(15, 18, 30, 0.72)"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeOpacity="0.55"
+    />
+    {/* Padlock shackle */}
+    <path
+      d="M9.2 10.6V8.6a2.8 2.8 0 0 1 5.6 0v2"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    {/* Padlock body */}
+    <rect
+      x="7.6"
+      y="10.6"
+      width="8.8"
+      height="6.4"
+      rx="1.5"
+      fill="currentColor"
+      fillOpacity="0.22"
+      stroke="currentColor"
+      strokeWidth="1.7"
+    />
+    {/* Keyhole */}
+    <circle cx="12" cy="13.6" r="1.15" fill="currentColor" />
+  </svg>
+);
+
 const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
   const { pick } = useI18n();
   // Weapons/passives change rarely: key the subscription on a cheap signature string.
@@ -263,17 +302,29 @@ const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
   void sig;
   const wSlots = Math.min(MAX_SLOTS, snap.weaponSlots ?? MAX_SLOTS);
   const pSlots = Math.min(MAX_SLOTS, snap.passiveSlots ?? MAX_SLOTS);
+  const lockedLabel = pick({
+    'zh-TW': '尚未解鎖（開啟寶箱解鎖欄位）',
+    en: 'Locked Slot (Open chests to unlock)',
+    ja: '未解放スロット（宝箱で解放）',
+  });
   return (
     <div className="hud-slots-group">
       <div className="hud-slots-row" aria-label={pick(CS.ariaWeapons)}>
         {Array.from({ length: MAX_SLOTS }).map((_, idx) => {
           const slot = snap.weapons[idx];
           if (!slot) {
+            const isLocked = idx >= wSlots;
             return (
               <div
                 key={`w-empty-${idx}`}
-                className={`hud-slot hud-slot--empty ${idx >= wSlots ? 'hud-slot--locked' : ''}`}
-              />
+                className={`hud-slot hud-slot--empty ${isLocked ? 'hud-slot--locked' : ''}`}
+                aria-disabled={isLocked ? 'true' : undefined}
+                aria-label={isLocked ? lockedLabel : undefined}
+                title={isLocked ? lockedLabel : undefined}
+                data-locked={isLocked ? 'true' : undefined}
+              >
+                {isLocked && <LockGuardIcon />}
+              </div>
             );
           }
           const def = WEAPONS[slot.id];
@@ -300,13 +351,20 @@ const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
         {Array.from({ length: MAX_SLOTS }).map((_, idx) => {
           const slot = snap.passives[idx];
           if (!slot) {
+            const isLocked = idx >= pSlots;
             return (
               <div
                 key={`p-empty-${idx}`}
                 className={`hud-slot hud-slot--passive hud-slot--empty ${
-                  idx >= pSlots ? 'hud-slot--locked' : ''
+                  isLocked ? 'hud-slot--locked' : ''
                 }`}
-              />
+                aria-disabled={isLocked ? 'true' : undefined}
+                aria-label={isLocked ? lockedLabel : undefined}
+                title={isLocked ? lockedLabel : undefined}
+                data-locked={isLocked ? 'true' : undefined}
+              >
+                {isLocked && <LockGuardIcon />}
+              </div>
             );
           }
           const def = PASSIVES[slot.id];
