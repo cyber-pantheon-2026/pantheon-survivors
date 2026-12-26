@@ -56,6 +56,8 @@ export class PixiAtmosphere {
   private readonly visionRight: Sprite;
 
   private destroyed = false;
+  private lightmapFrameCounter = 0;
+  private lightmapDirty = true;
 
   constructor(private readonly textures: PixiTextureBank, width: number, height: number) {
     this.container = new Container();
@@ -188,6 +190,7 @@ export class PixiAtmosphere {
       this.rtW = lw;
       this.rtH = lh;
       this.lightRT.resize(lw, lh, 1);
+      this.lightmapDirty = true;
     }
     this.lightmapSprite.width = width;
     this.lightmapSprite.height = height;
@@ -352,35 +355,40 @@ export class PixiAtmosphere {
 
     this.collectLights(state, art, minX, minY, maxX, maxY);
 
-    // 1) Render low-res GPU lightmap (0.25x)
-    const k = LIGHTMAP_SCALE;
-    for (let i = 0; i < MAX_LIGHTS; i++) {
-      const sp = this.lightSprites[i];
-      if (i < this.lightCount) {
-        const L = this.lights[i];
-        const sx = (L.x - camX + halfW) * k;
-        const sy = (L.y - camY + halfH) * k;
-        const r = L.r * k;
-        sp.visible = true;
-        sp.x = sx;
-        sp.y = sy;
-        sp.width = r * 2;
-        sp.height = r * 2;
-        sp.tint = L.colorHex;
-        sp.alpha = i === 0 ? Math.min(1, L.intensity * 0.92) : Math.min(0.9, L.intensity * 0.75);
-      } else {
-        sp.visible = false;
+    // 1) Render low-res GPU lightmap (0.25x) at 30 Hz (every 2 frames) to cut offscreen FBO passes in half
+    this.lightmapFrameCounter = (this.lightmapFrameCounter + 1) & 1;
+    const shouldRenderLightmap = this.lightmapDirty || this.lightmapFrameCounter === 1;
+    if (shouldRenderLightmap) {
+      this.lightmapDirty = false;
+      const k = LIGHTMAP_SCALE;
+      for (let i = 0; i < MAX_LIGHTS; i++) {
+        const sp = this.lightSprites[i];
+        if (i < this.lightCount) {
+          const L = this.lights[i];
+          const sx = (L.x - camX + halfW) * k;
+          const sy = (L.y - camY + halfH) * k;
+          const r = L.r * k;
+          sp.visible = true;
+          sp.x = sx;
+          sp.y = sy;
+          sp.width = r * 2;
+          sp.height = r * 2;
+          sp.tint = L.colorHex;
+          sp.alpha = i === 0 ? Math.min(1, L.intensity * 0.92) : Math.min(0.9, L.intensity * 0.75);
+        } else {
+          sp.visible = false;
+        }
       }
-    }
 
-    const ambientHex = parseHexColor(art.ambient, 0x8a7cb2);
-    if (!this.lightRT.destroyed && this.rtW > 0 && this.rtH > 0) {
-      renderer.render({
-        container: this.lightScene,
-        target: this.lightRT,
-        clear: true,
-        clearColor: ambientHex,
-      });
+      const ambientHex = parseHexColor(art.ambient, 0x8a7cb2);
+      if (!this.lightRT.destroyed && this.rtW > 0 && this.rtH > 0) {
+        renderer.render({
+          container: this.lightScene,
+          target: this.lightRT,
+          clear: true,
+          clearColor: ambientHex,
+        });
+      }
     }
 
     // 2) Drifting fog tiling sprite

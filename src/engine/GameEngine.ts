@@ -2752,7 +2752,7 @@ export class GameEngine {
           if (this.realFrameMs > 23 && this.adaptiveScale > 0.72) {
             this.lowFpsTimer += rawDt;
             this.highFpsTimer = 0;
-            if (this.lowFpsTimer >= 1.5 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
+            if (this.lowFpsTimer >= 2.0 && nowMs - this.lastAdaptiveResizeMs >= 3000) {
               this.adaptiveScale = this.adaptiveScale > 0.85 ? 0.85 : 0.72;
               this.lowFpsTimer = 0;
               this.lastAdaptiveResizeMs = nowMs;
@@ -2761,7 +2761,7 @@ export class GameEngine {
           } else if (this.realFrameMs < 17.5 && this.adaptiveScale < 1.0) {
             this.highFpsTimer += rawDt;
             this.lowFpsTimer = 0;
-            if (this.highFpsTimer >= 4.0 && nowMs - this.lastAdaptiveResizeMs >= 1500) {
+            if (this.highFpsTimer >= 5.0 && nowMs - this.lastAdaptiveResizeMs >= 3000) {
               this.adaptiveScale = this.adaptiveScale < 0.85 ? 0.85 : 1.0;
               this.highFpsTimer = 0;
               this.lastAdaptiveResizeMs = nowMs;

@@ -35,7 +35,7 @@ import { clearCanvasCaches, hash2D } from '../fx/canvasCache';
 import type { DamageTier, SpawnDamageOpts } from '../fx/damageNumbers';
 import { ease, iFrameAlpha } from '../fx/juice';
 import type { EmitOptions } from '../fx/particles';
-import { renderQuality } from '../fx/quality';
+import { renderDpr, renderQuality } from '../fx/quality';
 import { STAGE_ART } from '../fx/stageArt';
 import { PixiAtmosphere } from './PixiAtmosphere';
 import { PixiParticles } from './PixiParticles';
@@ -294,6 +294,22 @@ export class PixiGameRenderer {
   private spectacleGlowPool: Sprite[] = [];
   private damagePool: Sprite[] = [];
 
+  // High-water marks for sprite pools (avoid clearing thousands of already-hidden sprites every frame)
+  private prevEnemyUsed = 0;
+  private prevBossUsed = 0;
+  private prevPickupUsed = 0;
+  private prevProjUsed = 0;
+  private prevEnemyProjUsed = 0;
+  private prevProjGlowUsed = 0;
+  private prevGroundGlowUsed = 0;
+  private prevShadowUsed = 0;
+  private prevPropUsed = 0;
+  private prevDecalUsed = 0;
+  private prevLandmarkUsed = 0;
+  private prevLandmarkForeUsed = 0;
+  private prevLandmarkShadowUsed = 0;
+  private prevOrbitalUsed = 0;
+
   // Reused scratch arrays (zero per-frame allocation)
   private readonly scratchVisible: EnemyEntity[] = [];
   private readonly scratchBosses: EnemyEntity[] = [];
@@ -313,7 +329,7 @@ export class PixiGameRenderer {
   ) {
     this.width = Math.max(1, host.clientWidth || window.innerWidth || 1280);
     this.height = Math.max(1, host.clientHeight || window.innerHeight || 720);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = renderDpr(this.width, this.height);
 
     for (let i = 0; i < DAMAGE_POOL_CAP; i++) {
       this.dmgItems.push({
@@ -380,35 +396,119 @@ export class PixiGameRenderer {
   }
 
   private async initAsync(): Promise<boolean> {
+    const bgHex = parseHexColor(this.theme.bgPrimary, 0x150e28);
+    // Multi-tier GPU fallback ladder with a fresh <canvas> per attempt so Linux Chrome
+    // ANGLE-Vulkan / Mesa rejecting `powerPreference: 'high-performance'` NEVER silently
+    // drops the game down to slow CPU Canvas2D.
+    const tiers: Array<{
+      label: string;
+      opts: () => Record<string, unknown>;
+    }> = [
+      {
+        label: 'webgl-high-perf',
+        opts: () => ({
+          canvas: document.createElement('canvas'),
+          preference: 'webgl',
+          antialias: false,
+          powerPreference: 'high-performance',
+          failIfMajorPerformanceCaveat: false,
+          backgroundColor: bgHex,
+          resolution: this.dpr,
+          autoDensity: true,
+          autoStart: false,
+          width: this.width,
+          height: this.height,
+        }),
+      },
+      {
+        label: 'webgl-default',
+        opts: () => ({
+          canvas: document.createElement('canvas'),
+          preference: 'webgl',
+          antialias: false,
+          powerPreference: 'default',
+          failIfMajorPerformanceCaveat: false,
+          backgroundColor: bgHex,
+          resolution: this.dpr,
+          autoDensity: true,
+          autoStart: false,
+          width: this.width,
+          height: this.height,
+        }),
+      },
+      {
+        label: 'webgl-minimal',
+        opts: () => ({
+          canvas: document.createElement('canvas'),
+          preference: 'webgl',
+          antialias: false,
+          backgroundColor: bgHex,
+          resolution: this.dpr,
+          autoDensity: true,
+          autoStart: false,
+          width: this.width,
+          height: this.height,
+        }),
+      },
+      {
+        label: 'webgpu-fallback',
+        opts: () => ({
+          canvas: document.createElement('canvas'),
+          preference: 'webgpu',
+          antialias: false,
+          backgroundColor: bgHex,
+          resolution: this.dpr,
+          autoDensity: true,
+          autoStart: false,
+          width: this.width,
+          height: this.height,
+        }),
+      },
+    ];
+
     let app: Application | null = null;
+    let lastErr: unknown = null;
+
+    for (const tier of tiers) {
+      if (this.destroyed) return false;
+      let candidate: Application | null = null;
+      try {
+        candidate = new Application();
+        await candidate.init(tier.opts() as Parameters<Application['init']>[0]);
+        if (this.destroyed) {
+          candidate.destroy({ removeView: true }, { children: true });
+          return false;
+        }
+        if (
+          candidate.renderer.type === RendererType.WEBGL ||
+          candidate.renderer.type === RendererType.WEBGPU
+        ) {
+          app = candidate;
+          this._backend =
+            candidate.renderer.type === RendererType.WEBGPU ? 'webgpu' : 'webgl';
+          break;
+        }
+        candidate.destroy({ removeView: true }, { children: true });
+      } catch (err) {
+        lastErr = err;
+        if (candidate) {
+          try {
+            candidate.destroy({ removeView: true }, { children: true });
+          } catch {
+            // ignore cleanup failure
+          }
+        }
+      }
+    }
+
+    if (!app) {
+      console.warn('[PixiGameRenderer] WebGL/WebGPU unavailable after fallback ladder, falling back to Canvas2D:', lastErr);
+      this.app = null;
+      this._backend = 'canvas2d';
+      return false;
+    }
+
     try {
-      app = new Application();
-      await app.init({
-        preference: ['webgpu', 'webgl'],
-        antialias: false,
-        powerPreference: 'high-performance',
-        backgroundColor: parseHexColor(this.theme.bgPrimary, 0x150e28),
-        resolution: this.dpr,
-        autoDensity: true,
-        autoStart: false,
-        width: this.width,
-        height: this.height,
-      });
-
-      if (this.destroyed) {
-        app.destroy({ removeView: true }, { children: true });
-        return false;
-      }
-
-      if (app.renderer.type === RendererType.WEBGPU) {
-        this._backend = 'webgpu';
-      } else if (app.renderer.type === RendererType.WEBGL) {
-        this._backend = 'webgl';
-      } else {
-        app.destroy({ removeView: true }, { children: true });
-        return false;
-      }
-
       const canvas = app.canvas;
       canvas.style.position = 'absolute';
       canvas.style.inset = '0';
@@ -430,13 +530,11 @@ export class PixiGameRenderer {
       this.isReady = true;
       return true;
     } catch (err) {
-      console.warn('[PixiGameRenderer] WebGPU/WebGL2 unavailable, falling back to Canvas2D:', err);
-      if (app) {
-        try {
-          app.destroy({ removeView: true }, { children: true });
-        } catch {
-          // ignore cleanup failure
-        }
+      console.warn('[PixiGameRenderer] Scene setup failed, falling back to Canvas2D:', err);
+      try {
+        app.destroy({ removeView: true }, { children: true });
+      } catch {
+        // ignore cleanup failure
       }
       this.app = null;
       this._backend = 'canvas2d';
@@ -968,7 +1066,8 @@ export class PixiGameRenderer {
         projGlowIdx < this.projGlowPool.length ? this.projGlowPool[projGlowIdx++] : null;
       this.renderOrbitals(state, textures, nextProjGlow);
       this.renderProjectiles(state, textures, worldGfx, minX, maxX, minY, maxY, nextProjGlow);
-      for (let i = projGlowIdx; i < this.projGlowPool.length; i++) this.projGlowPool[i].visible = false;
+      for (let i = projGlowIdx; i < this.prevProjGlowUsed; i++) this.projGlowPool[i].visible = false;
+      this.prevProjGlowUsed = projGlowIdx;
 
       // 10) Foreground geometric combat FX & top hazards
       this.renderForegroundEffects(worldGfx, state, textures, nextGroundGlow);
@@ -976,9 +1075,11 @@ export class PixiGameRenderer {
         this.renderHazardsTop(worldGfx, world.hazards, time, textures, nextGroundGlow);
       }
 
-      // Hide unused ground glows & shadows
-      for (let i = glowIdx; i < GROUND_GLOW_POOL_CAP; i++) this.groundGlowPool[i].visible = false;
-      for (let i = shadowIdx; i < SHADOW_POOL_CAP; i++) this.shadowPool[i].visible = false;
+      // Hide only previously active ground glows & shadows (high-water mark)
+      for (let i = glowIdx; i < this.prevGroundGlowUsed; i++) this.groundGlowPool[i].visible = false;
+      this.prevGroundGlowUsed = glowIdx;
+      for (let i = shadowIdx; i < this.prevShadowUsed; i++) this.shadowPool[i].visible = false;
+      this.prevShadowUsed = shadowIdx;
 
       // 11) GPU Atmosphere (hardware multiply lightmap + fog + bloom + vignette + specials)
       this.atmosphere.update(this.app.renderer, state, art, camX, camY, fx.lightingEnabled);
@@ -1063,7 +1164,8 @@ export class PixiGameRenderer {
         }
       }
     }
-    for (let i = used; i < DECAL_POOL_CAP; i++) this.decalPool[i].visible = false;
+    for (let i = used; i < this.prevDecalUsed; i++) this.decalPool[i].visible = false;
+    this.prevDecalUsed = used;
   }
 
   // ------------------------------------------------------------------ Architectural Landmarks
@@ -1187,9 +1289,12 @@ export class PixiGameRenderer {
       }
     }
 
-    for (let i = used; i < LANDMARK_POOL_CAP; i++) this.landmarkPool[i].visible = false;
-    for (let i = foreUsed; i < this.landmarkForePool.length; i++) this.landmarkForePool[i].visible = false;
-    for (let i = shadowUsed; i < LANDMARK_POOL_CAP; i++) this.landmarkShadowPool[i].visible = false;
+    for (let i = used; i < this.prevLandmarkUsed; i++) this.landmarkPool[i].visible = false;
+    this.prevLandmarkUsed = used;
+    for (let i = foreUsed; i < this.prevLandmarkForeUsed; i++) this.landmarkForePool[i].visible = false;
+    this.prevLandmarkForeUsed = foreUsed;
+    for (let i = shadowUsed; i < this.prevLandmarkShadowUsed; i++) this.landmarkShadowPool[i].visible = false;
+    this.prevLandmarkShadowUsed = shadowUsed;
   }
 
   // ------------------------------------------------------------------ Sanctuary & Ground FX
@@ -2361,7 +2466,8 @@ export class PixiGameRenderer {
       }
     }
 
-    for (let i = used; i < PICKUP_POOL_CAP; i++) this.pickupPool[i].visible = false;
+    for (let i = used; i < this.prevPickupUsed; i++) this.pickupPool[i].visible = false;
+    this.prevPickupUsed = used;
   }
 
   // ------------------------------------------------------------------ Destructible Props
@@ -2439,7 +2545,8 @@ export class PixiGameRenderer {
         }
       }
     }
-    for (let i = used; i < PROP_POOL_CAP; i++) this.propPool[i].visible = false;
+    for (let i = used; i < this.prevPropUsed; i++) this.propPool[i].visible = false;
+    this.prevPropUsed = used;
   }
 
   // ------------------------------------------------------------------ Enemies & Bosses (1,200 Pool)
@@ -2716,8 +2823,10 @@ export class PixiGameRenderer {
       }
     }
 
-    for (let i = used; i < ENEMY_POOL_CAP; i++) this.enemyPool[i].visible = false;
-    for (let i = bossUsed; i < this.bossPool.length; i++) this.bossPool[i].visible = false;
+    for (let i = used; i < this.prevEnemyUsed; i++) this.enemyPool[i].visible = false;
+    this.prevEnemyUsed = used;
+    for (let i = bossUsed; i < this.prevBossUsed; i++) this.bossPool[i].visible = false;
+    this.prevBossUsed = bossUsed;
     return used + bossUsed;
   }
 
@@ -3261,7 +3370,8 @@ export class PixiGameRenderer {
         halo.rotation = 0;
       }
     }
-    for (let i = n; i < ORBITAL_POOL_CAP; i++) this.orbitalPool[i].visible = false;
+    for (let i = n; i < this.prevOrbitalUsed; i++) this.orbitalPool[i].visible = false;
+    this.prevOrbitalUsed = n;
   }
 
   private renderProjectiles(
@@ -3409,7 +3519,8 @@ export class PixiGameRenderer {
         halo.rotation = 0;
       }
     }
-    for (let i = pUsed; i < PROJ_POOL_CAP; i++) this.projPool[i].visible = false;
+    for (let i = pUsed; i < this.prevProjUsed; i++) this.projPool[i].visible = false;
+    this.prevProjUsed = pUsed;
 
     const m = state.enemyProjectileCount ?? enemyProjectiles.length;
     const ebMinX = minX - 48;
@@ -3437,7 +3548,8 @@ export class PixiGameRenderer {
         g.circle(ep.x, ep.y, ep.radius + 0.6).stroke({ width: 1.1, color: 0xffe4e6, alpha: 0.78 });
       }
     }
-    for (let i = eUsed; i < ENEMY_PROJ_POOL_CAP; i++) this.enemyProjPool[i].visible = false;
+    for (let i = eUsed; i < this.prevEnemyProjUsed; i++) this.enemyProjPool[i].visible = false;
+    this.prevEnemyProjUsed = eUsed;
   }
 
   // ------------------------------------------------------------------ Foreground Combat FX
