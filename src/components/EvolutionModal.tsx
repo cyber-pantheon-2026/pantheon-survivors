@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import type { CharacterDef, EvolutionOffer, EvolutionTalentDef } from '../types/game';
-import { EVOLUTION_STAGE_LABELS } from '../data/evolutions';
+import { EVOLUTION_STAGE_LABELS, getEvolutionSpritePath } from '../data/evolutions';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
 
@@ -62,7 +62,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
         <div className="evo-modal__header">
           <div className="evo-modal__portrait-badge">
             <img
-              src={`${baseUrl}${character.sprites.portrait}`}
+              src={`${baseUrl}${getEvolutionSpritePath(character.id, offer.tier) ?? character.sprites.portrait}`}
               alt={pick(character.name)}
               className="evo-modal__portrait"
             />

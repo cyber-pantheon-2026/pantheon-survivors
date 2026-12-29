@@ -16,6 +16,7 @@ import type {
   StageTheme,
 } from '../../types/game';
 import { getSprite8Image, isSprite8Ready, type Dir8 } from '../../data/sprites8';
+import { getEvolutionSpritePath } from '../../data/evolutions';
 import {
   CHEST_TIER_COLOR,
   drawEnemyBody,
@@ -309,6 +310,9 @@ export class PixiTextureBank {
   private fogTexture: Texture | null = null;
   private readonly decalImg: HTMLImageElement;
   private decalTextures: Texture[] | null = null;
+  private readonly torchPillarImg: HTMLImageElement;
+  private readonly magicBrazierImg: HTMLImageElement;
+  private readonly evoHeroImages = new Map<string, HTMLImageElement>();
 
   // Entity caches
   private readonly playerCache = new Map<string, BakedPlayerTexture>();
@@ -368,6 +372,8 @@ export class PixiTextureBank {
 
     this.fogImg = this.loadImg(`${baseUrl}arena/fog_256.png`);
     this.decalImg = this.loadImg(`${baseUrl}arena/decals_atlas.png`);
+    this.torchPillarImg = this.loadImg(`${baseUrl}assets/props/prop_torch_pillar.png`);
+    this.magicBrazierImg = this.loadImg(`${baseUrl}assets/props/prop_magic_brazier.png`);
     this.preloadStageTile(initialStyle);
     this.ensureBossManifest();
     this.ensureEventManifest();
@@ -448,6 +454,43 @@ export class PixiTextureBank {
 
   // ------------------------------------------------------------------ Player
   getPlayerTextures(p: PlayerRenderState, dir: Dir8): BakedPlayerTexture | null {
+    // Evolved Stage I (Lv.20 Teen) / Stage II (Lv.40 Adult) custom RGBA hero art
+    const evoStage = p.evolutionStage ?? 0;
+    if (evoStage >= 1) {
+      const evoPath = getEvolutionSpritePath(p.character.id, evoStage);
+      if (evoPath) {
+        const evoKey = `evo|${p.character.id}|${evoStage}`;
+        const evoHit = this.playerCache.get(evoKey);
+        if (evoHit) return evoHit;
+
+        let evoImg = this.evoHeroImages.get(evoPath);
+        if (!evoImg) {
+          evoImg = this.loadImg(`${this.baseUrl}${evoPath}`);
+          this.evoHeroImages.set(evoPath, evoImg);
+        }
+        if (evoImg.complete && evoImg.naturalWidth > 0 && evoImg.naturalHeight > 0) {
+          const drawH = evoStage === 2 ? 98 : 90;
+          const drawW = drawH * (evoImg.naturalWidth / evoImg.naturalHeight);
+          const srcPerScreen = evoImg.naturalHeight / drawH;
+          const { canvas: outlined, pad } = getOutlined(evoImg, 1.5 * srcPerScreen, OUTLINE_COLOR);
+          const sil = getSilhouette(evoImg, '#ffffff');
+          const padS = pad / srcPerScreen;
+          const entry: BakedPlayerTexture = {
+            texture: this.fromCanvas(outlined),
+            flashTexture: this.fromCanvas(sil),
+            outW: drawW + padS * 2,
+            outH: drawH + padS * 2,
+            rawW: drawW,
+            rawH: drawH,
+            padS,
+            isDir8: false,
+          };
+          this.playerCache.set(evoKey, entry);
+          return entry;
+        }
+      }
+    }
+
     const dirImg = getSprite8Image(p.character.id, dir);
     if (isSprite8Ready(dirImg)) {
       const key = `dir8|${p.character.id}|${dir}`;
@@ -1572,6 +1615,24 @@ export class PixiTextureBank {
 
   // ------------------------------------------------------------------ Destructible Props
   getPropTexture(kind: PropKind): BakedPropTexture {
+    if (
+      kind === 'gothic_brazier' &&
+      this.magicBrazierImg.complete &&
+      this.magicBrazierImg.naturalWidth > 0
+    ) {
+      const hit = this.propCache.get(kind);
+      if (hit && hit.w >= 62) return hit;
+      const sil = getSilhouette(this.magicBrazierImg, '#ffffff');
+      const entry: BakedPropTexture = {
+        texture: this.fromImage(this.magicBrazierImg),
+        flashTexture: this.fromCanvas(sil),
+        w: 64,
+        h: 64,
+      };
+      this.propCache.set(kind, entry);
+      return entry;
+    }
+
     const hit = this.propCache.get(kind);
     if (hit) return hit;
 
@@ -1778,6 +1839,32 @@ export class PixiTextureBank {
    * Baked ONCE per `(tileStyle, kind)` (at most 36 GPU textures total).
    */
   getLandmarkTexture(tileStyle: StageTheme['tileStyle'], kind: LandmarkKind): BakedLandmarkTexture {
+    // Use artist-painted RGBA Torch Pillar PNG once loaded (with procedural fallback while streaming)
+    if (
+      kind === 'torch_pillar' &&
+      this.torchPillarImg.complete &&
+      this.torchPillarImg.naturalWidth > 0
+    ) {
+      const artKey = `art|torch_pillar`;
+      const artHit = this.landmarkCache.get(artKey);
+      if (artHit && !artHit.texture.destroyed) return artHit;
+      const entry: BakedLandmarkTexture = {
+        texture: this.fromImage(this.torchPillarImg),
+        w: 118,
+        h: 118,
+        shadowOffsetY: 46,
+        shadowW: 58,
+        shadowH: 22,
+        glowTint: 0xffa63d,
+        glowOffsetY: -34,
+        glowRadius: 178,
+        hasGlow: true,
+        alpha: 0.98,
+      };
+      this.landmarkCache.set(artKey, entry);
+      return entry;
+    }
+
     const key = `${tileStyle}|${kind}`;
     const hit = this.landmarkCache.get(key);
     if (hit && !hit.texture.destroyed) return hit;

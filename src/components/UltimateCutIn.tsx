@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useState } from 'react';
 import type { CharacterDef } from '../types/game';
+import { getUltimateCutInSpritePath } from '../data/evolutions';
 import { useI18n } from '../i18n/I18nContext';
 import { useHudSelector, type HudStore } from './hud/hudStore';
 
@@ -101,7 +102,7 @@ export const UltimateCutIn: React.FC<UltimateCutInProps> = memo(({ store, charac
 
         <div className="ult-cutin__portrait-wrap">
           <img
-            src={`${baseUrl}${character.sprites.portrait}`}
+            src={`${baseUrl}${getUltimateCutInSpritePath(character.id, character.sprites.portrait)}`}
             alt=""
             className="ult-cutin__portrait"
           />

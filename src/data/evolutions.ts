@@ -12,8 +12,8 @@ export const EVOLUTION_LEVEL_STAGE_2 = 40;
 /** Visual height/stature scale multipliers for Stage 0 (Q-Chibi), Stage 1 (Teen), Stage 2 (Adult). */
 export const EVOLUTION_VISUAL_SCALE: Record<EvolutionStage, number> = {
   0: 1.0,
-  1: 1.18,
-  2: 1.36,
+  1: 1.12,
+  2: 1.22,
 };
 
 export const EVOLUTION_STAGE_LABELS: Record<
@@ -461,4 +461,43 @@ export function getEvolutionChoices(
 
 export function getEvolutionTalentById(id: string): EvolutionTalentDef | undefined {
   return ALL_TALENTS_MAP.get(id);
+}
+
+/** Artist-delivered RGBA evolution sprites (zero 404s: only registered paths are returned). */
+const EVOLUTION_SPRITE_MAP: Record<string, Partial<Record<EvolutionTalentTier, string>>> = {
+  gemini: {
+    1: 'assets/evolution/gemini_evo1_teen.png',
+    2: 'assets/evolution/gemini_evo2_adult.png',
+  },
+  chatgpt: {
+    1: 'assets/evolution/chatgpt_evo1_teen.png',
+    2: 'assets/evolution/chatgpt_evo1_teen.png',
+  },
+  claude: {
+    1: 'assets/evolution/claude_evo1_teen.png',
+    2: 'assets/evolution/claude_evo1_teen.png',
+  },
+};
+
+/** Artist-delivered RGBA dynamic action Ultimate Cut-In portraits (zero 404s). */
+const ULTIMATE_CUTIN_SPRITE_MAP: Record<string, string> = {
+  gemini: 'assets/ultimates/gemini_ult_cutin.png',
+  chatgpt: 'assets/ultimates/chatgpt_ult_cutin.png',
+  claude: 'assets/ultimates/claude_ult_cutin.png',
+  grok: 'assets/ultimates/grok_ult_cutin.png',
+};
+
+export function getEvolutionSpritePath(
+  characterId: CharacterId,
+  stage: EvolutionStage,
+): string | null {
+  if (stage === 0) return null;
+  return EVOLUTION_SPRITE_MAP[characterId]?.[stage] ?? null;
+}
+
+export function getUltimateCutInSpritePath(
+  characterId: CharacterId,
+  fallbackPortrait: string,
+): string {
+  return ULTIMATE_CUTIN_SPRITE_MAP[characterId] ?? fallbackPortrait;
 }
