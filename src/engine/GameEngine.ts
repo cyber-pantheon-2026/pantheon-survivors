@@ -1,6 +1,12 @@
 import { getStageGoldScale } from '../data/account';
 import { rollBossLootOffer } from '../data/battlefieldGear';
 import { getCharacterById } from '../data/characters';
+import {
+  EVOLUTION_LEVEL_STAGE_1,
+  EVOLUTION_LEVEL_STAGE_2,
+  getEvolutionChoices,
+  getEvolutionTalentById,
+} from '../data/evolutions';
 import { GACHA_FIRST_CLEAR_KEYS, getCharacterStarBonus } from '../data/gacha';
 import { computeShopBonuses, type ShopBonuses } from '../data/shop';
 import { ENEMY_ARCHETYPES } from '../data/stages';
@@ -19,6 +25,7 @@ import {
   BOSS_INTERVAL_SEC,
   CAMPAIGN_DURATION_SEC,
   GAME_SPEED_TIERS,
+  type ActiveEvolutionTalent,
   type ActivePassiveSlot,
   type ActiveWeaponSlot,
   type BattlefieldGearItem,
@@ -49,6 +56,9 @@ import {
   type EnemyEntity,
   type EnemyProjectileEntity,
   type EngineWorldState,
+  type EvolutionOffer,
+  type EvolutionStage,
+  type EvolutionTalentTier,
   type FlatStatKind,
   type FusionRecipeDef,
   type GameEngineOptions,
@@ -118,6 +128,8 @@ export interface GameEngineCallbacks {
   onChestOpen?: (reward: ChestReward) => void;
   /** Boss chest gear drop offer: engine pauses until resolveBossLoot(). */
   onBossLootOffer?: (offer: BossLootOffer | null) => void;
+  /** Lv.20 / Lv.40 Dual-Stage Hero Evolution 2-choose-1 modal. */
+  onEvolutionOffer?: (offer: EvolutionOffer | null) => void;
 }
 
 interface EffectiveStats {
@@ -530,6 +542,13 @@ export class GameEngine {
   private userPaused = false;
   private awaitingUpgrade = false;
   private awaitingChest = false;
+  private awaitingEvolution = false;
+  private pendingEvolutionOffer: EvolutionOffer | null = null;
+  private pendingEvolutionTiers: EvolutionTalentTier[] = [];
+  private evolutionTriggeredTiers = new Set<EvolutionTalentTier>();
+  private evolutionStage: EvolutionStage = 0;
+  private evolutionTalents: ActiveEvolutionTalent[] = [];
+  private evolutionAnimTimer = 0;
   private battlefieldShopOpen = false;
   private inspectorOpen = false;
   private pendingBossLoot: BossLootOffer | null = null;
@@ -1085,6 +1104,7 @@ export class GameEngine {
       this.userPaused ||
       this.awaitingUpgrade ||
       this.awaitingChest ||
+      this.awaitingEvolution ||
       this.battlefieldShopOpen ||
       this.inspectorOpen ||
       Boolean(this.pendingBossLoot)
@@ -1126,7 +1146,90 @@ export class GameEngine {
       xpGainPct: Math.round(stats.xpGainMul * 100),
       projectileBonus: stats.projectileBonus,
       equippedGear: gearClone,
+      evolutionStage: this.evolutionStage,
+      evolutionTalents: this.evolutionTalents.map((t) => ({ ...t })),
     };
+  }
+
+  public selectEvolutionTalent(talentId: string): boolean {
+    const offer = this.pendingEvolutionOffer;
+    if (!offer) return false;
+    const chosen = offer.choices.find((c) => c.id === talentId) ?? offer.choices[0];
+    if (!chosen) return false;
+
+    const prevMaxHp = this.maxHp;
+    this.evolutionStage = chosen.tier;
+    this.evolutionTalents = [
+      ...this.evolutionTalents.filter((t) => t.tier !== chosen.tier),
+      { id: chosen.id, tier: chosen.tier },
+    ];
+    this.evolutionAnimTimer = 2.4;
+    this.pendingEvolutionOffer = null;
+    this.awaitingEvolution = false;
+    this.callbacks.onEvolutionOffer?.(null);
+
+    this.onBuildChanged();
+    const stats = this.computeStats();
+    this.maxHp = stats.maxHp;
+    if (this.maxHp > prevMaxHp) {
+      const diff = this.maxHp - prevMaxHp;
+      this.hp = Math.min(this.maxHp, this.hp + diff);
+    } else {
+      // Evolution restores 25% HP as a dramatic power-up surge
+      const heal = Math.round(this.maxHp * 0.25);
+      this.hp = Math.min(this.maxHp, this.hp + heal);
+    }
+
+    // Dramatic evolution burst VFX & knockback shockwave
+    this.addCameraShake(11);
+    this.triggerScreenFlash(chosen.color || '#fbbf24', 0.45);
+    this.pushEffect(
+      'revive_nova',
+      this.playerX,
+      this.playerY,
+      0,
+      290,
+      Math.PI * 2,
+      0.7,
+      chosen.color,
+      chosen.accentColor,
+    );
+    FxPresets.levelUp(this.fx.particles, this.playerX, this.playerY);
+    soundEngine.playRevive();
+
+    this.showBanner(
+      {
+        'zh-TW':
+          chosen.tier === 1
+            ? `✦ 一階進化覺醒！【${chosen.name['zh-TW']}】`
+            : `👑 二階究極進化！【${chosen.name['zh-TW']}】`,
+        en:
+          chosen.tier === 1
+            ? `✦ STAGE I EVOLUTION! [${chosen.name.en}]`
+            : `👑 STAGE II APEX EVOLUTION! [${chosen.name.en}]`,
+        ja:
+          chosen.tier === 1
+            ? `✦ 第一進化覚醒！【${chosen.name.ja}】`
+            : `👑 第二究極進化！【${chosen.name.ja}】`,
+      },
+      3.4,
+    );
+
+    this.lastFrameMs = performance.now();
+    this.continueDrafts();
+    this.emitHud();
+    return true;
+  }
+
+  private checkEvolutionMilestones(): void {
+    if (this.level >= EVOLUTION_LEVEL_STAGE_1 && !this.evolutionTriggeredTiers.has(1)) {
+      this.evolutionTriggeredTiers.add(1);
+      this.pendingEvolutionTiers.push(1);
+    }
+    if (this.level >= EVOLUTION_LEVEL_STAGE_2 && !this.evolutionTriggeredTiers.has(2)) {
+      this.evolutionTriggeredTiers.add(2);
+      this.pendingEvolutionTiers.push(2);
+    }
   }
 
   public resolveBossLoot(action: 'equip' | 'sell'): void {
@@ -2253,7 +2356,43 @@ export class GameEngine {
       if (gs.projectileBonus) gearProjectileBonus += gs.projectileBonus;
     }
 
-    const totalCooldownRed = clamp(this.talentBonuses.cooldownRed + passiveCooldownRed + gearCooldownRed, 0, 0.65);
+    // Evolution Talent Permanent Innate Passive Upgrades (Lv.20 Stage I & Lv.40 Stage II)
+    let evoMight = 0;
+    let evoCooldownRed = 0;
+    let evoMoveSpeed = 0;
+    let evoAreaMul = 0;
+    let evoMaxHp = 0;
+    let evoArmor = 0;
+    let evoHpRegen = 0;
+    let evoCritChance = 0;
+    let evoProjBonus = 0;
+    let evoPickupMul = 0;
+    let evoXpGainMul = 0;
+    let evoGoldGainMul = 0;
+
+    for (const activeEvo of this.evolutionTalents) {
+      const def = getEvolutionTalentById(activeEvo.id);
+      if (!def) continue;
+      const es = def.stats;
+      if (es.mightMul) evoMight += es.mightMul;
+      if (es.cooldownRed) evoCooldownRed += es.cooldownRed;
+      if (es.moveSpeedMul) evoMoveSpeed += es.moveSpeedMul;
+      if (es.areaMul) evoAreaMul += es.areaMul;
+      if (es.maxHp) evoMaxHp += es.maxHp;
+      if (es.armor) evoArmor += es.armor;
+      if (es.hpRegen) evoHpRegen += es.hpRegen;
+      if (es.critChance) evoCritChance += es.critChance;
+      if (es.projectileBonus) evoProjBonus += es.projectileBonus;
+      if (es.pickupMul) evoPickupMul += es.pickupMul;
+      if (es.xpGainMul) evoXpGainMul += es.xpGainMul;
+      if (es.goldGainMul) evoGoldGainMul += es.goldGainMul;
+    }
+
+    const totalCooldownRed = clamp(
+      this.talentBonuses.cooldownRed + passiveCooldownRed + gearCooldownRed + evoCooldownRed,
+      0,
+      0.72,
+    );
     const frenzyMoveMul = this.frenzyTimer > 0 ? 1.35 : 1;
     const frenzyCdMul = this.frenzyTimer > 0 ? 1 / 1.35 : 1;
     const overdriveCdMul = this.overdriveTimer > 0 ? 1 / 1.45 : 1;
@@ -2288,11 +2427,12 @@ export class GameEngine {
             starBonus.maxHpMul
         ) +
         this.flatMaxHp +
-        gearMaxHp,
+        gearMaxHp +
+        evoMaxHp,
       flatAttack: this.flatAttack + gearFlatAttack + talentFlatAttack + ocFlatAtk,
       moveSpeed:
         (base.moveSpeed *
-          (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed) *
+          (1 + this.talentBonuses.moveSpeedMul + passiveMoveSpeed + evoMoveSpeed) *
           starBonus.speedMul *
           frenzyMoveMul +
           this.flatSpeed +
@@ -2304,23 +2444,32 @@ export class GameEngine {
           passiveMight +
           this.bonusMight +
           gearMightMul +
+          evoMight +
           ocMight) *
         starBonus.mightMul,
-      armor: base.armor + this.talentBonuses.armor + this.flatArmor + gearArmor,
+      armor: base.armor + this.talentBonuses.armor + this.flatArmor + gearArmor + evoArmor,
       cooldownMul: Math.max(0.15, base.cooldownMul * (1 - totalCooldownRed) * frenzyCdMul * overdriveCdMul * ocCdMul),
-      areaMul: (base.areaMul + passiveAreaMul + talentAreaMul + gearAreaMul) * starBonus.areaMul,
+      areaMul: (base.areaMul + passiveAreaMul + talentAreaMul + gearAreaMul + evoAreaMul) * starBonus.areaMul,
       pickupRadius:
-        base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul) * magnetMul +
+        base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul + evoPickupMul) * magnetMul +
         this.flatPickup +
         gearPickupRadius,
-      hpRegen: base.hpRegen + passiveHpRegen + gearHpRegen,
-      goldGainMul: (1 + this.talentBonuses.goldGainMul + passiveGoldGain + gearGoldGainMul) * this.shopBonuses.goldRunMul,
+      hpRegen: base.hpRegen + passiveHpRegen + gearHpRegen + evoHpRegen,
+      goldGainMul:
+        (1 + this.talentBonuses.goldGainMul + passiveGoldGain + gearGoldGainMul + evoGoldGainMul) *
+        this.shopBonuses.goldRunMul,
       xpGainMul:
-        (1 + passiveXpGain + talentXpGain + this.shopBonuses.startingXpBonus + gearXpGainMul) *
+        (1 + passiveXpGain + talentXpGain + this.shopBonuses.startingXpBonus + gearXpGainMul + evoXpGainMul) *
         this.shopBonuses.xpRunMul,
-      projectileBonus: base.projectileBonus + overdriveProj + talentBonusProj + gearProjectileBonus,
+      projectileBonus: base.projectileBonus + overdriveProj + talentBonusProj + gearProjectileBonus + evoProjBonus,
       critChance: clamp(
-        passiveCritChance + talentCritChance + this.shopBonuses.critChanceBonus + this.flatCritBonus + gearCritChance + ocCrit,
+        passiveCritChance +
+          talentCritChance +
+          this.shopBonuses.critChanceBonus +
+          this.flatCritBonus +
+          gearCritChance +
+          evoCritChance +
+          ocCrit,
         0,
         0.95
       ),
@@ -2334,9 +2483,31 @@ export class GameEngine {
     return Math.max(0, tLuck + sLuck);
   }
 
-  /** Opens the next queued draft if nothing else is blocking. */
+  /** Opens the next queued evolution or draft if nothing else is blocking. */
   private continueDrafts(): void {
-    if (this.ended || this.awaitingChest || this.awaitingUpgrade || this.pendingBossLoot) return;
+    if (
+      this.ended ||
+      this.awaitingChest ||
+      this.awaitingUpgrade ||
+      this.awaitingEvolution ||
+      this.pendingBossLoot
+    ) {
+      return;
+    }
+    if (this.pendingEvolutionTiers.length > 0 && !this.stress) {
+      const tier = this.pendingEvolutionTiers.shift()!;
+      const offer: EvolutionOffer = {
+        tier,
+        levelReached: this.level,
+        choices: getEvolutionChoices(this.character.id, tier),
+      };
+      this.awaitingEvolution = true;
+      this.pendingEvolutionOffer = offer;
+      this.clearInputs();
+      this.callbacks.onEvolutionOffer?.(offer);
+      this.emitHud();
+      return;
+    }
     if (this.pendingDrafts > 0) {
       this.pendingDrafts -= 1;
       this.triggerUpgradeDraft();
@@ -2908,6 +3079,7 @@ export class GameEngine {
     bgmEngine.updateProgress(this.elapsedSec, this.timerState.phase === 'final' || this.bossDirector.finalAlive);
 
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.evolutionAnimTimer > 0) this.evolutionAnimTimer = Math.max(0, this.evolutionAnimTimer - dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.damageOriginTimer > 0) this.damageOriginTimer = Math.max(0, this.damageOriginTimer - dt);
     if (this.damageIndicatorTimer > 0) this.damageIndicatorTimer = Math.max(0, this.damageIndicatorTimer - dt);
@@ -5676,6 +5848,7 @@ export class GameEngine {
         this.level += 1;
         this.xpToNext = xpRequiredForLevel(this.level);
         this.pendingDrafts += 1;
+        this.checkEvolutionMilestones();
         leveled = true;
       }
 
@@ -6239,6 +6412,8 @@ export class GameEngine {
       unlockedSpeeds: [...this.unlockedSpeeds],
       lastDamageOrigin: this.damageOriginTimer > 0 && this.lastDamageOrigin ? { ...this.lastDamageOrigin } : null,
       equippedGearCount: Object.keys(this.equippedGear).length,
+      evolutionStage: this.evolutionStage,
+      evolutionTalents: this.evolutionTalents.map((t) => ({ ...t })),
       coop: this.buildCoopHudState(),
     });
   }
@@ -6887,6 +7062,8 @@ export class GameEngine {
     pl.walkPhase = this.walkPhase;
     pl.sprite = this.playerSprite;
     pl.spriteLoaded = this.playerSpriteLoaded;
+    pl.evolutionStage = this.evolutionStage;
+    pl.evolutionAnimTimer = this.evolutionAnimTimer;
     if (this.damageIndicatorTimer > 0) {
       this.damageIndicatorState.angle = this.damageIndicatorAngle;
       this.damageIndicatorState.alpha = Math.min(1, this.damageIndicatorTimer / 0.65);
@@ -7296,6 +7473,33 @@ export class GameEngine {
       triggerUpgradeDraft: () => {
         this.triggerUpgradeDraft();
         return this.getDraftState();
+      },
+      triggerEvolution: (tier: EvolutionTalentTier = 1) => {
+        const targetLv = tier === 1 ? EVOLUTION_LEVEL_STAGE_1 : EVOLUTION_LEVEL_STAGE_2;
+        if (this.level < targetLv) this.level = targetLv;
+        this.evolutionTriggeredTiers.add(tier);
+        const offer: EvolutionOffer = {
+          tier,
+          levelReached: this.level,
+          choices: getEvolutionChoices(this.character.id, tier),
+        };
+        this.awaitingEvolution = true;
+        this.pendingEvolutionOffer = offer;
+        this.clearInputs();
+        this.callbacks.onEvolutionOffer?.(offer);
+        this.emitHud();
+        return offer;
+      },
+      selectEvolutionTalent: (id: string) => this.selectEvolutionTalent(id),
+      simulatePlayerDamage: (amount = 12) => {
+        this.invulnTimer = 0;
+        this.damagePlayer(amount, this.computeStats(), {
+          kind: 'enemy',
+          sourceX: this.playerX + 120,
+          sourceY: this.playerY - 40,
+          label: L('測試異變體', 'Test Mob', 'テスト敵'),
+        });
+        return { hp: this.hp, seq: this.damageOriginSeq };
       },
       findNearestSolidLandmark: () =>
         findNearestSolidLandmark(this.playerX, this.playerY, this.merchantShrine),

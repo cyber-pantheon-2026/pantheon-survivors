@@ -3250,7 +3250,8 @@ input[type='range']::-moz-range-thumb {
 }
 
 /* ==========================================================================
-   Anime Semi-Transparent Ultimate Cut-In Overlay (GPU-composited)
+   Overhauled Anime Ultimate Cut-In Overlay (Right-Bottom 1/3, Bottom Pivot,
+   High-Speed Dynamic Manga Speed Lines, Giant Title Only at Portrait Bottom-Left)
    ========================================================================== */
 .ult-cutin {
   --cutin-primary: #4facfe;
@@ -3261,117 +3262,161 @@ input[type='range']::-moz-range-thumb {
   z-index: 45;
   pointer-events: none;
   overflow: hidden;
-  display: grid;
-  place-items: center;
 }
+
 .ult-cutin__flash {
   position: absolute;
   inset: 0;
   background: radial-gradient(
-    ellipse 85% 55% at 50% 50%,
-    color-mix(in srgb, var(--cutin-glow) 34%, rgba(255, 248, 224, 0.24)),
-    transparent 74%
+    ellipse 70% 55% at 80% 82%,
+    color-mix(in srgb, var(--cutin-glow) 28%, rgba(255, 248, 224, 0.18)),
+    transparent 68%
   );
   opacity: 0;
   will-change: opacity;
-  animation: ultCutinFlash 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: ultCutinFlash 1400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 @keyframes ultCutinFlash {
   0% { opacity: 0; }
-  8% { opacity: 0.85; }
-  26% { opacity: 0.22; }
+  8% { opacity: 0.78; }
+  26% { opacity: 0.18; }
   100% { opacity: 0; }
 }
 
+/* Lower-third diagonal speedline slash band — leaves center player 100% visible */
 .ult-cutin__band {
-  position: relative;
-  width: 120vw;
-  height: clamp(190px, 27vh, 272px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transform: rotate(-4.5deg);
+  position: absolute;
+  left: -10vw;
+  right: -10vw;
+  bottom: clamp(22px, 6.5vh, 72px);
+  height: clamp(138px, 21vh, 214px);
+  overflow: hidden;
+  transform-origin: 78% 50%;
+  transform: rotate(-5.2deg);
   will-change: transform, opacity;
-  animation: ultCutinBand 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: ultCutinBand 1400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 @keyframes ultCutinBand {
   0% {
     opacity: 0;
-    transform: rotate(-4.5deg) scaleY(0.12);
+    transform: rotate(-5.2deg) scaleY(0.08);
   }
-  12% {
+  11% {
     opacity: 1;
-    transform: rotate(-4.5deg) scaleY(1.03);
+    transform: rotate(-5.2deg) scaleY(1.05);
   }
   18% {
     opacity: 1;
-    transform: rotate(-4.5deg) scaleY(1);
+    transform: rotate(-5.2deg) scaleY(1);
   }
-  78% {
+  80% {
     opacity: 1;
-    transform: rotate(-4.5deg) scaleY(1);
+    transform: rotate(-5.2deg) scaleY(1);
   }
   100% {
     opacity: 0;
-    transform: rotate(-4.5deg) scaleY(0.55);
+    transform: rotate(-5.2deg) scaleY(0.28);
   }
 }
 
 .ult-cutin__aura {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(
-      90deg,
-      rgba(10, 6, 18, 0.08) 0%,
-      color-mix(in srgb, var(--cutin-primary) 42%, rgba(12, 6, 22, 0.56)) 24%,
-      color-mix(in srgb, var(--cutin-glow) 28%, rgba(16, 9, 28, 0.58)) 64%,
-      color-mix(in srgb, var(--cutin-accent) 24%, rgba(10, 6, 18, 0.34)) 86%,
-      rgba(10, 6, 18, 0.06) 100%
-    );
+  background: linear-gradient(
+    90deg,
+    rgba(10, 6, 18, 0.04) 0%,
+    rgba(12, 8, 24, 0.38) 22%,
+    color-mix(in srgb, var(--cutin-primary) 54%, rgba(12, 6, 22, 0.74)) 54%,
+    color-mix(in srgb, var(--cutin-accent) 46%, rgba(16, 9, 28, 0.82)) 82%,
+    color-mix(in srgb, var(--cutin-glow) 36%, rgba(12, 6, 22, 0.78)) 100%
+  );
 }
 
 .ult-cutin__speedlines {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  opacity: 0.34;
+  opacity: 0.76;
 }
-.ult-cutin__speedlines::before {
+.ult-cutin__speedlines::before,
+.ult-cutin__speedlines::after {
   content: '';
   position: absolute;
-  inset: 0 -40%;
-  background: repeating-linear-gradient(
-    -12deg,
-    transparent 0 18px,
-    rgba(255, 248, 224, 0.16) 18px 20px,
-    transparent 20px 44px,
-    color-mix(in srgb, var(--cutin-glow) 26%, transparent) 44px 47px,
-    transparent 47px 86px
-  );
+  inset: 0 -80%;
   will-change: transform;
-  animation: ultCutinSpeedlines 1350ms linear forwards;
 }
-@keyframes ultCutinSpeedlines {
-  0% { transform: translateX(-14%); }
-  100% { transform: translateX(14%); }
+.ult-cutin__speedlines::before {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 7px,
+    rgba(255, 255, 255, 0.32) 7px 9px,
+    transparent 9px 19px,
+    color-mix(in srgb, var(--cutin-glow) 52%, transparent) 19px 23px,
+    transparent 23px 34px,
+    rgba(255, 255, 255, 0.18) 34px 35.5px,
+    transparent 35.5px 52px
+  );
+  animation: ultCutinSpeedlinesFast 420ms linear infinite;
+}
+.ult-cutin__speedlines::after {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 13px,
+    rgba(255, 252, 235, 0.44) 13px 15px,
+    transparent 15px 41px,
+    color-mix(in srgb, var(--cutin-accent) 48%, transparent) 41px 46px,
+    transparent 46px 78px
+  );
+  animation: ultCutinSpeedlinesHyper 280ms linear infinite;
+}
+@keyframes ultCutinSpeedlinesFast {
+  0% { transform: translateX(-22%); }
+  100% { transform: translateX(22%); }
+}
+@keyframes ultCutinSpeedlinesHyper {
+  0% { transform: translateX(-34%); }
+  100% { transform: translateX(34%); }
+}
+
+.ult-cutin__manga-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ult-cutin__manga-track {
+  will-change: transform;
+}
+.ult-cutin__manga-track--fast {
+  animation: ultMangaTrackFast 360ms linear infinite;
+}
+.ult-cutin__manga-track--hyper {
+  animation: ultMangaTrackHyper 240ms linear infinite;
+}
+@keyframes ultMangaTrackFast {
+  0% { transform: translateX(-260px); }
+  100% { transform: translateX(260px); }
+}
+@keyframes ultMangaTrackHyper {
+  0% { transform: translateX(-420px); }
+  100% { transform: translateX(420px); }
 }
 
 .ult-cutin__border {
   position: absolute;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 3.5px;
   background: linear-gradient(
     90deg,
     transparent 0%,
     var(--brass-500) 14%,
-    #fff4cc 48%,
-    var(--cutin-glow) 68%,
-    var(--brass-500) 86%,
-    transparent 100%
+    #fff8de 48%,
+    var(--cutin-glow) 74%,
+    #ffffff 100%
   );
-  box-shadow: 0 0 12px rgba(246, 227, 173, 0.65);
+  box-shadow: 0 0 14px rgba(255, 240, 186, 0.8);
 }
 .ult-cutin__border--top {
   top: 0;
@@ -3380,10 +3425,10 @@ input[type='range']::-moz-range-thumb {
 .ult-cutin__border--bottom::after {
   content: '';
   position: absolute;
-  left: 10%;
-  right: 10%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 242, 200, 0.55), transparent);
+  left: 8%;
+  right: 2%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(255, 248, 224, 0.72), transparent);
 }
 .ult-cutin__border--top::after {
   top: 7px;
@@ -3395,57 +3440,52 @@ input[type='range']::-moz-range-thumb {
   bottom: 7px;
 }
 
-.ult-cutin__inner {
-  position: relative;
-  z-index: 2;
-  width: min(1040px, 90vw);
-  height: 100%;
+/* Right-side bottom 1/3 stage: portrait anchored at bottom-right (pivot = bottom center),
+   giant Ultimate Title anchored cleanly to portrait's bottom-left */
+.ult-cutin__stage {
+  position: absolute;
+  right: clamp(10px, 2vw, 36px);
+  bottom: 0;
+  z-index: 3;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(16px, 3vw, 42px);
-  padding: 0 20px;
-  transform: rotate(4.5deg);
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 0;
+  max-width: 92vw;
 }
 
 .ult-cutin__portrait-wrap {
-  width: clamp(200px, 26vw, 330px);
-  height: clamp(250px, 39vh, 390px);
+  position: relative;
+  width: clamp(240px, 28vw, 410px);
+  height: clamp(290px, 46vh, 490px);
   flex-shrink: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  -webkit-mask-image: radial-gradient(
-    ellipse 68% 72% at 50% 48%,
-    #000 48%,
-    rgba(0, 0, 0, 0.68) 72%,
-    transparent 98%
-  );
-  mask-image: radial-gradient(
-    ellipse 68% 72% at 50% 48%,
-    #000 48%,
-    rgba(0, 0, 0, 0.68) 72%,
-    transparent 98%
-  );
+  transform-origin: bottom center;
   will-change: transform, opacity;
-  animation: ultCutinPortrait 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: ultCutinPortraitPivot 1400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
-@keyframes ultCutinPortrait {
+@keyframes ultCutinPortraitPivot {
   0% {
     opacity: 0;
-    transform: translateX(-84px) scale(0.92);
+    transform: translateY(36px) scale(0.76) rotate(4deg);
   }
-  16% {
-    opacity: 0.74;
-    transform: translateX(0) scale(1.02);
+  14% {
+    opacity: 0.98;
+    transform: translateY(0) scale(1.03) rotate(-1deg);
   }
-  76% {
-    opacity: 0.74;
-    transform: translateX(16px) scale(1.07);
+  22% {
+    opacity: 0.98;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  78% {
+    opacity: 0.98;
+    transform: translateY(-4px) scale(1.05) rotate(-0.8deg);
   }
   100% {
     opacity: 0;
-    transform: translateX(44px) scale(1.12);
+    transform: translateY(18px) scale(1.1) rotate(-2deg);
   }
 }
 
@@ -3453,93 +3493,445 @@ input[type='range']::-moz-range-thumb {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  object-position: center 18%;
-  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--cutin-glow) 60%, transparent));
+  object-position: center bottom;
+  filter:
+    drop-shadow(0 0 22px color-mix(in srgb, var(--cutin-glow) 68%, transparent))
+    drop-shadow(-6px 6px 18px rgba(8, 4, 18, 0.78));
 }
 
-.ult-cutin__text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
+.ult-cutin__title-anchor {
+  position: relative;
+  z-index: 4;
+  margin-right: clamp(-34px, -2.5vw, -12px);
+  margin-bottom: clamp(26px, 5.5vh, 66px);
+  text-align: right;
+  max-width: min(56vw, 560px);
+  transform-origin: right bottom;
   will-change: transform, opacity;
-  animation: ultCutinText 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: ultCutinTitle 1400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
-@keyframes ultCutinText {
+@keyframes ultCutinTitle {
   0% {
     opacity: 0;
-    transform: translateX(76px);
+    transform: translateX(-64px) skewX(-10deg) scale(0.88);
   }
-  18% {
-    opacity: 0.96;
-    transform: translateX(0);
+  16% {
+    opacity: 1;
+    transform: translateX(0) skewX(-8deg) scale(1.03);
   }
-  76% {
-    opacity: 0.96;
-    transform: translateX(-10px);
+  24% {
+    opacity: 1;
+    transform: translateX(0) skewX(-8deg) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateX(10px) skewX(-8deg) scale(1.02);
   }
   100% {
     opacity: 0;
-    transform: translateX(-34px);
+    transform: translateX(36px) skewX(-8deg) scale(1.06);
   }
-}
-
-.ult-cutin__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 14px;
-  clip-path: var(--chamfer-8);
-  background: linear-gradient(
-    90deg,
-    rgba(16, 8, 28, 0.82),
-    color-mix(in srgb, var(--cutin-primary) 42%, rgba(22, 11, 36, 0.85))
-  );
-  box-shadow: inset 0 0 0 1px var(--brass-300);
-  font-family: var(--font-engraved);
-  font-size: 0.72rem;
-  font-weight: 900;
-  letter-spacing: 0.22em;
-  color: #fff3c4;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
-.ult-cutin__eyebrow-icon {
-  color: var(--cutin-glow);
 }
 
 .ult-cutin__title {
   font-family: var(--font-engraved);
-  font-size: clamp(1.65rem, 3.8vw, 3.05rem);
+  font-size: clamp(1.9rem, 4.3vw, 3.6rem);
   font-weight: 900;
-  line-height: 1.12;
-  letter-spacing: 0.08em;
-  color: #fff9e6;
+  line-height: 1.08;
+  letter-spacing: 0.06em;
+  color: #fffbe8;
+  -webkit-text-stroke: 1.5px rgba(24, 10, 4, 0.88);
   text-shadow:
-    0 2px 0 rgba(42, 18, 6, 0.95),
-    0 4px 16px rgba(0, 0, 0, 0.88),
-    0 0 24px color-mix(in srgb, var(--cutin-glow) 75%, transparent);
+    0 3px 0 rgba(36, 14, 4, 0.96),
+    0 6px 20px rgba(0, 0, 0, 0.92),
+    0 0 28px color-mix(in srgb, var(--cutin-glow) 85%, transparent),
+    0 0 46px color-mix(in srgb, var(--cutin-accent) 60%, transparent);
+  white-space: nowrap;
 }
 
-.ult-cutin__epithet {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-family: var(--font-flavour);
-  font-size: clamp(0.88rem, 1.4vw, 1.12rem);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--brass-200);
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+/* ==========================================================================
+   ScreenPostFx — Subtle Viewport Edge Blur + Radial RGB Shift Damage Burst
+   ========================================================================== */
+.screen-postfx {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
 }
-.ult-cutin__char-name {
+
+/* Subtle Depth-of-Field Edge Blur hugging ONLY outer ~13% of screen edges */
+.screen-postfx__edge-blur {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(2.6px);
+  -webkit-backdrop-filter: blur(2.6px);
+  -webkit-mask-image: radial-gradient(
+    ellipse 76% 74% at 50% 50%,
+    transparent 62%,
+    rgba(0, 0, 0, 0.32) 82%,
+    rgba(0, 0, 0, 0.92) 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 76% 74% at 50% 50%,
+    transparent 62%,
+    rgba(0, 0, 0, 0.32) 82%,
+    rgba(0, 0, 0, 0.92) 100%
+  );
+}
+
+/* Radial RGB Shift (Chromatic Aberration) Damage Effect — zero center, strong edges */
+.screen-postfx__rgb-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+  animation: screenRgbBurst 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes screenRgbBurst {
+  0% { opacity: 0; transform: scale(1.0); }
+  12% { opacity: 1; transform: scale(1.018); }
+  45% { opacity: 0.72; transform: scale(1.008); }
+  100% { opacity: 0; transform: scale(1.0); }
+}
+
+.screen-postfx__rgb-ring {
+  position: absolute;
+  inset: -14px;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(
+    ellipse 70% 66% at 50% 50%,
+    transparent 48%,
+    rgba(0, 0, 0, 0.55) 76%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 70% 66% at 50% 50%,
+    transparent 48%,
+    rgba(0, 0, 0, 0.55) 76%,
+    #000 100%
+  );
+}
+.screen-postfx__rgb-ring--r {
+  box-shadow:
+    inset 34px 0 64px rgba(255, 28, 72, 0.85),
+    inset -18px 18px 52px rgba(255, 42, 92, 0.62),
+    inset 0 26px 56px rgba(255, 36, 78, 0.68);
+  border: 6px solid rgba(255, 42, 85, 0.55);
+  transform: translate3d(-10px, -5px, 0);
+}
+.screen-postfx__rgb-ring--g {
+  box-shadow:
+    inset -22px -18px 54px rgba(56, 255, 198, 0.48),
+    inset 18px 22px 48px rgba(52, 211, 153, 0.38);
+  border: 4px solid rgba(56, 255, 198, 0.32);
+  transform: translate3d(3px, 6px, 0);
+}
+.screen-postfx__rgb-ring--b {
+  box-shadow:
+    inset -34px 0 66px rgba(32, 182, 255, 0.84),
+    inset 18px -18px 54px rgba(124, 92, 255, 0.64),
+    inset 0 -28px 56px rgba(56, 189, 248, 0.66);
+  border: 6px solid rgba(40, 186, 255, 0.55);
+  transform: translate3d(10px, 4px, 0);
+}
+.screen-postfx__rgb-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 72% 68% at 50% 50%,
+    transparent 52%,
+    rgba(244, 63, 94, 0.24) 84%,
+    rgba(190, 18, 60, 0.48) 100%
+  );
+}
+
+/* ==========================================================================
+   HUD Evolution Talent Slots Row (2 Slots directly beneath Passive Slots)
+   ========================================================================== */
+.hud-slots-row--evolution {
+  margin-top: 2px;
+  gap: 6px;
+}
+.hud-slot--evolution {
+  width: 34px;
+  height: 34px;
+  border-width: 1.5px;
+  background: linear-gradient(180deg, rgba(24, 14, 42, 0.86), rgba(14, 8, 26, 0.92));
+}
+.hud-slot--evolution-active {
+  background: linear-gradient(145deg, rgba(46, 26, 74, 0.94), rgba(120, 68, 18, 0.62));
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.65),
+    0 0 12px rgba(251, 191, 36, 0.45);
+}
+.hud-slot--evo-tier2 {
+  background: linear-gradient(145deg, rgba(88, 28, 135, 0.92), rgba(190, 24, 93, 0.68));
+  box-shadow:
+    inset 0 0 0 1px rgba(253, 224, 71, 0.82),
+    0 0 16px rgba(251, 114, 153, 0.58);
+}
+.hud-slot__evo-lock {
   font-family: var(--font-engraved);
-  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: rgba(246, 227, 173, 0.56);
 }
-.ult-cutin__sep {
-  color: var(--cutin-glow);
-  font-size: 0.7rem;
+.hud-slot__lv--evo {
+  background: linear-gradient(180deg, #fde68a, #d97706);
+  color: #1c0f02;
+  font-weight: 900;
+  font-size: 0.54rem;
+}
+.hud-slot__lv--evo-lock {
+  font-size: 0.54rem;
+  letter-spacing: -0.02em;
+}
+
+/* ==========================================================================
+   Evolution Awakening Modal (Lv.20 Stage I & Lv.40 Stage II, 2-Choose-1)
+   ========================================================================== */
+.modal-backdrop--evolution {
+  z-index: 62;
+  background: radial-gradient(ellipse 80% 70% at 50% 45%, rgba(44, 18, 66, 0.84), rgba(8, 4, 16, 0.92));
+}
+.evo-modal {
+  width: min(860px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: clamp(18px, 2.6vw, 28px);
+  border: 1.5px solid color-mix(in srgb, var(--evo-glow) 72%, rgba(255, 255, 255, 0.3));
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.82),
+    0 0 42px color-mix(in srgb, var(--evo-glow) 34%, transparent);
+}
+.evo-modal--apex {
+  border-color: rgba(251, 114, 153, 0.85);
+  box-shadow:
+    0 26px 72px rgba(0, 0, 0, 0.88),
+    0 0 54px rgba(251, 114, 153, 0.38);
+}
+.evo-modal__header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.evo-modal__portrait-badge {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid var(--evo-glow);
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--evo-primary) 35%, #160c28), #0d0718);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--evo-glow) 45%, transparent);
+}
+.evo-modal__portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+.evo-modal__stage-chip {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  text-align: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(12, 6, 22, 0.88);
+  border: 1px solid var(--evo-glow);
+  color: #fef3c7;
+  font-family: var(--font-engraved);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.evo-modal__heading {
+  min-width: 0;
+}
+.evo-modal__eyebrow {
+  font-family: var(--font-engraved);
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--evo-glow);
+  margin-bottom: 4px;
+}
+.evo-modal__title {
+  margin: 0 0 6px;
+  font-family: var(--font-engraved);
+  font-size: clamp(1.25rem, 2.4vw, 1.72rem);
+  color: #fff9e6;
+}
+.evo-modal__sub {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: rgba(244, 236, 220, 0.86);
+}
+.evo-modal__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.evo-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 22px 18px 18px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--card-color) 75%, rgba(255, 255, 255, 0.25));
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, color-mix(in srgb, var(--card-color) 24%, transparent), transparent 72%),
+    linear-gradient(180deg, rgba(28, 17, 48, 0.94), rgba(14, 8, 26, 0.98));
+  color: #fff9eb;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+.evo-card:hover,
+.evo-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: #fef08a;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.65),
+    0 0 28px color-mix(in srgb, var(--card-color) 52%, transparent);
+}
+.evo-card__key {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 6, 20, 0.82);
+  border: 1px solid rgba(246, 227, 173, 0.55);
+  color: #fef3c7;
+  font-family: var(--font-engraved);
+  font-size: 0.74rem;
+  font-weight: 900;
+}
+.evo-card__icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.85rem;
+  background: radial-gradient(circle, color-mix(in srgb, var(--card-color) 42%, #1d1132), rgba(12, 6, 24, 0.9));
+  border: 2px solid var(--card-color);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--card-color) 46%, transparent);
+}
+.evo-card__tier {
+  font-family: var(--font-engraved);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--card-accent);
+}
+.evo-card__name {
+  font-family: var(--font-engraved);
+  font-size: 1.12rem;
+  font-weight: 900;
+  color: #fffbeb;
+}
+.evo-card__desc {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: rgba(246, 240, 228, 0.9);
+  min-height: 44px;
+}
+.evo-card__cta {
+  margin-top: auto;
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--card-color) 80%, #f59e0b), color-mix(in srgb, var(--card-accent) 80%, #fbbf24));
+  color: #160a04;
+  font-family: var(--font-engraved);
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+/* ==========================================================================
+   TabInspectorModal — Evolution Stage Pill & 2 Evolution Talent Cards
+   ========================================================================== */
+.inspector-evo-stage-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(180, 83, 9, 0.45), rgba(139, 92, 246, 0.45));
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  color: #fef3c7;
+  font-weight: 800;
+  font-size: 0.74rem;
+}
+.tab-inspector__loadout-group--evolution {
+  margin-top: 6px;
+}
+.inspector-evo-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+.inspector-evo-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 227, 173, 0.25);
+  background: rgba(16, 10, 30, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inspector-evo-card--locked {
+  border-style: dashed;
+  opacity: 0.72;
+}
+.inspector-evo-card--unlocked {
+  background: linear-gradient(135deg, rgba(36, 20, 62, 0.86), rgba(92, 52, 18, 0.48));
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.2);
+}
+.inspector-evo-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inspector-evo-card__icon {
+  font-size: 1rem;
+}
+.inspector-evo-card__name {
+  font-family: var(--font-engraved);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #fef3c7;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspector-evo-card__tier {
+  font-family: var(--font-engraved);
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+}
+.inspector-evo-card__desc,
+.inspector-evo-card__locked-txt {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: rgba(240, 232, 218, 0.85);
 }
 
 /* ==========================================================================
@@ -3756,26 +4148,44 @@ input[type='range']::-moz-range-thumb {
 }
 
 .fx-reduced .ult-cutin__speedlines,
+.fx-reduced .ult-cutin__manga-svg,
 .fx-reduced .ult-cutin__flash {
   display: none;
 }
 .fx-reduced .ult-cutin__band,
 .fx-reduced .ult-cutin__portrait-wrap,
-.fx-reduced .ult-cutin__text {
+.fx-reduced .ult-cutin__title-anchor {
   animation-duration: 950ms;
 }
 
 @media (max-width: 680px) {
-  .ult-cutin__inner {
-    gap: 12px;
-    padding: 0 12px;
+  .ult-cutin__band {
+    bottom: 18px;
+    height: 118px;
+  }
+  .ult-cutin__stage {
+    right: 4px;
   }
   .ult-cutin__portrait-wrap {
-    width: 150px;
-    height: 205px;
+    width: 162px;
+    height: 222px;
+  }
+  .ult-cutin__title-anchor {
+    margin-right: -12px;
+    margin-bottom: 22px;
+    max-width: 56vw;
   }
   .ult-cutin__title {
-    font-size: 1.35rem;
+    font-size: 1.32rem;
+    white-space: normal;
+  }
+  .evo-modal__header {
+    flex-direction: column;
+    text-align: center;
+  }
+  .evo-modal__grid,
+  .inspector-evo-slots {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -18,6 +18,7 @@ import type { RenderFrameState } from '../renderer';
 import { ctx2d, getGlowSprite, hexToRgb, makeCanvas } from './canvasCache';
 import { renderQuality } from './quality';
 import type { StageArt } from './stageArt';
+import { collectTorchPillarsInView, type TorchPillarLightPoint } from '../landmarks';
 
 interface Light {
   x: number;
@@ -53,6 +54,7 @@ export class AtmosphereLayer {
   private fogTile: HTMLCanvasElement | null = null;
   private fogKey = '';
   private veilCache = new WeakMap<StageArt, StageVeil>();
+  private torchScratch: TorchPillarLightPoint[] = [];
 
   get lightmapScale(): number {
     return renderQuality.lightmapScale;
@@ -102,6 +104,19 @@ export class AtmosphereLayer {
     const inView = (x: number, y: number, r: number) => x + r > minX && x - r < maxX && y + r > minY && y - r < maxY;
 
     const w = state.world;
+    const torchCount = collectTorchPillarsInView(minX, minY, maxX, maxY, w?.merchantShrine, this.torchScratch, 12);
+    for (let i = 0; i < torchCount; i++) {
+      const tp = this.torchScratch[i];
+      const tpFlick = 0.92 + 0.08 * Math.sin(state.time * 9.2 + tp.phase);
+      const isTorch = tp.scale > 1.0;
+      this.addLight(
+        tp.x,
+        tp.y,
+        (isTorch ? 210 : 130) * tp.scale * tpFlick,
+        isTorch ? '#ffa63d' : art.playerLight.color,
+        isTorch ? 1.0 * tpFlick : 0.65 * tpFlick,
+      );
+    }
     if (w) {
       for (let i = 0; i < w.hazards.length; i++) {
         const h = w.hazards[i];

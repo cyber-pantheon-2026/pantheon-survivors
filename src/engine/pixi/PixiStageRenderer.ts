@@ -29,6 +29,7 @@ import type {
   TelegraphState,
 } from '../../types/game';
 import { directionFromVector } from '../../data/sprites8';
+import { EVOLUTION_VISUAL_SCALE } from '../../data/evolutions';
 import { CHEST_TIER_COLOR, type RenderFrameState } from '../renderer';
 import type { FxDirector } from '../fx/frame';
 import { clearCanvasCaches, hash2D } from '../fx/canvasCache';
@@ -36,7 +37,17 @@ import type { DamageTier, SpawnDamageOpts } from '../fx/damageNumbers';
 import { ease, iFrameAlpha } from '../fx/juice';
 import type { EmitOptions } from '../fx/particles';
 import { renderDpr, renderQuality } from '../fx/quality';
+import {
+  computeProjectedShadow3D,
+  type ProjectedShadow3D,
+  type ShadowLight3D,
+} from '../fx/shadow3d';
 import { STAGE_ART } from '../fx/stageArt';
+import {
+  classifyLandmarkKind,
+  collectTorchPillarsInView,
+  type TorchPillarLightPoint,
+} from '../landmarks';
 import { PixiAtmosphere } from './PixiAtmosphere';
 import { PixiParticles } from './PixiParticles';
 import { parseHexColor, PixiTextureBank, type LandmarkKind, type VfxTextureKey } from './PixiTextures';
@@ -314,6 +325,17 @@ export class PixiGameRenderer {
   private readonly scratchVisible: EnemyEntity[] = [];
   private readonly scratchBosses: EnemyEntity[] = [];
   private readonly scratchPoly: number[] = [];
+  private readonly shadowLights3D: ShadowLight3D[] = [];
+  private shadowLightCount = 0;
+  private readonly torchScratch: TorchPillarLightPoint[] = [];
+  private readonly shadowProj: ProjectedShadow3D = {
+    cx: 0,
+    cy: 0,
+    length: 40,
+    width: 20,
+    rotation: 0.58,
+    alpha: 0.4,
+  };
 
   // GPU damage numbers & spectacle state (mirrored from FxDirector)
   private readonly dmgItems: GpuDamageItem[] = [];
@@ -994,6 +1016,9 @@ export class PixiGameRenderer {
       const nextShadow = (): Sprite | null =>
         shadowIdx < SHADOW_POOL_CAP ? this.shadowPool[shadowIdx++] : null;
 
+      // Gather 3-axis (X, Y, Z) shadow-casting local lights (Torch Pillars + Shrine + Player aura)
+      this.collectShadowLights3D(state, minX, minY, maxX, maxY);
+
       // 2) World-anchored decals & architectural landmarks (pooled Sprites)
       this.renderDecals(textures, art, minX, maxX, minY, maxY);
       this.renderLandmarks(
@@ -1118,6 +1143,64 @@ export class PixiGameRenderer {
     }
   }
 
+  // ------------------------------------------------------------------ 3-Axis Shadow Light Sources
+  private collectShadowLights3D(
+    state: RenderFrameState,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number
+  ): void {
+    let n = 0;
+    const pushLight = (x: number, y: number, z: number, radius: number, strength: number) => {
+      if (n < this.shadowLights3D.length) {
+        const slot = this.shadowLights3D[n];
+        slot.x = x;
+        slot.y = y;
+        slot.z = z;
+        slot.radius = radius;
+        slot.strength = strength;
+      } else {
+        this.shadowLights3D.push({ x, y, z, radius, strength });
+      }
+      n++;
+    };
+
+    const w = state.world;
+    // 1) Visible Torch Pillars & Lanterns (strongest local dynamic 3D shadow casters!)
+    const torchCount = collectTorchPillarsInView(
+      minX,
+      minY,
+      maxX,
+      maxY,
+      w?.merchantShrine,
+      this.torchScratch,
+      16,
+    );
+    for (let i = 0; i < torchCount; i++) {
+      const tp = this.torchScratch[i];
+      const isTorch = tp.scale > 1.0;
+      pushLight(tp.x, tp.y + 34, tp.z, isTorch ? 340 * tp.scale : 220 * tp.scale, isTorch ? 0.95 : 0.65);
+    }
+
+    // 2) Merchant Shrine golden lantern light
+    if (w?.merchantShrine && validPoint(w.merchantShrine.x, w.merchantShrine.y)) {
+      pushLight(w.merchantShrine.x, w.merchantShrine.y, 76, 300, 0.82);
+    }
+
+    // 3) Destructible braziers
+    if (w?.props) {
+      for (let i = 0; i < w.props.length && n < 22; i++) {
+        const pr = w.props[i];
+        if (pr.kind === 'gothic_brazier' && pr.x >= minX && pr.x <= maxX && pr.y >= minY && pr.y <= maxY) {
+          pushLight(pr.x, pr.y, 44, 185, 0.68);
+        }
+      }
+    }
+
+    this.shadowLightCount = n;
+  }
+
   // ------------------------------------------------------------------ Decals
   private renderDecals(
     textures: PixiTextureBank,
@@ -1218,13 +1301,7 @@ export class PixiGameRenderer {
         if (wx < minX - 140 || wx > maxX + 140 || wy < minY - 140 || wy > maxY + 140) continue;
 
         const hKind = hash2D(cx * 53 + 11, cy * 29 - 67);
-        let kind: LandmarkKind;
-        if (hKind < 0.24) kind = 'pillar';
-        else if (hKind < 0.44) kind = 'lantern';
-        else if (hKind < 0.58) kind = 'arch';
-        else if (hKind < 0.72) kind = 'statue';
-        else if (hKind < 0.85) kind = 'bench';
-        else kind = 'mosaic';
+        const kind: LandmarkKind = classifyLandmarkKind(hKind);
 
         const baked = textures.getLandmarkTexture(tileStyle, kind);
         if (!baked.texture || baked.texture.destroyed) continue;
@@ -1259,21 +1336,45 @@ export class PixiGameRenderer {
         }
 
         if (baked.shadowW > 0 && shadowUsed < LANDMARK_POOL_CAP) {
+          const zHeight =
+            kind === 'statue'
+              ? 104 * sc
+              : kind === 'arch'
+                ? 98 * sc
+                : kind === 'pillar'
+                  ? 96 * sc
+                  : kind === 'torch_pillar'
+                    ? 90 * sc
+                    : kind === 'lantern'
+                      ? 84 * sc
+                      : 42 * sc;
+          computeProjectedShadow3D(
+            wx,
+            wy + baked.shadowOffsetY * sc,
+            zHeight,
+            baked.shadowW * 0.45 * sc,
+            this.shadowLights3D,
+            this.shadowLightCount,
+            this.shadowProj,
+          );
           const sh = this.landmarkShadowPool[shadowUsed++];
           sh.visible = true;
           sh.texture = textures.contactShadow;
-          sh.x = wx;
-          sh.y = wy + baked.shadowOffsetY * sc;
-          sh.width = baked.shadowW * sc;
-          sh.height = baked.shadowH * sc;
-          sh.alpha = 0.36;
-          sh.rotation = 0;
+          sh.x = this.shadowProj.cx;
+          sh.y = this.shadowProj.cy;
+          sh.width = this.shadowProj.length;
+          sh.height = this.shadowProj.width;
+          sh.alpha = this.shadowProj.alpha * 0.88;
+          sh.rotation = this.shadowProj.rotation;
         }
 
         if (baked.hasGlow) {
           const gl = nextGlow();
           if (gl) {
-            const flick = 0.88 + 0.12 * Math.sin(time * 4.2 + cx * 3.1 + cy * 5.7);
+            const isTorch = kind === 'torch_pillar';
+            const flick = isTorch
+              ? 0.86 + 0.14 * Math.sin(time * 9.5 + cx * 3.1 + cy * 5.7) + 0.05 * Math.sin(time * 16.3 + cx)
+              : 0.88 + 0.12 * Math.sin(time * 4.2 + cx * 3.1 + cy * 5.7);
             const gr = baked.glowRadius * sc * flick;
             gl.visible = true;
             gl.texture = textures.whiteGlow64;
@@ -1281,8 +1382,8 @@ export class PixiGameRenderer {
             gl.y = wy + baked.glowOffsetY * sc;
             gl.width = gr * 2;
             gl.height = gr * 2;
-            gl.tint = baked.glowTint;
-            gl.alpha = 0.34 * flick;
+            gl.tint = isTorch ? 0xff9f38 : baked.glowTint;
+            gl.alpha = (isTorch ? 0.52 : 0.34) * flick;
             gl.rotation = 0;
           }
         }
@@ -2510,13 +2611,23 @@ export class PixiGameRenderer {
 
         const sh = nextShadow();
         if (sh) {
+          computeProjectedShadow3D(
+            pr.x,
+            pr.y + pr.radius * 0.72,
+            Math.max(30, pr.radius * 2.1),
+            pr.radius * 1.05,
+            this.shadowLights3D,
+            this.shadowLightCount,
+            this.shadowProj,
+          );
           sh.visible = true;
           sh.texture = textures.contactShadow;
-          sh.x = pr.x;
-          sh.y = pr.y + pr.radius * 0.72;
-          sh.width = pr.radius * 2.1;
-          sh.height = pr.radius * 0.75;
-          sh.alpha = 0.5;
+          sh.x = this.shadowProj.cx;
+          sh.y = this.shadowProj.cy;
+          sh.width = this.shadowProj.length;
+          sh.height = this.shadowProj.width;
+          sh.rotation = this.shadowProj.rotation;
+          sh.alpha = this.shadowProj.alpha;
         }
 
         if (pr.kind === 'gothic_brazier' || pr.kind === 'luminous_flower') {
@@ -2637,13 +2748,23 @@ export class PixiGameRenderer {
       if (drawMobShadows) {
         const sh = nextShadow();
         if (sh) {
+          computeProjectedShadow3D(
+            e.x,
+            e.y + r * 0.78,
+            Math.max(24, r * 2.1),
+            r * 0.95,
+            this.shadowLights3D,
+            this.shadowLightCount,
+            this.shadowProj,
+          );
           sh.visible = true;
           sh.texture = textures.contactShadow;
-          sh.x = e.x;
-          sh.y = e.y + r * 0.78;
-          sh.width = r * 1.9;
-          sh.height = r * 0.75;
-          sh.alpha = 0.45;
+          sh.x = this.shadowProj.cx;
+          sh.y = this.shadowProj.cy;
+          sh.width = this.shadowProj.length;
+          sh.height = this.shadowProj.width;
+          sh.rotation = this.shadowProj.rotation;
+          sh.alpha = this.shadowProj.alpha * 0.88;
         }
       }
 
@@ -2693,13 +2814,24 @@ export class PixiGameRenderer {
 
       const sh = nextShadow();
       if (sh) {
+        const footY = isBossUnit ? e.y + bossHalfH * 0.78 : e.y + r * 0.82;
+        computeProjectedShadow3D(
+          e.x,
+          footY,
+          isBossUnit ? bossVisualH * 0.72 : r * 2.4,
+          isBossUnit ? bossVisualH * 0.38 : r * 1.05,
+          this.shadowLights3D,
+          this.shadowLightCount,
+          this.shadowProj,
+        );
         sh.visible = true;
         sh.texture = textures.contactShadow;
-        sh.x = e.x;
-        sh.y = isBossUnit ? e.y + bossHalfH * 0.78 : e.y + r * 0.82;
-        sh.width = isBossUnit ? bossVisualH * 1.05 : r * 2.2;
-        sh.height = isBossUnit ? bossVisualH * 0.28 : r * 0.8;
-        sh.alpha = isBossUnit ? 0.68 : 0.58;
+        sh.x = this.shadowProj.cx;
+        sh.y = this.shadowProj.cy;
+        sh.width = this.shadowProj.length;
+        sh.height = this.shadowProj.width;
+        sh.rotation = this.shadowProj.rotation;
+        sh.alpha = isBossUnit ? Math.min(0.64, this.shadowProj.alpha * 1.15) : this.shadowProj.alpha;
       }
 
       if (e.role) {
@@ -3071,20 +3203,79 @@ export class PixiGameRenderer {
     const lean = moving ? (p.vx / Math.max(1, speed)) * 0.06 : 0;
     const blinkAlpha = iFrameAlpha(p.invulnTimer, time);
 
+    const evoStage = p.evolutionStage ?? 0;
+    const evoAnim = p.evolutionAnimTimer ?? 0;
+    const evoScale = EVOLUTION_VISUAL_SCALE[evoStage] ?? 1;
+    const evoPulse = evoAnim > 0 ? 1 + 0.16 * Math.sin(evoAnim * 16) * Math.min(1, evoAnim) : 1;
+    sx *= evoScale * evoPulse;
+    sy *= evoScale * evoPulse;
+
     const baked = textures.getPlayerTextures(p, dir);
     const feetY = p.y + (baked?.isDir8 ? DIR8_FEET_OFFSET : 30);
 
-    // Contact shadow
+    // 3-Axis (X, Y, Z) Godot-style soft projected shadow responding to Torch Pillars & height
     const sh = nextShadow();
     if (sh) {
       const k = Math.max(0.55, 1 + bobY / 40);
+      computeProjectedShadow3D(
+        p.x,
+        feetY - 2,
+        58 * evoScale * k,
+        22 * evoScale * k,
+        this.shadowLights3D,
+        this.shadowLightCount,
+        this.shadowProj,
+      );
       sh.visible = true;
       sh.texture = textures.contactShadow;
-      sh.x = p.x;
-      sh.y = feetY - 2;
-      sh.width = 45 * k;
-      sh.height = 16 * k;
-      sh.alpha = 0.55 * k;
+      sh.x = this.shadowProj.cx;
+      sh.y = this.shadowProj.cy;
+      sh.width = this.shadowProj.length;
+      sh.height = this.shadowProj.width;
+      sh.rotation = this.shadowProj.rotation;
+      sh.alpha = Math.min(0.62, this.shadowProj.alpha * 1.08 * k);
+    }
+
+    // Progressive Evolution Stage Aura & Dramatic Burst Animation
+    if (evoStage >= 1) {
+      const auraCol = parseHexColor(p.character.palette.glow, 0xfbbf24);
+      const secCol = parseHexColor(p.character.palette.accent, 0xfb7299);
+      const baseR = evoStage === 2 ? 40 : 32;
+      const breathe = 1 + 0.05 * Math.sin(time * (evoStage === 2 ? 5.2 : 3.4));
+      g.ellipse(p.x, feetY - 4, baseR * breathe, baseR * 0.44 * breathe).stroke({
+        width: evoStage === 2 ? 2.4 : 1.6,
+        color: auraCol,
+        alpha: evoStage === 2 ? 0.72 : 0.48,
+      });
+      if (evoStage === 2) {
+        // Stage II Apex orbiting twin celestial starlight arcs
+        const rot = time * 1.65;
+        for (let k = 0; k < 4; k++) {
+          const a0 = rot + (k * TAU) / 4;
+          g.moveTo(p.x + Math.cos(a0) * (baseR + 7), feetY - 4 + Math.sin(a0) * (baseR * 0.44 + 3))
+            .ellipse(p.x, feetY - 4, baseR + 7, baseR * 0.44 + 3)
+            .stroke({ width: 1.3, color: secCol, alpha: 0.34 });
+          break;
+        }
+      }
+    }
+    if (evoAnim > 0) {
+      const progress = Math.max(0, Math.min(1, 1 - evoAnim / 2.4));
+      const fade = Math.max(0, 1 - progress);
+      const burstR = 32 + 165 * ease.outCubic(progress);
+      const glowCol = parseHexColor(p.character.palette.glow, 0xfbbf24);
+      const accCol = parseHexColor(p.character.palette.accent, 0xfb7299);
+      g.circle(p.x, p.y, burstR).stroke({ width: 4.5 * fade + 1.2, color: glowCol, alpha: 0.88 * fade });
+      g.circle(p.x, p.y, burstR * 0.72).stroke({ width: 2.6 * fade + 0.8, color: 0xffffff, alpha: 0.78 * fade });
+      // Soft radial starburst rays (zero flat rectangle slab!)
+      for (let k = 0; k < 8; k++) {
+        const a = time * 1.4 + (k * TAU) / 8;
+        const innerR = 16 + 18 * progress;
+        const outerR = burstR * (k % 2 === 0 ? 1.15 : 0.82);
+        g.moveTo(p.x + Math.cos(a) * innerR, p.y + Math.sin(a) * innerR)
+          .lineTo(p.x + Math.cos(a) * outerR, p.y + Math.sin(a) * outerR)
+          .stroke({ width: 2.4 * fade + 0.6, color: k % 2 === 0 ? 0xfffbeb : accCol, alpha: 0.68 * fade, cap: 'round' });
+      }
     }
 
     const sp = this.playerSprite;

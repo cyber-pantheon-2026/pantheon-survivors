@@ -1,112 +1,114 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import type { CharacterDef } from '../types/game';
 import { useI18n } from '../i18n/I18nContext';
 import { useHudSelector, type HudStore } from './hud/hudStore';
-
-const CUTIN_DURATION_MS = 1350;
 
 export interface UltimateCutInProps {
   store: HudStore;
   character: CharacterDef;
 }
 
+const CUTIN_DURATION_MS = 1400;
+
 /**
- * Semi-transparent anime diagonal slash-band cut-in triggered whenever
- * `snap.ultimate.triggerSeq` increments (> 0). Strictly `pointer-events: none`
- * and GPU-composited (`transform`/`opacity` only) so live WebGPU combat stays
- * clearly visible and unobstructed throughout the ~1.35s animation.
+ * Overhauled Anime Ultimate Cut-In (GPU-composited, pointer-events: none):
+ * - Portrait anchored at the right-side lower 1/3 with Pivot Point at Bottom
+ *   (`transform-origin: bottom center`) so center gameplay stays 100% clear!
+ * - Mid-lower diagonal stripe filled with high-speed dynamically animated
+ *   Manga Speed Lines (layered SVG + scrolling streaks).
+ * - Typography keeps ONLY the bold stylized Ultimate Title positioned cleanly
+ *   near the bottom-left of the right-side character portrait.
  */
-export const UltimateCutIn = memo(function UltimateCutIn({
-  store,
-  character,
-}: UltimateCutInProps) {
+export const UltimateCutIn: React.FC<UltimateCutInProps> = memo(({ store, character }) => {
   const { pick } = useI18n();
   const triggerSeq = useHudSelector(store, (s) => s.ultimate?.triggerSeq ?? 0);
-  const lastSeqRef = useRef<number>(triggerSeq);
-  const [activeSeq, setActiveSeq] = useState<number | null>(null);
+  const [activeSeq, setActiveSeq] = useState(0);
 
   useEffect(() => {
-    // Reset baseline when a new run's store is mounted
-    lastSeqRef.current = store.getSnapshot().ultimate?.triggerSeq ?? 0;
-    setActiveSeq(null);
-  }, [store]);
-
-  useEffect(() => {
-    if (triggerSeq > 0 && triggerSeq !== lastSeqRef.current) {
-      lastSeqRef.current = triggerSeq;
-      setActiveSeq(triggerSeq);
-      const timer = window.setTimeout(() => {
-        setActiveSeq((cur) => (cur === triggerSeq ? null : cur));
-      }, CUTIN_DURATION_MS);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
+    if (triggerSeq <= 0) return;
+    setActiveSeq(triggerSeq);
+    const timer = window.setTimeout(() => {
+      setActiveSeq(0);
+    }, CUTIN_DURATION_MS);
+    return () => window.clearTimeout(timer);
   }, [triggerSeq]);
 
-  if (!activeSeq) return null;
+  if (activeSeq <= 0) return null;
 
-  const snapUlt = store.getSnapshot().ultimate;
-  const fallbackUlt = character.ultimate;
-  const ultName = snapUlt?.name ?? fallbackUlt?.name;
-  const ultIcon = snapUlt?.icon ?? fallbackUlt?.icon ?? '✦';
+  const snap = store.getSnapshot();
+  const ult = snap.ultimate;
+  const ultName = ult?.name ?? character.ultimate?.name;
   const baseUrl = import.meta.env.BASE_URL;
-
-  const styleVars = {
-    '--cutin-primary': character.palette.primary,
-    '--cutin-glow': character.palette.glow,
-    '--cutin-accent': character.palette.accent,
-  } as React.CSSProperties;
 
   return (
     <div
       key={activeSeq}
       className="ult-cutin"
-      style={styleVars}
+      data-ult-cutin="active"
+      style={
+        {
+          '--cutin-primary': character.palette.primary,
+          '--cutin-glow': ult?.accentColor ?? character.palette.glow,
+          '--cutin-accent': ult?.color ?? character.palette.accent,
+        } as React.CSSProperties
+      }
       aria-hidden="true"
     >
+      {/* Subtle perimeter highlight flash (center stays clean) */}
       <div className="ult-cutin__flash" />
 
+      {/* Lower-third angled diagonal slash band with high-speed dynamic Manga Speed Lines */}
       <div className="ult-cutin__band">
         <div className="ult-cutin__aura" />
         <div className="ult-cutin__speedlines" />
+        <svg
+          className="ult-cutin__manga-svg"
+          viewBox="0 0 1600 260"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <g className="ult-cutin__manga-track ult-cutin__manga-track--fast">
+            <rect x="0" y="14" width="380" height="4" fill="#ffffff" opacity="0.72" />
+            <rect x="470" y="28" width="520" height="7" fill="var(--cutin-glow)" opacity="0.64" />
+            <rect x="1080" y="18" width="440" height="3" fill="#ffffff" opacity="0.82" />
+            <rect x="120" y="64" width="610" height="2.5" fill="#ffffff" opacity="0.58" />
+            <rect x="820" y="76" width="560" height="6" fill="#ffffff" opacity="0.48" />
+            <rect x="40" y="114" width="490" height="8" fill="var(--cutin-accent)" opacity="0.52" />
+            <rect x="640" y="126" width="680" height="3" fill="#ffffff" opacity="0.78" />
+            <rect x="190" y="168" width="540" height="5" fill="var(--cutin-glow)" opacity="0.62" />
+            <rect x="860" y="182" width="620" height="3.5" fill="#ffffff" opacity="0.75" />
+            <rect x="80" y="220" width="640" height="6" fill="#ffffff" opacity="0.52" />
+            <rect x="920" y="232" width="540" height="4" fill="var(--cutin-glow)" opacity="0.68" />
+          </g>
+          <g className="ult-cutin__manga-track ult-cutin__manga-track--hyper">
+            <polygon points="80,44 540,40 520,48 80,46" fill="#fffdf5" opacity="0.75" />
+            <polygon points="710,98 1340,92 1320,104 710,101" fill="#fffdf5" opacity="0.66" />
+            <polygon points="240,148 920,142 900,152 240,150" fill="var(--cutin-glow)" opacity="0.62" />
+            <polygon points="980,204 1560,198 1540,209 980,206" fill="#fffdf5" opacity="0.78" />
+          </g>
+        </svg>
         <div className="ult-cutin__border ult-cutin__border--top" />
         <div className="ult-cutin__border ult-cutin__border--bottom" />
+      </div>
 
-        <div className="ult-cutin__inner">
-          <div className="ult-cutin__portrait-wrap">
-            <img
-              className="ult-cutin__portrait"
-              src={`${baseUrl}${character.sprites.portrait}`}
-              alt=""
-              draggable={false}
-            />
+      {/* Right-side lower 1/3 hero portrait with Pivot Point at Bottom + Title at portrait's bottom-left */}
+      <div className="ult-cutin__stage">
+        {ultName && (
+          <div className="ult-cutin__title-anchor">
+            <div className="ult-cutin__title">{pick(ultName)}</div>
           </div>
+        )}
 
-          <div className="ult-cutin__text">
-            <span className="ult-cutin__eyebrow">
-              <span className="ult-cutin__eyebrow-icon">{ultIcon}</span>
-              <span>
-                {pick({
-                  'zh-TW': '必殺奧義',
-                  en: 'ULTIMATE BURST',
-                  ja: '必殺奥義',
-                })}
-              </span>
-              <span className="ult-cutin__eyebrow-icon">{ultIcon}</span>
-            </span>
-
-            {ultName && (
-              <div className="ult-cutin__title">{pick(ultName)}</div>
-            )}
-
-            <div className="ult-cutin__epithet">
-              <span className="ult-cutin__char-name">{pick(character.name)}</span>
-              <span className="ult-cutin__sep">◆</span>
-              <span>{pick(character.epithet)}</span>
-            </div>
-          </div>
+        <div className="ult-cutin__portrait-wrap">
+          <img
+            src={`${baseUrl}${character.sprites.portrait}`}
+            alt=""
+            className="ult-cutin__portrait"
+          />
         </div>
       </div>
     </div>
   );
 });
+
+UltimateCutIn.displayName = 'UltimateCutIn';

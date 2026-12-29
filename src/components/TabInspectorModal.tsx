@@ -17,6 +17,12 @@ import {
   GEAR_SLOT_ORDER,
 } from '../data/battlefieldGear';
 import {
+  EVOLUTION_LEVEL_STAGE_1,
+  EVOLUTION_LEVEL_STAGE_2,
+  EVOLUTION_STAGE_LABELS,
+  getEvolutionTalentById,
+} from '../data/evolutions';
+import {
   FUSION_RECIPES,
   FUSION_RECIPE_LIST,
   PASSIVES,
@@ -299,6 +305,10 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
               </h2>
               <p className="modal-header__sub">
                 {pick(character.name)} · LV {runLevel} ·{' '}
+                <span className="inspector-evo-stage-pill">
+                  {pick(EVOLUTION_STAGE_LABELS[stats.evolutionStage ?? 0])}
+                </span>{' '}
+                ·{' '}
                 {pick({
                   'zh-TW': '按 Tab 或 Esc 返回戰鬥',
                   en: 'Press Tab or Esc to resume battle',
@@ -461,6 +471,56 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
                       );
                     })
                   )}
+                </div>
+              </div>
+
+              <div className="tab-inspector__loadout-group tab-inspector__loadout-group--evolution">
+                <span className="build-overview__label">
+                  {pick({
+                    'zh-TW': '角色進化天賦（固有被動進化）',
+                    en: 'Evolution Talents (Innate Passive Upgrades)',
+                    ja: '進化天賦（固有パッシブ強化）',
+                  })}{' '}
+                  ({(stats.evolutionTalents ?? []).length}/2)
+                </span>
+                <div className="inspector-evo-slots">
+                  {([1, 2] as const).map((tier) => {
+                    const active = (stats.evolutionTalents ?? []).find((t) => t.tier === tier);
+                    const def = active ? getEvolutionTalentById(active.id) : undefined;
+                    const unlockLv = tier === 1 ? EVOLUTION_LEVEL_STAGE_1 : EVOLUTION_LEVEL_STAGE_2;
+                    if (!def) {
+                      return (
+                        <div key={tier} className="inspector-evo-card inspector-evo-card--locked">
+                          <span className="inspector-evo-card__tier">
+                            {tier === 1 ? 'STAGE I' : 'STAGE II'} · LV {unlockLv}
+                          </span>
+                          <span className="inspector-evo-card__locked-txt">
+                            {pick({
+                              'zh-TW': `達到 Lv.${unlockLv} 觸發進化二選一`,
+                              en: `Reaches Lv.${unlockLv} to unlock 2-choose-1 Evolution`,
+                              ja: `Lv.${unlockLv}到達で進化二択を解放`,
+                            })}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={tier}
+                        className="inspector-evo-card inspector-evo-card--unlocked"
+                        style={{ borderColor: def.color }}
+                      >
+                        <div className="inspector-evo-card__head">
+                          <span className="inspector-evo-card__icon">{def.icon}</span>
+                          <span className="inspector-evo-card__name">{pick(def.name)}</span>
+                          <span className="inspector-evo-card__tier">
+                            {tier === 1 ? 'STAGE I' : 'STAGE II'}
+                          </span>
+                        </div>
+                        <div className="inspector-evo-card__desc">{pick(def.passiveChange)}</div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

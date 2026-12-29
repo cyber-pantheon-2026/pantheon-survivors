@@ -689,6 +689,47 @@ export interface BossLootOffer {
   };
 }
 
+export type EvolutionStage = 0 | 1 | 2;
+export type EvolutionTalentTier = 1 | 2;
+
+export interface EvolutionTalentStats {
+  mightMul?: number;
+  cooldownRed?: number;
+  moveSpeedMul?: number;
+  areaMul?: number;
+  maxHp?: number;
+  armor?: number;
+  hpRegen?: number;
+  critChance?: number;
+  projectileBonus?: number;
+  pickupMul?: number;
+  xpGainMul?: number;
+  goldGainMul?: number;
+}
+
+export interface EvolutionTalentDef {
+  id: string;
+  characterId: CharacterId;
+  tier: EvolutionTalentTier;
+  name: LocalizedText;
+  passiveChange: LocalizedText;
+  icon: string;
+  color: string;
+  accentColor: string;
+  stats: EvolutionTalentStats;
+}
+
+export interface ActiveEvolutionTalent {
+  id: string;
+  tier: EvolutionTalentTier;
+}
+
+export interface EvolutionOffer {
+  tier: EvolutionTalentTier;
+  levelReached: number;
+  choices: [EvolutionTalentDef, EvolutionTalentDef];
+}
+
 export interface PlayerStatsSnapshot {
   hp: number;
   maxHp: number;
@@ -705,6 +746,8 @@ export interface PlayerStatsSnapshot {
   xpGainPct: number;
   projectileBonus: number;
   equippedGear: Partial<Record<BattlefieldGearSlot, BattlefieldGearItem>>;
+  evolutionStage?: EvolutionStage;
+  evolutionTalents?: ActiveEvolutionTalent[];
 }
 
 export interface HudSnapshot {
@@ -754,6 +797,8 @@ export interface HudSnapshot {
   unlockedSpeeds?: GameSpeedMultiplier[];
   lastDamageOrigin?: DamageOriginInfo | null;
   equippedGearCount?: number;
+  evolutionStage?: EvolutionStage;
+  evolutionTalents?: ActiveEvolutionTalent[];
   coop?: CoopHudState | null;
 }
 
@@ -826,6 +871,10 @@ export interface RemotePlayerRenderState {
   character: CharacterDef;
   sprite: HTMLImageElement | null;
   spriteLoaded: boolean;
+  /** 0 = Q-Chibi, 1 = Lv.20 Teen Evolution, 2 = Lv.40 Adult Evolution */
+  evolutionStage?: EvolutionStage;
+  /** >0 while playing the dramatic Evolution burst animation */
+  evolutionAnimTimer?: number;
 }
 
 export interface RunResult {
@@ -1454,6 +1503,10 @@ export interface PlayerRenderState {
   character: CharacterDef;
   sprite: HTMLImageElement | null;
   spriteLoaded: boolean;
+  /** 0 = Q-Chibi, 1 = Lv.20 Teen Evolution, 2 = Lv.40 Adult Evolution */
+  evolutionStage?: EvolutionStage;
+  /** >0 while playing the dramatic Evolution burst animation */
+  evolutionAnimTimer?: number;
 }
 
 export interface EnemyEntity {

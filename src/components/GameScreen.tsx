@@ -7,6 +7,8 @@ import type {
   ChestReward,
   CoopEngineBridge,
   DraftState,
+  EvolutionOffer,
+  EvolutionTalentDef,
   GameSpeedMultiplier,
   HudSnapshot,
   RunMode,
@@ -23,9 +25,11 @@ import { soundEngine } from '../systems/soundEngine';
 import type { ProgressUnlock } from '../systems/saveManager';
 import { BattlefieldShopModal } from './BattlefieldShopModal';
 import { BossLootModal } from './BossLootModal';
+import { EvolutionModal } from './EvolutionModal';
 import { LevelUpModal } from './LevelUpModal';
 import { PauseModal } from './PauseModal';
 import { ResultModal } from './ResultModal';
+import { ScreenPostFx } from './ScreenPostFx';
 import { ChestRewardModal } from './ChestRewardModal';
 import { TabInspectorModal } from './TabInspectorModal';
 import { UltimateCutIn } from './UltimateCutIn';
@@ -104,6 +108,8 @@ function createInitialHud(
     gameSpeed: 1,
     unlockedSpeeds,
     lastDamageOrigin: null,
+    evolutionStage: 0,
+    evolutionTalents: [],
   };
 }
 
@@ -164,6 +170,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   useEffect(() => () => store.dispose(), [store]);
 
   const [draftState, setDraftState] = useState<DraftState | null>(null);
+  const [evolutionOffer, setEvolutionOffer] = useState<EvolutionOffer | null>(null);
   const [chest, setChest] = useState<ChestReward | null>(null);
   const [bossLootOffer, setBossLootOffer] = useState<BossLootOffer | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -184,6 +191,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     if (!canvas) return;
 
     setDraftState(null);
+    setEvolutionOffer(null);
     setChest(null);
     setBossLootOffer(null);
     setInspectorOpen(false);
@@ -205,13 +213,17 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           (snapshot.lastDamageOrigin?.seq ?? 0) !== (prev.lastDamageOrigin?.seq ?? 0);
         const gearCountChanged =
           (snapshot.equippedGearCount ?? 0) !== (prev.equippedGearCount ?? 0);
+        const evoChanged =
+          (snapshot.evolutionStage ?? 0) !== (prev.evolutionStage ?? 0) ||
+          (snapshot.evolutionTalents?.length ?? 0) !== (prev.evolutionTalents?.length ?? 0);
         store.push(snapshot);
         if (
           ultChanged ||
           shrineChanged ||
           speedChanged ||
           damageOriginChanged ||
-          gearCountChanged
+          gearCountChanged ||
+          evoChanged
         ) {
           store.flushNow();
         }
@@ -254,10 +266,21 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         }
         setBossLootOffer(offer);
       },
+      onEvolutionOffer: (offer: EvolutionOffer | null) => {
+        store.flushNow();
+        if (offer) {
+          setBshopOpen(false);
+          engineRef.current?.setBattlefieldShopOpen(false);
+          setInspectorOpen(false);
+          engineRef.current?.setInspectorOpen(false);
+        }
+        setEvolutionOffer(offer);
+      },
       onRunEnd: (result: RunResult) => {
         store.flushNow();
         const outcome = onRunCompleteRef.current(result);
         setDraftState(null);
+        setEvolutionOffer(null);
         setChest(null);
         setBossLootOffer(null);
         setInspectorOpen(false);
@@ -337,8 +360,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current?.setBackgroundRun(backgroundRun);
   }, [backgroundRun]);
 
-  const blockingOverlay = Boolean(draftState || chest || bossLootOffer || resultState);
-  const inspectorBlocked = Boolean(chest || bossLootOffer || resultState);
+  const blockingOverlay = Boolean(draftState || evolutionOffer || chest || bossLootOffer || resultState);
+  const inspectorBlocked = Boolean(evolutionOffer || chest || bossLootOffer || resultState);
 
   const setInspector = useCallback(
     (open: boolean) => {
@@ -507,6 +530,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current?.applyUpgradeChoice(choice);
   }, []);
 
+  const handleSelectEvolution = useCallback(
+    (talent: EvolutionTalentDef) => {
+      setEvolutionOffer(null);
+      engineRef.current?.selectEvolutionTalent(talent.id);
+      store.flushNow();
+    },
+    [store],
+  );
+
   const handleRerollDraft = useCallback(() => {
     const next = engineRef.current?.rerollDraft();
     if (next) {
@@ -565,6 +597,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <canvas ref={canvasRef} className="game-canvas" />
       </div>
 
+      <ScreenPostFx store={store} reduceEffects={reduceEffects} />
+
       <GameHud
         store={store}
         character={character}
@@ -590,7 +624,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <BossLootModal offer={bossLootOffer} onResolve={handleResolveBossLoot} />
       )}
 
-      {draftState && draftState.choices.length > 0 && !chest && !bossLootOffer && !resultState && (
+      {evolutionOffer && !chest && !bossLootOffer && !resultState && (
+        <EvolutionModal
+          character={character}
+          offer={evolutionOffer}
+          onSelect={handleSelectEvolution}
+        />
+      )}
+
+      {draftState && draftState.choices.length > 0 && !evolutionOffer && !chest && !bossLootOffer && !resultState && (
         <LevelUpModal
           level={snap.level}
           draftState={draftState}

@@ -113,11 +113,12 @@ export interface BakedGlyphTexture {
   h: number;
 }
 
-export type LandmarkKind = 'pillar' | 'lantern' | 'arch' | 'statue' | 'bench' | 'mosaic';
+export type LandmarkKind = 'pillar' | 'lantern' | 'torch_pillar' | 'arch' | 'statue' | 'bench' | 'mosaic';
 
 export const LANDMARK_KINDS: readonly LandmarkKind[] = [
   'pillar',
   'lantern',
+  'torch_pillar',
   'arch',
   'statue',
   'bench',
@@ -1811,6 +1812,16 @@ export class PixiTextureBank {
       glowOffsetY = -20;
       glowRadius = 115;
       alpha = 0.94;
+    } else if (kind === 'torch_pillar') {
+      w = 72;
+      h = 116;
+      shadowOffsetY = 44;
+      shadowW = 58;
+      shadowH = 22;
+      hasGlow = true;
+      glowOffsetY = -30;
+      glowRadius = 172;
+      alpha = 0.97;
     } else if (kind === 'arch') {
       w = 118;
       h = 104;
@@ -2143,6 +2154,92 @@ export class PixiTextureBank {
         g.fill();
         g.stroke();
       }
+      return;
+    }
+
+    if (kind === 'torch_pillar') {
+      // Heavy stepped stone pedestal base (solid 3D footprint)
+      g.fillStyle = pal.baseDark;
+      g.strokeStyle = strokeDark;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(-24, 30, 48, 16, 3);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.baseMid;
+      g.beginPath();
+      g.roundRect(-19, 22, 38, 11, 2);
+      g.fill();
+      g.stroke();
+
+      // Fluted brazier stone shaft with metallic trim bands
+      const colGrad = g.createLinearGradient(-13, 0, 13, 0);
+      colGrad.addColorStop(0, pal.baseDark);
+      colGrad.addColorStop(0.32, pal.baseLight);
+      colGrad.addColorStop(0.7, pal.baseMid);
+      colGrad.addColorStop(1, pal.baseDark);
+      g.fillStyle = colGrad;
+      g.beginPath();
+      g.roundRect(-12, -14, 24, 38, 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = pal.trim;
+      g.fillRect(-14, -12, 28, 3.5);
+      g.fillRect(-14, 18, 28, 3.5);
+
+      // Ornate wrought-brass firebowl cradle atop the pillar
+      g.fillStyle = pal.baseDark;
+      g.strokeStyle = pal.trim;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(-20, -22);
+      g.quadraticCurveTo(-15, -8, 0, -8);
+      g.quadraticCurveTo(15, -8, 20, -22);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      // Warm flickering radiant flame halo
+      const halo = g.createRadialGradient(0, -32, 3, 0, -30, 32);
+      halo.addColorStop(0, '#fffbeb');
+      halo.addColorStop(0.38, '#fb923c');
+      halo.addColorStop(0.75, 'rgba(249, 115, 22, 0.35)');
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = halo;
+      g.beginPath();
+      g.arc(0, -30, 32, 0, TAU);
+      g.fill();
+
+      // Outer golden-orange sculpted flame tongues
+      g.fillStyle = '#f97316';
+      g.beginPath();
+      g.moveTo(-14, -22);
+      g.quadraticCurveTo(-16, -38, -5, -45);
+      g.quadraticCurveTo(0, -56, 5, -45);
+      g.quadraticCurveTo(16, -38, 14, -22);
+      g.closePath();
+      g.fill();
+
+      // Mid amber-gold flame core
+      g.fillStyle = '#fbbf24';
+      g.beginPath();
+      g.moveTo(-9, -22);
+      g.quadraticCurveTo(-9, -35, 0, -47);
+      g.quadraticCurveTo(9, -35, 9, -22);
+      g.closePath();
+      g.fill();
+
+      // White-hot inner fire kernel + rising sparks
+      g.fillStyle = '#fffbeb';
+      g.beginPath();
+      g.ellipse(0, -28, 4.5, 7, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = '#fde68a';
+      g.beginPath();
+      g.arc(-10, -46, 1.8, 0, TAU);
+      g.arc(11, -43, 1.6, 0, TAU);
+      g.arc(3, -53, 1.5, 0, TAU);
+      g.fill();
       return;
     }
 

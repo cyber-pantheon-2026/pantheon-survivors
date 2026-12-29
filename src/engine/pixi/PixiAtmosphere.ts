@@ -12,6 +12,7 @@ import { Container, RenderTexture, Sprite, Texture, TilingSprite, type Renderer 
 import type { RenderFrameState } from '../renderer';
 import { renderQuality } from '../fx/quality';
 import type { StageArt } from '../fx/stageArt';
+import { collectTorchPillarsInView, type TorchPillarLightPoint } from '../landmarks';
 import { parseHexColor, type PixiTextureBank } from './PixiTextures';
 
 const MAX_LIGHTS = 40;
@@ -58,6 +59,7 @@ export class PixiAtmosphere {
   private destroyed = false;
   private lightmapFrameCounter = 0;
   private lightmapDirty = true;
+  private readonly torchLightScratch: TorchPillarLightPoint[] = [];
 
   constructor(private readonly textures: PixiTextureBank, width: number, height: number) {
     this.container = new Container();
@@ -234,6 +236,25 @@ export class PixiAtmosphere {
     this.addLight(p.x, p.y, pr * flick, parseHexColor(art.playerLight.color, 0xffd9a0), 1.05);
 
     const w = state.world;
+    // Dynamic warm flickering point lights emitted by Glowing Torch Pillars & Lanterns
+    const torchCount = collectTorchPillarsInView(
+      minX,
+      minY,
+      maxX,
+      maxY,
+      w?.merchantShrine,
+      this.torchLightScratch,
+      14,
+    );
+    for (let i = 0; i < torchCount; i++) {
+      const tp = this.torchLightScratch[i];
+      const tpFlick = 0.92 + 0.08 * Math.sin(state.time * 9.2 + tp.phase) + 0.04 * Math.sin(state.time * 16.7 + tp.phase * 1.7);
+      const isTorch = tp.scale > 1.0;
+      const rad = (isTorch ? 215 : 135) * tp.scale * tpFlick;
+      const col = isTorch ? 0xffa63d : parseHexColor(art.playerLight.color, 0xfbbf24);
+      this.addLight(tp.x, tp.y, rad, col, isTorch ? 1.02 * tpFlick : 0.68 * tpFlick);
+    }
+
     if (w) {
       for (let i = 0; i < w.hazards.length; i++) {
         const h = w.hazards[i];

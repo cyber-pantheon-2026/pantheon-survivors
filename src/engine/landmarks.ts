@@ -1,12 +1,96 @@
 import type { MerchantShrineState } from '../types/game';
 import { hash2D } from './fx/canvasCache';
 
-export type LandmarkKind = 'pillar' | 'lantern' | 'arch' | 'statue' | 'bench' | 'mosaic';
+export type LandmarkKind = 'pillar' | 'lantern' | 'torch_pillar' | 'arch' | 'statue' | 'bench' | 'mosaic';
 
 /** Must match PixiStageRenderer.ts & renderer.ts deterministic landmark grid 1:1. */
 export const LANDMARK_CELL = 440;
 export const LANDMARK_PLAZA_RADIUS = 260;
 export const LANDMARK_PLAZA_RADIUS_SQ = LANDMARK_PLAZA_RADIUS * LANDMARK_PLAZA_RADIUS;
+
+export interface TorchPillarLightPoint {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  phase: number;
+}
+
+export function classifyLandmarkKind(hKind: number): LandmarkKind {
+  if (hKind < 0.22) return 'pillar';
+  if (hKind < 0.34) return 'lantern';
+  if (hKind < 0.48) return 'torch_pillar';
+  if (hKind < 0.60) return 'arch';
+  if (hKind < 0.73) return 'statue';
+  if (hKind < 0.85) return 'bench';
+  return 'mosaic';
+}
+
+/**
+ * Deterministic zero-drift query returning all visible Torch Pillar light emitters
+ * inside `[minX..maxX, minY..maxY]` for PixiAtmosphere, Canvas2D lighting, and 3D shadow casting.
+ */
+export function collectTorchPillarsInView(
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+  shrine: MerchantShrineState | null | undefined,
+  out: TorchPillarLightPoint[],
+  maxCount = 24,
+): number {
+  let count = 0;
+  const hasShrine = SHRINE_SAFE_CHECK(shrine);
+  const sx = hasShrine ? shrine!.x : 0;
+  const sy = hasShrine ? shrine!.y : 0;
+
+  const c0 = Math.floor((minX - 180) / LANDMARK_CELL);
+  const c1 = Math.floor((maxX + 180) / LANDMARK_CELL);
+  const r0 = Math.floor((minY - 180) / LANDMARK_CELL);
+  const r1 = Math.floor((maxY + 180) / LANDMARK_CELL);
+
+  for (let cy = r0; cy <= r1 && count < maxCount; cy++) {
+    for (let cx = c0; cx <= c1 && count < maxCount; cx++) {
+      if (hash2D(cx, cy) > 0.72) continue;
+      const hKind = hash2D(cx * 53 + 11, cy * 29 - 67);
+      const kind = classifyLandmarkKind(hKind);
+      if (kind !== 'torch_pillar' && kind !== 'lantern') continue;
+
+      const h1 = hash2D(cx * 37 + 101, cy * 13 + 53);
+      const h2 = hash2D(cx * 17 - 89, cy * 41 + 29);
+      const wx = (cx + 0.16 + h1 * 0.68) * LANDMARK_CELL;
+      const wy = (cy + 0.16 + h2 * 0.68) * LANDMARK_CELL;
+
+      if (wx * wx + wy * wy < LANDMARK_PLAZA_RADIUS_SQ) continue;
+      if (hasShrine) {
+        const sdx = wx - sx;
+        const sdy = wy - sy;
+        if (sdx * sdx + sdy * sdy < LANDMARK_PLAZA_RADIUS_SQ) continue;
+      }
+      if (wx < minX - 160 || wx > maxX + 160 || wy < minY - 160 || wy > maxY + 160) continue;
+
+      const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
+      if (count < out.length) {
+        const slot = out[count];
+        slot.x = wx;
+        slot.y = wy - (kind === 'torch_pillar' ? 28 : 20) * sc;
+        slot.z = kind === 'torch_pillar' ? 78 * sc : 64 * sc;
+        slot.scale = kind === 'torch_pillar' ? sc * 1.25 : sc * 0.88;
+        slot.phase = cx * 3.1 + cy * 5.7;
+      } else {
+        out.push({
+          x: wx,
+          y: wy - (kind === 'torch_pillar' ? 28 : 20) * sc,
+          z: kind === 'torch_pillar' ? 78 * sc : 64 * sc,
+          scale: kind === 'torch_pillar' ? sc * 1.25 : sc * 0.88,
+          phase: cx * 3.1 + cy * 5.7,
+        });
+      }
+      count++;
+    }
+  }
+  return count;
+}
 
 export interface LandmarkCollisionOut {
   x: number;
@@ -109,23 +193,27 @@ export function resolveLandmarkCollision(
         if (bdx < -120 || bdx > 120 || bdy < -120 || bdy > 120) continue;
 
         const hKind = hash2D(cx * 53 + 11, cy * 29 - 67);
-        if (hKind >= 0.85) continue; // 'mosaic' flat floor decal — walkable!
+        const kind = classifyLandmarkKind(hKind);
+        if (kind === 'mosaic') continue; // flat floor decal — walkable!
 
         const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
         const prevCollided: boolean = out.collided;
         out.collided = false;
 
-        if (hKind < 0.24) {
+        if (kind === 'pillar') {
           // 'pillar' (68×100, base at y+24)
           pushOutCircle(out, entityRadius, wx, wy + 24 * sc, 20 * sc);
-        } else if (hKind < 0.44) {
+        } else if (kind === 'lantern') {
           // 'lantern' (56×96, base at y+26)
           pushOutCircle(out, entityRadius, wx, wy + 26 * sc, 14 * sc);
-        } else if (hKind < 0.58) {
+        } else if (kind === 'torch_pillar') {
+          // 'torch_pillar' (68×112, heavy fire-brazier stone plinth at y+28)
+          pushOutCircle(out, entityRadius, wx, wy + 28 * sc, 19 * sc);
+        } else if (kind === 'arch') {
           // 'arch' (118×104) — twin side pillars; center archway stays wide & walkable!
           pushOutCircle(out, entityRadius, wx - 42 * sc, wy + 26 * sc, 15 * sc);
           pushOutCircle(out, entityRadius, wx + 42 * sc, wy + 26 * sc, 15 * sc);
-        } else if (hKind < 0.72) {
+        } else if (kind === 'statue') {
           // 'statue' (80×108, pedestal base at y+26)
           pushOutCircle(out, entityRadius, wx, wy + 26 * sc, 24 * sc);
         } else {
@@ -196,14 +284,16 @@ export function findNearestSolidLandmark(
         if (sdx * sdx + sdy * sdy < LANDMARK_PLAZA_RADIUS_SQ) continue;
       }
       const hKind = hash2D(cx * 53 + 11, cy * 29 - 67);
-      if (hKind >= 0.85) continue;
+      const kind = classifyLandmarkKind(hKind);
+      if (kind === 'mosaic') continue;
       const sc = 0.92 + 0.18 * hash2D(cx + 313, cy - 197);
-      if (hKind < 0.24) consider('pillar', wx, wy + 24 * sc, 20 * sc, wx, wy);
-      else if (hKind < 0.44) consider('lantern', wx, wy + 26 * sc, 14 * sc, wx, wy);
-      else if (hKind < 0.58) {
+      if (kind === 'pillar') consider('pillar', wx, wy + 24 * sc, 20 * sc, wx, wy);
+      else if (kind === 'lantern') consider('lantern', wx, wy + 26 * sc, 14 * sc, wx, wy);
+      else if (kind === 'torch_pillar') consider('torch_pillar', wx, wy + 28 * sc, 19 * sc, wx, wy);
+      else if (kind === 'arch') {
         consider('arch', wx - 42 * sc, wy + 26 * sc, 15 * sc, wx, wy);
         consider('arch', wx + 42 * sc, wy + 26 * sc, 15 * sc, wx, wy);
-      } else if (hKind < 0.72) consider('statue', wx, wy + 26 * sc, 24 * sc, wx, wy);
+      } else if (kind === 'statue') consider('statue', wx, wy + 26 * sc, 24 * sc, wx, wy);
       else {
         consider('bench', wx - 20 * sc, wy + 8 * sc, 14 * sc, wx, wy);
         consider('bench', wx + 20 * sc, wy + 8 * sc, 14 * sc, wx, wy);

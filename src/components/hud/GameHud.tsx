@@ -14,6 +14,11 @@ import type {
   RunPhase,
 } from '../../types/game';
 import { CAMPAIGN_DURATION_SEC, BOSS_INTERVAL_SEC, GAME_SPEED_TIERS } from '../../types/game';
+import {
+  EVOLUTION_LEVEL_STAGE_1,
+  EVOLUTION_LEVEL_STAGE_2,
+  getEvolutionTalentById,
+} from '../../data/evolutions';
 import { PASSIVES, WEAPONS } from '../../data/weapons';
 import { useI18n } from '../../i18n/I18nContext';
 import { CS, fmt, formatClock } from '../../i18n/campaignStrings';
@@ -293,10 +298,12 @@ const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
   const sig = useHudSelector(
     store,
     (s) =>
-      `${s.weaponSlots ?? MAX_SLOTS}|${s.passiveSlots ?? MAX_SLOTS}|` +
+      `${s.weaponSlots ?? MAX_SLOTS}|${s.passiveSlots ?? MAX_SLOTS}|${s.evolutionStage ?? 0}|` +
       s.weapons.map((w) => `${w.id}:${w.level}:${w.isUltra ? 1 : 0}`).join(',') +
       '|' +
-      s.passives.map((p) => `${p.id}:${p.level}`).join(','),
+      s.passives.map((p) => `${p.id}:${p.level}`).join(',') +
+      '|' +
+      (s.evolutionTalents ?? []).map((t) => `${t.tier}:${t.id}`).join(','),
   );
   const snap = store.getSnapshot();
   void sig;
@@ -377,6 +384,52 @@ const HudSlots = memo(function HudSlots({ store }: { store: HudStore }) {
             >
               <span>{def?.icon ?? '✧'}</span>
               <span className="hud-slot__lv">{slot.level}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 2 Evolution Talent Slots directly beneath Passive Skill Slots (Lv.20 & Lv.40) */}
+      <div
+        className="hud-slots-row hud-slots-row--evolution"
+        aria-label={pick({
+          'zh-TW': '角色進化天賦欄位',
+          en: 'Hero Evolution Talent Slots',
+          ja: 'キャラクター進化天賦スロット',
+        })}
+      >
+        {([1, 2] as const).map((tier) => {
+          const active = (snap.evolutionTalents ?? []).find((t) => t.tier === tier);
+          const def = active ? getEvolutionTalentById(active.id) : undefined;
+          const reqLv = tier === 1 ? EVOLUTION_LEVEL_STAGE_1 : EVOLUTION_LEVEL_STAGE_2;
+          if (!def) {
+            return (
+              <div
+                key={`evo-empty-${tier}`}
+                className="hud-slot hud-slot--evolution hud-slot--empty hud-slot--locked"
+                data-evo-slot={tier}
+                data-locked="true"
+                title={pick({
+                  'zh-TW': `Lv.${reqLv} 進化天賦欄位（達到 Lv.${reqLv} 解鎖）`,
+                  en: `Lv.${reqLv} Evolution Talent Slot (Unlocks at Lv.${reqLv})`,
+                  ja: `Lv.${reqLv} 進化天賦スロット（Lv.${reqLv}で解放）`,
+                })}
+              >
+                <span className="hud-slot__evo-lock">E{tier}</span>
+                <span className="hud-slot__lv hud-slot__lv--evo-lock">{reqLv}</span>
+              </div>
+            );
+          }
+          return (
+            <div
+              key={def.id}
+              className={`hud-slot hud-slot--evolution hud-slot--evolution-active hud-slot--evo-tier${tier}`}
+              data-evo-slot={tier}
+              style={{ borderColor: def.color }}
+              title={`${pick(def.name)} — ${pick(def.passiveChange)}`}
+            >
+              <span>{def.icon}</span>
+              <span className="hud-slot__lv hud-slot__lv--evo">E{tier}</span>
             </div>
           );
         })}
