@@ -471,11 +471,11 @@ const EVOLUTION_SPRITE_MAP: Record<string, Partial<Record<EvolutionTalentTier, s
   },
   chatgpt: {
     1: 'assets/evolution/chatgpt_evo1_teen.png',
-    2: 'assets/evolution/chatgpt_evo1_teen.png',
+    2: 'assets/evolution/chatgpt_evo2_adult.png',
   },
   claude: {
     1: 'assets/evolution/claude_evo1_teen.png',
-    2: 'assets/evolution/claude_evo1_teen.png',
+    2: 'assets/evolution/claude_evo2_adult.png',
   },
 };
 
