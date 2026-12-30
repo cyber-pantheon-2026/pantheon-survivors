@@ -404,6 +404,22 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   );
   const useHeroVideo = Boolean(heroVideos && !heroVideoError && isInspectedUnlocked);
 
+  // Explicitly ensure muted autoplay starts reliably across React/Chromium quirks
+  useEffect(() => {
+    if (!useHeroVideo) return;
+    const idleVid = idleVideoRef.current;
+    if (idleVid) {
+      idleVid.muted = true;
+      idleVid.defaultMuted = true;
+      void idleVid.play().catch(() => {});
+    }
+    const clickVid = clickVideoRef.current;
+    if (clickVid) {
+      clickVid.muted = true;
+      clickVid.defaultMuted = true;
+    }
+  }, [useHeroVideo, inspectedChar.id]);
+
   const handleTapHeroine = useCallback(() => {
     if (!isInspectedUnlocked) return;
     soundEngine.unlock();
@@ -417,12 +433,15 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     );
     if (useHeroVideo && clickVideoRef.current) {
       const vid = clickVideoRef.current;
-      setHeroAnimMode('click');
       try {
         vid.currentTime = 0;
-        void vid.play().catch(() => {
-          setHeroAnimMode('idle');
-        });
+        const playPromise = vid.play();
+        setHeroAnimMode('click');
+        if (playPromise) {
+          void playPromise.catch(() => {
+            setHeroAnimMode('idle');
+          });
+        }
       } catch {
         setHeroAnimMode('idle');
       }
@@ -535,6 +554,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   loop
                   muted
                   playsInline
+                  onCanPlay={(e) => {
+                    e.currentTarget.muted = true;
+                    if (e.currentTarget.paused) {
+                      void e.currentTarget.play().catch(() => {});
+                    }
+                  }}
                   onError={() => setHeroVideoError(true)}
                 />
                 <video
@@ -545,7 +570,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   muted
                   playsInline
                   preload="auto"
-                  onEnded={() => setHeroAnimMode('idle')}
+                  onEnded={() => {
+                    setHeroAnimMode('idle');
+                    const idleVid = idleVideoRef.current;
+                    if (idleVid && idleVid.paused) {
+                      idleVid.muted = true;
+                      void idleVid.play().catch(() => {});
+                    }
+                  }}
                   onError={() => setHeroAnimMode('idle')}
                 />
               </div>

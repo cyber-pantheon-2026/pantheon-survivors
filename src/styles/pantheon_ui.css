@@ -9700,10 +9700,11 @@ input[type='range']::-moz-range-thumb {
   max-width: 100%;
   object-fit: contain;
   object-position: center bottom;
+  background: transparent;
   filter:
     drop-shadow(0 16px 28px rgba(6, 4, 18, 0.72))
     drop-shadow(0 0 22px color-mix(in srgb, var(--lobby-glow, #fbbf24) 32%, transparent));
-  transition: opacity 140ms ease, filter 0.2s ease;
+  transition: filter 0.2s ease;
 }
 
 .lobby-hero-video--overlay {
@@ -9713,12 +9714,15 @@ input[type='range']::-moz-range-thumb {
   transform: translateX(-50%);
 }
 
+/* Instant 0ms swap between transparent alpha layers prevents double-silhouette ghosting */
 .lobby-hero-video.is-visible {
   opacity: 1;
+  visibility: visible;
 }
 
 .lobby-hero-video.is-hidden {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
