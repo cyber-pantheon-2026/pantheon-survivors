@@ -516,6 +516,21 @@ export interface DailyQuestProgress {
   claimed: boolean;
 }
 
+export type LobbyBackgroundId =
+  | 'bg_astral_temple'
+  | 'bg_sakura_shrine'
+  | 'bg_magic_classroom'
+  | 'bg_mt_fuji'
+  | 'bg_starlight_onsen'
+  | 'bg_sakura_live'
+  | 'bg_astral_live';
+
+export interface BackgroundGachaPullResult {
+  backgroundId: LobbyBackgroundId;
+  outcome: 'unlocked' | 'duplicate_gold';
+  goldConverted: number;
+}
+
 export interface GachaSaveState {
   keys: number;
   /** Duplicate star breakthroughs per character (0 = unlocked base, max 5 = ★★★★★) */
@@ -525,6 +540,10 @@ export interface GachaSaveState {
   claimedFirstClearKeyStages: StageId[];
   dailyQuestDate: string; // local YYYY-MM-DD
   dailyQuests: DailyQuestProgress[];
+  /** Unlocked lobby backgrounds (static + live animated) */
+  unlockedBackgrounds?: LobbyBackgroundId[];
+  /** Currently equipped lobby background */
+  equippedBackgroundId?: LobbyBackgroundId;
 }
 
 export interface GachaPullResult {

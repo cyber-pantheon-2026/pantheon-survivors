@@ -155,9 +155,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </span>
             <span className="title-menu__label">
               {pick({
-                'zh-TW': 'AI 娘召喚（轉蛋）',
-                en: 'Summon (Free Keys)',
-                ja: 'AIヒロイン召喚',
+                'zh-TW': '轉蛋',
+                en: 'Gacha',
+                ja: 'ガチャ',
               })}
             </span>
             <span className="title-menu__right">

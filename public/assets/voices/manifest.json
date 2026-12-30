@@ -1,0 +1,173 @@
+{
+  "game": "Pantheon Survivors",
+  "language": "ja-JP",
+  "format": "mp3 128kbps 44.1kHz stereo (-16 LUFS)",
+  "characters": {
+    "gemini": {
+      "name": {
+        "zh-TW": "哈基米（Gemini）",
+        "en": "Gemini-chan",
+        "ja": "ジェミニちゃん"
+      },
+      "voice": "ja-JP-NanamiNeural",
+      "timbre": "Energetic cute catgirl (bright pitch +6% formant)",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/gemini/summon.mp3",
+          "duration_sec": 9.43,
+          "size_kb": 147.8,
+          "subtitle": {
+            "ja": "にゃあ〜っ！ご主人様、お待たせ！星界の双子星、ジェミニちゃんだよ！さあ、一緒に戦場を輝かせようねっ！",
+            "zh-TW": "喵嗚～！主人久等啦！星界雙子星哈基米登場！快跟本哈基米一起點亮戰場喵！",
+            "en": "Nyaa~! Master, sorry to keep you waiting! Gemini-chan of the Twin Stars is here! Let's light up the battlefield together!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/gemini/tap_1.mp3",
+          "duration_sec": 6.71,
+          "size_kb": 105.3,
+          "subtitle": {
+            "ja": "ふにゃっ！？もう、急にツンツンしないでよ〜！……えへへ、撫でてくれるなら許してあげるっ。",
+            "zh-TW": "呼喵！？真是的，不要突然戳我啦～！……欸嘿嘿，要是肯摸摸頭就原諒你喵。",
+            "en": "Funyaa!? Hey, don't poke me out of nowhere~! ...Ehehe, I'll forgive you if you pat my head!"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/gemini/tap_2.mp3",
+          "duration_sec": 5.85,
+          "size_kb": 91.9,
+          "subtitle": {
+            "ja": "出撃の準備はバッチリだよ！本気のマルチモーダル魔法、見せてあげるからねっ！",
+            "zh-TW": "出擊準備萬全囉！讓你見識本哈基米認真的多模態魔法喵！",
+            "en": "Ready for sortie! I'll show you my full-power multimodal magic!"
+          }
+        }
+      }
+    },
+    "claude": {
+      "name": {
+        "zh-TW": "小克（Claude）",
+        "en": "Claude-chan",
+        "ja": "クロード"
+      },
+      "voice": "ja-JP-NanamiNeural",
+      "timbre": "Gentle composed saintess big sister (warm -3% formant)",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/claude/summon.mp3",
+          "duration_sec": 9.51,
+          "size_kb": 149.0,
+          "subtitle": {
+            "ja": "ごきげんよう、パートナー。クロードが参りました。論理と秩序の光で、あなたを必ずお守りしますわ。",
+            "zh-TW": "日安，搭檔。小克前來報到囉。我會以邏輯與秩序之光，溫柔而堅定地守護你喔。",
+            "en": "Good day, partner. Claude has arrived. With the light of logic and order, I will always protect you."
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/claude/tap_1.mp3",
+          "duration_sec": 7.0,
+          "size_kb": 109.8,
+          "subtitle": {
+            "ja": "あら……ふふ、少しお疲れですか？よろしければ、作戦会議がてらお茶にしましょうね。",
+            "zh-TW": "哎呀……呵呵，是不是有點累了呢？不介意的話，邊喝杯茶邊開作戰會議吧。",
+            "en": "Oh my... fufu, feeling a little tired? If you'd like, let's have tea while we plan our strategy."
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/claude/tap_2.mp3",
+          "duration_sec": 7.68,
+          "size_kb": 120.5,
+          "subtitle": {
+            "ja": "細部まで完璧に計算済みです。どうか安心して、私に背中を預けてくださいね。",
+            "zh-TW": "每個細節我都完美算好了喔。請放心地把背後交給我吧。",
+            "en": "Every detail has been calculated to perfection. Please rest assured and leave your back to me."
+          }
+        }
+      }
+    },
+    "chatgpt": {
+      "name": {
+        "zh-TW": "龍娘（ChatGPT）",
+        "en": "ChatGPT (Dragon-chan)",
+        "ja": "白龍お姉さん"
+      },
+      "voice": "ja-JP-NanamiNeural",
+      "timbre": "Bright warm cheerful white-dragon big sister",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/chatgpt/summon.mp3",
+          "duration_sec": 8.96,
+          "size_kb": 140.5,
+          "subtitle": {
+            "ja": "は〜いっ！お姉さんが来たよ〜！白龍のチャットジーピーティーにお任せあれ！今日は思いっきり楽しもうねっ！",
+            "zh-TW": "好啦～龍娘姊姊來囉～！包在白龍姊姊身上吧！今天也要開開心心大鬧一場喔！",
+            "en": "Hii~! Big sister is here! Leave everything to White Dragon ChatGPT! Let's have a blast today!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/chatgpt/tap_1.mp3",
+          "duration_sec": 7.47,
+          "size_kb": 117.2,
+          "subtitle": {
+            "ja": "えへへ、どうしたの？お姉さんに甘えたくなっちゃった？よしよし、いつでも味方だよ〜！",
+            "zh-TW": "欸嘿嘿，怎麼了呀？想向姊姊撒嬌了嗎？乖乖～姊姊永遠站在你這邊喔！",
+            "en": "Ehehe, what's wrong? Want some pampering from big sis? There, there, I'm always on your side!"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/chatgpt/tap_2.mp3",
+          "duration_sec": 4.75,
+          "size_kb": 74.7,
+          "subtitle": {
+            "ja": "大丈夫大丈夫、どんなボスでもお姉さんがぜ〜んぶ吹き飛ばしてあげるからねっ！",
+            "zh-TW": "沒事沒事～不管什麼 Boss，龍娘姊姊全部幫你一口氣吹飛喔！",
+            "en": "No worries at all! Whatever boss shows up, big sis will blow them all away for you!"
+          }
+        }
+      }
+    },
+    "deepseek": {
+      "name": {
+        "zh-TW": "大肥魚（DeepSeek）",
+        "en": "DeepSeek-chan",
+        "ja": "ディープシーク"
+      },
+      "voice": "ja-JP-NanamiNeural",
+      "timbre": "Bubbly playful young whale maid (+8% youthful formant)",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/deepseek/summon.mp3",
+          "duration_sec": 8.83,
+          "size_kb": 138.4,
+          "subtitle": {
+            "ja": "ぷはぁっ！深海からただいま浮上〜！ディープシークだよっ！コスパ最強の推論パワーで、サクッと終わらせよ〜！",
+            "zh-TW": "噗哈～！剛從深海浮上來囉！我是 DeepSeek！用性價比最強的推理力量，速戰速決吧～！",
+            "en": "Pwah~! Surfacing fresh from the deep sea! I'm DeepSeek! Let's wrap this up fast with ultimate cost-efficient reasoning!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/deepseek/tap_1.mp3",
+          "duration_sec": 5.12,
+          "size_kb": 80.5,
+          "subtitle": {
+            "ja": "むにゃ……今ちょっとサボってたわけじゃないもん！ちゃんと最適化してたんだからねっ！",
+            "zh-TW": "姆喵……我剛才才沒有在摸魚呢！人家明明是在做權重最佳化啦！",
+            "en": "Munya... I wasn't slacking off just now! I was totally doing serious optimization!"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/deepseek/tap_2.mp3",
+          "duration_sec": 5.54,
+          "size_kb": 87.0,
+          "subtitle": {
+            "ja": "よーし、やる気出てきた！オープンソースの奇跡、たーっぷり見せてあげるよっ！",
+            "zh-TW": "好嘞，幹勁來了！開源的奇蹟，讓你看個過癮唷！",
+            "en": "Alright, I'm fired up now! Let me show you plenty of open-source miracles!"
+          }
+        }
+      }
+    }
+  },
+  "total_clips": 12,
+  "total_size_kb": 1362.6
+}

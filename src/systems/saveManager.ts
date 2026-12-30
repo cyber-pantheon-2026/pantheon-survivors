@@ -28,12 +28,19 @@ import {
   getTotalSpentTalentGold,
   TALENTS,
 } from '../data/talents';
+import {
+  DEFAULT_LOBBY_BG_ID,
+  GACHA_BG_DUPE_GOLD,
+  LOBBY_BACKGROUNDS,
+} from '../data/lobbyBackgrounds';
 import type {
   AccountProgress,
+  BackgroundGachaPullResult,
   CharacterId,
   DailyQuestProgress,
   GachaPullResult,
   GachaSaveState,
+  LobbyBackgroundId,
   Locale,
   RunResult,
   SaveData,
@@ -266,6 +273,8 @@ function getDefaultUnlockedCharacters(): CharacterId[] {
 
 const KNOWN_STAGE_IDS = new Set<string>(STAGES.map((s) => s.id));
 
+const KNOWN_BG_IDS = new Set<string>(LOBBY_BACKGROUNDS.map((b) => b.id));
+
 function createDefaultGachaState(dateKey = getLocalDateKey()): GachaSaveState {
   return {
     keys: 0,
@@ -274,6 +283,8 @@ function createDefaultGachaState(dateKey = getLocalDateKey()): GachaSaveState {
     claimedFirstClearKeyStages: [],
     dailyQuestDate: dateKey,
     dailyQuests: createFreshDailyQuests(dateKey),
+    unlockedBackgrounds: [DEFAULT_LOBBY_BG_ID],
+    equippedBackgroundId: DEFAULT_LOBBY_BG_ID,
   };
 }
 
@@ -355,6 +366,19 @@ function sanitizeGachaState(raw: unknown): GachaSaveState {
       ? sanitizeDailyQuests(r.dailyQuests, today)
       : createFreshDailyQuests(today);
 
+  const unlockedBgSet = new Set<LobbyBackgroundId>([DEFAULT_LOBBY_BG_ID]);
+  if (Array.isArray(r.unlockedBackgrounds)) {
+    for (const bg of r.unlockedBackgrounds) {
+      if (typeof bg === 'string' && KNOWN_BG_IDS.has(bg)) {
+        unlockedBgSet.add(bg as LobbyBackgroundId);
+      }
+    }
+  }
+  const rawEqBg = typeof r.equippedBackgroundId === 'string' ? r.equippedBackgroundId : DEFAULT_LOBBY_BG_ID;
+  const equippedBackgroundId: LobbyBackgroundId = unlockedBgSet.has(rawEqBg as LobbyBackgroundId)
+    ? (rawEqBg as LobbyBackgroundId)
+    : DEFAULT_LOBBY_BG_ID;
+
   return {
     keys: toSafeInt(r.keys, 0, 0),
     characterStars,
@@ -362,6 +386,8 @@ function sanitizeGachaState(raw: unknown): GachaSaveState {
     claimedFirstClearKeyStages: Array.from(claimedSet),
     dailyQuestDate: effectiveDate,
     dailyQuests,
+    unlockedBackgrounds: Array.from(unlockedBgSet),
+    equippedBackgroundId,
   };
 }
 
@@ -422,6 +448,20 @@ function mergeGachaState(
     };
   });
 
+  const unlockedBackgrounds = Array.from(
+    new Set<LobbyBackgroundId>([
+      DEFAULT_LOBBY_BG_ID,
+      ...(a.unlockedBackgrounds ?? []),
+      ...(b.unlockedBackgrounds ?? []),
+    ]),
+  );
+  const equippedBackgroundId: LobbyBackgroundId =
+    a.equippedBackgroundId && unlockedBackgrounds.includes(a.equippedBackgroundId)
+      ? a.equippedBackgroundId
+      : b.equippedBackgroundId && unlockedBackgrounds.includes(b.equippedBackgroundId)
+        ? b.equippedBackgroundId
+        : DEFAULT_LOBBY_BG_ID;
+
   return {
     keys,
     characterStars,
@@ -429,6 +469,8 @@ function mergeGachaState(
     claimedFirstClearKeyStages,
     dailyQuestDate: today,
     dailyQuests,
+    unlockedBackgrounds,
+    equippedBackgroundId,
   };
 }
 
@@ -1284,6 +1326,117 @@ export function performGachaPull(
       keys: gacha.keys - count,
       characterStars: nextStars,
       totalPulls: gacha.totalPulls + count,
+    },
+  };
+
+  return {
+    save: nextSave,
+    results,
+    totalGoldConverted,
+  };
+}
+
+export function getUnlockedLobbyBackgrounds(save: SaveData): LobbyBackgroundId[] {
+  const list = save.gacha?.unlockedBackgrounds;
+  const set = new Set<LobbyBackgroundId>([DEFAULT_LOBBY_BG_ID]);
+  if (Array.isArray(list)) {
+    for (const id of list) {
+      if (KNOWN_BG_IDS.has(id)) set.add(id);
+    }
+  }
+  return Array.from(set);
+}
+
+export function getEquippedLobbyBackground(save: SaveData): LobbyBackgroundId {
+  const unlocked = getUnlockedLobbyBackgrounds(save);
+  const eq = save.gacha?.equippedBackgroundId;
+  return eq && unlocked.includes(eq) ? eq : DEFAULT_LOBBY_BG_ID;
+}
+
+export function setEquippedLobbyBackground(
+  save: SaveData,
+  bgId: LobbyBackgroundId,
+): SaveData {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  const unlocked = getUnlockedLobbyBackgrounds(synced);
+  if (!unlocked.includes(bgId)) return synced;
+  return {
+    ...synced,
+    updatedAt: Date.now(),
+    gacha: {
+      ...gacha,
+      unlockedBackgrounds: unlocked,
+      equippedBackgroundId: bgId,
+    },
+  };
+}
+
+/**
+ * Executes a 1-pull or 10-pull Lobby Background Gacha using free Keys.
+ * Locked backgrounds receive a 1.6x weight boost; duplicates convert to +1,500 G.
+ */
+export function performBackgroundGachaPull(
+  save: SaveData,
+  count: 1 | 10,
+): {
+  save: SaveData;
+  results: BackgroundGachaPullResult[];
+  totalGoldConverted: number;
+} | null {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  if (gacha.keys < count || LOBBY_BACKGROUNDS.length === 0) return null;
+
+  const unlockedSet = new Set<LobbyBackgroundId>(getUnlockedLobbyBackgrounds(synced));
+  const results: BackgroundGachaPullResult[] = [];
+  let totalGoldConverted = 0;
+
+  for (let i = 0; i < count; i += 1) {
+    let totalWeight = 0;
+    const weights = LOBBY_BACKGROUNDS.map((bg) => {
+      const w = bg.gachaWeight * (unlockedSet.has(bg.id) ? 1.0 : 1.65);
+      totalWeight += w;
+      return w;
+    });
+
+    let roll = Math.random() * totalWeight;
+    let picked = LOBBY_BACKGROUNDS[LOBBY_BACKGROUNDS.length - 1];
+    for (let j = 0; j < LOBBY_BACKGROUNDS.length; j += 1) {
+      roll -= weights[j];
+      if (roll <= 0) {
+        picked = LOBBY_BACKGROUNDS[j];
+        break;
+      }
+    }
+
+    if (!unlockedSet.has(picked.id)) {
+      unlockedSet.add(picked.id);
+      results.push({
+        backgroundId: picked.id,
+        outcome: 'unlocked',
+        goldConverted: 0,
+      });
+    } else {
+      totalGoldConverted += GACHA_BG_DUPE_GOLD;
+      results.push({
+        backgroundId: picked.id,
+        outcome: 'duplicate_gold',
+        goldConverted: GACHA_BG_DUPE_GOLD,
+      });
+    }
+  }
+
+  const nextSave: SaveData = {
+    ...synced,
+    updatedAt: Date.now(),
+    gold: synced.gold + totalGoldConverted,
+    totalGoldEarned: synced.totalGoldEarned + totalGoldConverted,
+    gacha: {
+      ...gacha,
+      keys: gacha.keys - count,
+      totalPulls: gacha.totalPulls + count,
+      unlockedBackgrounds: Array.from(unlockedSet),
     },
   };
 

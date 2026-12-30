@@ -3061,7 +3061,8 @@ export class PixiGameRenderer {
         sprite: rp.sprite,
         spriteLoaded: rp.spriteLoaded,
       };
-      const baked = textures.getPlayerTextures(proxyPlayer, dir);
+      const rpWalkFrame = moving ? Math.floor(rp.walkPhase * 1.45) & 3 : 0;
+      const baked = textures.getPlayerTextures(proxyPlayer, dir, rpWalkFrame);
       const feetY = rp.y + (baked?.isDir8 ? DIR8_FEET_OFFSET : 30);
 
       // Contact shadow
@@ -3210,7 +3211,8 @@ export class PixiGameRenderer {
     sx *= evoScale * evoPulse;
     sy *= evoScale * evoPulse;
 
-    const baked = textures.getPlayerTextures(p, dir);
+    const walkFrame = moving ? (Math.floor(p.walkPhase * 1.45) & 3) : 1;
+    const baked = textures.getPlayerTextures(p, dir, walkFrame);
     const feetY = p.y + (baked?.isDir8 ? DIR8_FEET_OFFSET : 30);
 
     // 3-Axis (X, Y, Z) Godot-style soft projected shadow responding to Torch Pillars & height

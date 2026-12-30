@@ -1,5 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import type { GachaPullResult, SaveData } from '../types/game';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  BackgroundGachaPullResult,
+  CharacterId,
+  GachaPullResult,
+  LobbyBackgroundId,
+  LocalizedText,
+  SaveData,
+} from '../types/game';
 import { getCharacterById } from '../data/characters';
 import {
   DAILY_QUEST_DEFS,
@@ -9,19 +16,52 @@ import {
   PLAYABLE_GACHA_POOL,
   getCharacterStarBonus,
 } from '../data/gacha';
+import {
+  GACHA_BG_DUPE_GOLD,
+  LOBBY_BACKGROUNDS,
+  getLobbyBackgroundById,
+} from '../data/lobbyBackgrounds';
 import { useI18n } from '../i18n/I18nContext';
-import { getCharacterStars, getGachaKeys } from '../systems/saveManager';
+import {
+  getCharacterStars,
+  getEquippedLobbyBackground,
+  getGachaKeys,
+  getUnlockedLobbyBackgrounds,
+} from '../systems/saveManager';
 import { soundEngine } from '../systems/soundEngine';
+import { voicePlayer } from '../systems/voicePlayer';
 
 export interface GachaModalProps {
   save: SaveData;
   onPull: (
     count: 1 | 10,
   ) => { results: GachaPullResult[]; totalGoldConverted: number } | null;
+  onPullBackground: (
+    count: 1 | 10,
+  ) => { results: BackgroundGachaPullResult[]; totalGoldConverted: number } | null;
+  onEquipLobbyBackground: (bgId: LobbyBackgroundId) => void;
   onClaimDailyQuest: (questId: string) => void;
   onClaimAllDailyQuests: () => void;
   onClose: () => void;
 }
+
+type GachaBannerTab = 'character' | 'background';
+
+type RevealPayload =
+  | {
+      kind: 'character';
+      results: GachaPullResult[];
+      totalGoldConverted: number;
+    }
+  | {
+      kind: 'background';
+      results: BackgroundGachaPullResult[];
+      totalGoldConverted: number;
+    };
+
+const CUTSCENE_DURATION_SEC = 15;
+/** Flip to true once `public/assets/gacha/gacha_summon_15s.mp4` is shipped to avoid 404 console errors. */
+const GACHA_VIDEO_AVAILABLE = false;
 
 export const GachaKeyIcon: React.FC<{ size?: number; className?: string }> = ({
   size = 20,
@@ -57,62 +97,160 @@ export const GachaKeyIcon: React.FC<{ size?: number; className?: string }> = ({
 export const GachaModal: React.FC<GachaModalProps> = ({
   save,
   onPull,
+  onPullBackground,
+  onEquipLobbyBackground,
   onClaimDailyQuest,
   onClaimAllDailyQuests,
   onClose,
 }) => {
   const { pick } = useI18n();
   const baseUrl = import.meta.env.BASE_URL;
-  const [revealState, setRevealState] = useState<{
-    results: GachaPullResult[];
-    totalGoldConverted: number;
+
+  const [bannerTab, setBannerTab] = useState<GachaBannerTab>('character');
+  const [pendingReveal, setPendingReveal] = useState<RevealPayload | null>(null);
+  const [revealState, setRevealState] = useState<RevealPayload | null>(null);
+
+  // 15-second summon cutscene state
+  const [cutsceneElapsed, setCutsceneElapsed] = useState(0);
+  const [cutsceneVideoError, setCutsceneVideoError] = useState(false);
+  const cutsceneRafRef = useRef<number | null>(null);
+
+  // Active character summon voice subtitle on reveal screen
+  const [activeVoiceQuote, setActiveVoiceQuote] = useState<{
+    charId: CharacterId;
+    subtitle: LocalizedText;
   } | null>(null);
+
+  useEffect(() => {
+    void voicePlayer.ensureManifest();
+    return () => {
+      voicePlayer.stop();
+    };
+  }, []);
+
+  const triggerCharacterVoice = useCallback(
+    (charId: CharacterId) => {
+      const { subtitle } = voicePlayer.playClip(
+        charId,
+        'summon',
+        save.settings.volume ?? 0.85,
+        save.settings.muted ?? false,
+      );
+      setActiveVoiceQuote({ charId, subtitle });
+    },
+    [save.settings.muted, save.settings.volume],
+  );
+
+  const finishCutsceneToReveal = useCallback(
+    (payload: RevealPayload) => {
+      setPendingReveal(null);
+      setRevealState(payload);
+      const hasNew = payload.results.some((r) => r.outcome === 'unlocked');
+      if (hasNew) soundEngine.playLevelUp();
+      else soundEngine.playGold();
+
+      if (payload.kind === 'character' && payload.results.length > 0) {
+        // Prioritize playing JP summon voice for the first newly unlocked heroine (or first pulled hero)
+        const featured =
+          payload.results.find((r) => r.outcome === 'unlocked') ?? payload.results[0];
+        triggerCharacterVoice(featured.characterId);
+      } else {
+        setActiveVoiceQuote(null);
+      }
+    },
+    [triggerCharacterVoice],
+  );
+
+  // 15-second cutscene timer (works seamlessly for both MP4 and procedural Astral Portal fallback!)
+  useEffect(() => {
+    if (!pendingReveal) return undefined;
+    setCutsceneElapsed(0);
+    setCutsceneVideoError(false);
+    const startTs = performance.now();
+
+    const step = (now: number) => {
+      const sec = (now - startTs) / 1000;
+      setCutsceneElapsed(Math.min(CUTSCENE_DURATION_SEC, sec));
+      if (sec >= CUTSCENE_DURATION_SEC) {
+        finishCutsceneToReveal(pendingReveal);
+        return;
+      }
+      cutsceneRafRef.current = requestAnimationFrame(step);
+    };
+    cutsceneRafRef.current = requestAnimationFrame(step);
+
+    return () => {
+      if (cutsceneRafRef.current !== null) {
+        cancelAnimationFrame(cutsceneRafRef.current);
+        cutsceneRafRef.current = null;
+      }
+    };
+  }, [pendingReveal, finishCutsceneToReveal]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (revealState) {
+        if (pendingReveal) {
+          finishCutsceneToReveal(pendingReveal);
+        } else if (revealState) {
+          voicePlayer.stop();
           setRevealState(null);
         } else {
+          voicePlayer.stop();
           onClose();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, revealState]);
+  }, [onClose, pendingReveal, revealState, finishCutsceneToReveal]);
 
   const keys = getGachaKeys(save);
   const unlockedSet = useMemo(
     () => new Set(save.unlockedCharacters),
     [save.unlockedCharacters],
   );
+  const unlockedBgSet = useMemo(
+    () => new Set(getUnlockedLobbyBackgrounds(save)),
+    [save],
+  );
+  const equippedBgId = getEquippedLobbyBackground(save);
   const dailyQuests = save.gacha?.dailyQuests ?? [];
   const totalPulls = save.gacha?.totalPulls ?? 0;
-  const unlockedCount = PLAYABLE_GACHA_POOL.filter((id) => unlockedSet.has(id)).length;
+  const unlockedCharCount = PLAYABLE_GACHA_POOL.filter((id) => unlockedSet.has(id)).length;
 
   const claimableKeysTotal = useMemo(() => {
     let total = 0;
     for (const q of dailyQuests) {
-      if (!q.claimed && q.progress >= q.target) {
-        total += q.rewardKeys;
-      }
+      if (!q.claimed && q.progress >= q.target) total += q.rewardKeys;
     }
     return total;
   }, [dailyQuests]);
 
-  const handleSummon = (count: 1 | 10) => {
+  const handlePullCharacter = (count: 1 | 10) => {
     if (keys < count) return;
     soundEngine.unlock();
+    soundEngine.playUiClick();
     const outcome = onPull(count);
     if (!outcome) return;
-    const hasNew = outcome.results.some((r) => r.outcome === 'unlocked');
-    if (hasNew) {
-      soundEngine.playLevelUp();
-    } else {
-      soundEngine.playGold();
-    }
-    setRevealState(outcome);
+    setPendingReveal({
+      kind: 'character',
+      results: outcome.results,
+      totalGoldConverted: outcome.totalGoldConverted,
+    });
+  };
+
+  const handlePullBackground = (count: 1 | 10) => {
+    if (keys < count) return;
+    soundEngine.unlock();
+    soundEngine.playUiClick();
+    const outcome = onPullBackground(count);
+    if (!outcome) return;
+    setPendingReveal({
+      kind: 'background',
+      results: outcome.results,
+      totalGoldConverted: outcome.totalGoldConverted,
+    });
   };
 
   return (
@@ -120,15 +258,17 @@ export const GachaModal: React.FC<GachaModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={pick({
-        'zh-TW': 'AI 娘免費鑰匙召喚與每日任務',
-        en: 'Free-Key AI Heroine Summon & Daily Quests',
-        ja: 'AIヒロイン無料鍵召喚・デイリー任務',
-      })}
+      aria-label={pick({ 'zh-TW': '星界轉蛋', en: 'Astral Gacha', ja: '星界ガチャ' })}
+      data-testid="gacha-modal"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          if (revealState) setRevealState(null);
-          else onClose();
+        if (e.target === e.currentTarget && !pendingReveal) {
+          if (revealState) {
+            voicePlayer.stop();
+            setRevealState(null);
+          } else {
+            voicePlayer.stop();
+            onClose();
+          }
         }
       }}
     >
@@ -139,37 +279,36 @@ export const GachaModal: React.FC<GachaModalProps> = ({
               <span className="gacha-f2p-pill">
                 ✦{' '}
                 {pick({
-                  'zh-TW': '100% 免費遊戲・純遊戲內鑰匙召喚',
+                  'zh-TW': '100% 免費遊戲・純遊戲內鑰匙轉蛋',
                   en: '100% FREE-TO-PLAY · EARN KEYS IN-GAME ONLY',
-                  ja: '100% 完全無料・ゲーム内鍵のみで召喚',
+                  ja: '100% 完全無料・ゲーム内鍵のみでガチャ',
                 })}
               </span>
             </div>
             <h2 className="modal-header__title">
-              ✦{' '}
-              {pick({
-                'zh-TW': '星界 AI 娘召喚聖壇',
-                en: 'Astral AI Heroine Summon',
-                ja: '星界AIヒロイン召喚',
-              })}
+              ✦ {pick({ 'zh-TW': '星界轉蛋', en: 'Astral Gacha', ja: '星界ガチャ' })}
             </h2>
             <p className="modal-header__sub">
-              {pick({
-                'zh-TW':
-                  '使用免費召喚鑰匙解鎖星界少女！重複抽中將提升星數（最高 ★★★★★ +30% HP/ATK），滿星自動轉化金幣。',
-                en: 'Use free Summon Keys to unlock AI heroines! Duplicates grant Star Breakthroughs (up to ★5: +30% HP/ATK), and max-star pulls convert to Gold.',
-                ja: '無料の召喚鍵でAIヒロインを解放！重複時は星数突破（最大★5でHP/ATK+30%）、最大突破後は自動的にゴールドへ変換されます。',
-              })}
+              {bannerTab === 'character'
+                ? pick({
+                    'zh-TW':
+                      '使用鑰匙抽取 AI 少女角色（附日文召喚語音）！重複抽中將星數突破（最高 ★5 +30% HP/ATK）。',
+                    en: 'Spend Keys to pull AI heroines with JP summon voices! Duplicates boost Stars (up to ★5: +30% HP/ATK).',
+                    ja: '鍵でAIヒロインを召喚（日本語ボイス付）！重複で星数突破（最大★5）。',
+                  })
+                : pick({
+                    'zh-TW':
+                      '使用鑰匙抽取靜態／動態大廳背景（櫻花神社、夕陽教室、富士山、星光溫泉、動態流光），抽中即可自由套用於大廳！',
+                    en: 'Spend Keys to unlock Static & Live Animated Lobby Backgrounds and equip them anytime!',
+                    ja: '鍵で静止画＆ライブ動画ロビー背景を獲得！獲得後はいつでもロビーに適用可能！',
+                  })}
             </p>
           </div>
 
           <div className="gacha-header-right">
-            <div
-              className="gold-pill gacha-key-pill"
-              title={pick({ 'zh-TW': '持有免費召喚鑰匙', en: 'Free Summon Keys', ja: '所持召喚鍵' })}
-            >
+            <div className="gold-pill gacha-key-pill">
               <GachaKeyIcon size={20} />
-              <span>{keys.toLocaleString()}</span>
+              <span data-testid="gacha-key-count">{keys.toLocaleString()}</span>
             </div>
             <div className="gold-pill">
               <span aria-hidden="true">🪙</span>
@@ -179,455 +318,411 @@ export const GachaModal: React.FC<GachaModalProps> = ({
               type="button"
               className="modal-close"
               onClick={() => {
-                soundEngine.playUiClick();
+                voicePlayer.stop();
                 onClose();
               }}
-              aria-label={pick({ 'zh-TW': '關閉', en: 'Close', ja: '閉じる' })}
+              aria-label="Close"
             >
               ✕
             </button>
           </div>
         </div>
 
-        <div className="modal-body gacha-layout">
-          {/* LEFT: Summon Banner & Pool */}
-          <div className="gacha-altar">
-            <div className="gacha-guide-strip">
-              <div className="gacha-guide-chip">
-                <GachaKeyIcon size={16} />
-                <span>
-                  {pick({
-                    'zh-TW': `每關首次通關 +${GACHA_FIRST_CLEAR_KEYS} 把鑰匙`,
-                    en: `First Stage Clear: +${GACHA_FIRST_CLEAR_KEYS} Keys`,
-                    ja: `各ステージ初クリア +${GACHA_FIRST_CLEAR_KEYS} 鍵`,
-                  })}
-                </span>
-              </div>
-              <div className="gacha-guide-chip">
-                <span>📜</span>
-                <span>
-                  {pick({
-                    'zh-TW': '每日任務 +2 把鑰匙 / 天',
-                    en: 'Daily Quests: +2 Keys / Day',
-                    ja: 'デイリー任務 +2 鍵 / 日',
-                  })}
-                </span>
-              </div>
-              <div className="gacha-guide-chip">
-                <span>🪙</span>
-                <span>
-                  {pick({
-                    'zh-TW': `滿 ★${GACHA_MAX_STARS} 重複轉化 +${GACHA_MAX_STAR_GOLD_CONVERT.toLocaleString()} G`,
-                    en: `Max ★${GACHA_MAX_STARS} Dupe: +${GACHA_MAX_STAR_GOLD_CONVERT.toLocaleString()} G`,
-                    ja: `★${GACHA_MAX_STARS}重複時 +${GACHA_MAX_STAR_GOLD_CONVERT.toLocaleString()} G`,
-                  })}
-                </span>
-              </div>
-            </div>
-
-            <div className="gacha-pool-head">
-              <h3>
-                {pick({
-                  'zh-TW': `星界卡池（已解鎖 ${unlockedCount} / ${PLAYABLE_GACHA_POOL.length}）`,
-                  en: `Featured Heroine Pool (${unlockedCount} / ${PLAYABLE_GACHA_POOL.length} Unlocked)`,
-                  ja: `召喚ピックアップ（解放済 ${unlockedCount} / ${PLAYABLE_GACHA_POOL.length}）`,
-                })}
-              </h3>
-              <span className="gacha-pool-hint">
-                {pick({
-                  'zh-TW': '✦ 未解鎖角色機率自動提升 1.5×',
-                  en: '✦ Locked heroines have 1.5× rate-up',
-                  ja: '✦ 未所持キャラは排出率 1.5× UP',
-                })}
-              </span>
-            </div>
-
-            <div className="gacha-pool-grid">
-              {PLAYABLE_GACHA_POOL.map((charId) => {
-                const char = getCharacterById(charId);
-                const owned = unlockedSet.has(charId);
-                const stars = owned ? getCharacterStars(save, charId) : 0;
-                const bonus = getCharacterStarBonus(stars);
-                const hpPct = Math.round((bonus.maxHpMul - 1) * 100);
-
-                return (
-                  <div
-                    key={charId}
-                    className={`gacha-pool-card ${owned ? 'gacha-pool-card--owned' : 'gacha-pool-card--locked'}`}
-                    style={
-                      {
-                        '--char-primary': char.palette.primary,
-                        '--char-glow': char.palette.glow,
-                      } as React.CSSProperties
-                    }
-                  >
-                    <div className="gacha-pool-card__portrait-wrap">
-                      <img
-                        src={`${baseUrl}${char.sprites.portrait}`}
-                        alt={owned ? pick(char.name) : '???'}
-                        className={`gacha-pool-card__img ${!owned ? 'gacha-pool-card__img--silhouette' : ''}`}
-                      />
-                      {!owned && (
-                        <span className="gacha-pool-card__lock" aria-hidden="true">
-                          🔒
-                        </span>
-                      )}
-                      {owned && stars >= GACHA_MAX_STARS && (
-                        <span className="gacha-pool-card__max-badge">MAX</span>
-                      )}
-                    </div>
-                    <div className="gacha-pool-card__meta">
-                      <div className="gacha-pool-card__name">
-                        {owned ? pick(char.name) : '???'}
-                      </div>
-                      {owned ? (
-                        <>
-                          <div className="gacha-pool-card__stars" aria-label={`${stars} of ${GACHA_MAX_STARS} stars`}>
-                            {'★'.repeat(stars)}
-                            <span className="gacha-pool-card__stars-empty">
-                              {'☆'.repeat(GACHA_MAX_STARS - stars)}
-                            </span>
-                          </div>
-                          <div className="gacha-pool-card__bonus">
-                            {stars > 0
-                              ? `+${hpPct}% HP/ATK`
-                              : pick({ 'zh-TW': '基礎解鎖 ★0', en: 'Base ★0', ja: '初期 ★0' })}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="gacha-pool-card__locked-label">
-                          {pick({
-                            'zh-TW': '未解鎖 · 1.5× UP',
-                            en: 'Locked · 1.5× UP',
-                            ja: '未解放・1.5× UP',
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Summon CTA Buttons */}
-            <div className="gacha-actions">
-              <button
-                type="button"
-                className="btn-velvet gacha-pull-btn"
-                disabled={keys < 1}
-                onClick={() => handleSummon(1)}
-              >
-                <span className="gacha-pull-btn__title">
-                  ✦ {pick({ 'zh-TW': '單抽召喚', en: 'Summon ×1', ja: '1回召喚' })}
-                </span>
-                <span className="gacha-pull-btn__cost">
-                  <GachaKeyIcon size={16} /> 1
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className="btn-gold gacha-pull-btn gacha-pull-btn--ten"
-                disabled={keys < 10}
-                onClick={() => handleSummon(10)}
-              >
-                <span className="gacha-pull-btn__title">
-                  ✦ {pick({ 'zh-TW': '十連召喚', en: 'Summon ×10', ja: '10連召喚' })}
-                </span>
-                <span className="gacha-pull-btn__cost">
-                  <GachaKeyIcon size={16} /> 10
-                </span>
-              </button>
-            </div>
-
-            {keys < 1 && (
-              <p className="gacha-empty-hint">
-                {pick({
-                  'zh-TW': '鑰匙不足！完成右側「每日任務」或首次通關任意關卡即可免費獲得召喚鑰匙。',
-                  en: 'Not enough keys! Complete Daily Quests on the right or first-clear any stage to earn free Summon Keys.',
-                  ja: '鍵が不足しています！右側のデイリー任務や各ステージ初クリアで無料召喚鍵を獲得しましょう。',
-                })}
-              </p>
-            )}
-          </div>
-
-          {/* RIGHT: Daily Quests Panel */}
-          <aside className="gacha-quests">
-            <div className="gacha-quests__head">
-              <div>
-                <h3 className="gacha-quests__title">
-                  📜{' '}
-                  {pick({
-                    'zh-TW': '每日免費鑰匙任務',
-                    en: 'Daily Free Key Quests',
-                    ja: 'デイリー無料鍵任務',
-                  })}
-                </h3>
-                <span className="gacha-quests__sub">
-                  {pick({
-                    'zh-TW': '每日午夜重置 · 共可領取 2 把鑰匙',
-                    en: 'Resets daily at midnight · 2 Keys/day',
-                    ja: '毎日0時リセット・1日計2本獲得',
-                  })}
-                </span>
-              </div>
-
-              {claimableKeysTotal > 0 && (
-                <button
-                  type="button"
-                  className="btn-gold gacha-claim-all-btn"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playGold();
-                    onClaimAllDailyQuests();
-                  }}
-                >
-                  {pick({
-                    'zh-TW': `一鍵領取 (+${claimableKeysTotal})`,
-                    en: `Claim All (+${claimableKeysTotal})`,
-                    ja: `一括受取 (+${claimableKeysTotal})`,
-                  })}
-                </button>
-              )}
-            </div>
-
-            <div className="gacha-quest-list">
-              {DAILY_QUEST_DEFS.map((def) => {
-                const prog = dailyQuests.find((q) => q.id === def.id);
-                const current = Math.min(def.target, prog?.progress ?? 0);
-                const pct = Math.max(0, Math.min(100, Math.round((current / def.target) * 100)));
-                const claimed = Boolean(prog?.claimed);
-                const ready = !claimed && current >= def.target;
-
-                return (
-                  <div
-                    key={def.id}
-                    className={`gacha-quest-card ${ready ? 'gacha-quest-card--ready' : ''} ${
-                      claimed ? 'gacha-quest-card--claimed' : ''
-                    }`}
-                  >
-                    <div className="gacha-quest-card__top">
-                      <span className="gacha-quest-card__icon" aria-hidden="true">
-                        {def.icon}
-                      </span>
-                      <div className="gacha-quest-card__info">
-                        <div className="gacha-quest-card__title">{pick(def.title)}</div>
-                        <div className="gacha-quest-card__desc">{pick(def.description)}</div>
-                      </div>
-                    </div>
-
-                    <div className="gacha-quest-card__bar-row">
-                      <div className="gacha-quest-bar">
-                        <div className="gacha-quest-bar__fill" style={{ width: `${pct}%` }} />
-                      </div>
-                      <span className="gacha-quest-card__nums">
-                        {current.toLocaleString()} / {def.target.toLocaleString()}
-                      </span>
-                    </div>
-
-                    <div className="gacha-quest-card__bottom">
-                      <span className="gacha-quest-reward">
-                        <GachaKeyIcon size={15} /> +{def.rewardKeys}{' '}
-                        {pick({ 'zh-TW': '鑰匙', en: 'Key', ja: '鍵' })}
-                      </span>
-
-                      {claimed ? (
-                        <span className="status-badge">
-                          ✓ {pick({ 'zh-TW': '今日已領取', en: 'CLAIMED', ja: '受取済' })}
-                        </span>
-                      ) : ready ? (
-                        <button
-                          type="button"
-                          className="btn-gold gacha-quest-claim-btn"
-                          onClick={() => {
-                            soundEngine.unlock();
-                            soundEngine.playGold();
-                            onClaimDailyQuest(def.id);
-                          }}
-                        >
-                          {pick({
-                            'zh-TW': `領取 +${def.rewardKeys}`,
-                            en: `Claim +${def.rewardKeys}`,
-                            ja: `受取 +${def.rewardKeys}`,
-                          })}{' '}
-                          <GachaKeyIcon size={14} />
-                        </button>
-                      ) : (
-                        <span className="gacha-quest-pending">
-                          {pick({ 'zh-TW': '進行中', en: 'In Progress', ja: '進行中' })}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </aside>
-        </div>
-
-        <div className="modal-footer">
-          <div className="shop-summary">
-            <span>
-              {pick({ 'zh-TW': '累計召喚次數', en: 'Total Summons', ja: '累計召喚回数' })}:{' '}
-              <strong>{totalPulls.toLocaleString()}</strong>
-            </span>
-            <span>·</span>
-            <span>
-              {pick({ 'zh-TW': '已解鎖少女', en: 'Heroines Unlocked', ja: '解放済ヒロイン' })}:{' '}
-              <strong>
-                {unlockedCount} / {PLAYABLE_GACHA_POOL.length}
-              </strong>
-            </span>
-          </div>
+        {/* DUAL BANNER TABS: CHARACTER GACHA vs LOBBY BACKGROUND GACHA */}
+        <div className="gacha-banner-tabs" role="tablist">
           <button
             type="button"
-            className="btn-velvet"
+            role="tab"
+            aria-selected={bannerTab === 'character'}
+            className={`gacha-banner-tab ${bannerTab === 'character' ? 'active' : ''}`}
             onClick={() => {
               soundEngine.playUiClick();
-              onClose();
+              setBannerTab('character');
             }}
+            data-testid="gacha-tab-character"
           >
-            {pick({ 'zh-TW': '返回', en: 'Close', ja: '閉じる' })}
+            ✦ {pick({ 'zh-TW': '角色轉蛋', en: 'Character Gacha', ja: 'キャラガチャ' })} (
+            {unlockedCharCount}/{PLAYABLE_GACHA_POOL.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={bannerTab === 'background'}
+            className={`gacha-banner-tab ${bannerTab === 'background' ? 'active' : ''}`}
+            onClick={() => {
+              soundEngine.playUiClick();
+              setBannerTab('background');
+            }}
+            data-testid="gacha-tab-background"
+          >
+            🌸 {pick({ 'zh-TW': '大廳背景轉蛋', en: 'Lobby Background Gacha', ja: 'ロビー背景ガチャ' })}{' '}
+            ({unlockedBgSet.size}/{LOBBY_BACKGROUNDS.length})
           </button>
         </div>
 
-        {/* DRAMATIC SUMMON REVEAL OVERLAY */}
-        {revealState && (
-          <div
-            className="gacha-reveal-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-label={pick({ 'zh-TW': '召喚結果', en: 'Summon Results', ja: '召喚結果' })}
-          >
-            <div className="gacha-reveal-box">
-              <div className="gacha-reveal-box__head">
-                <h3 className="gacha-reveal-box__title">
-                  ✦{' '}
-                  {pick({
-                    'zh-TW':
-                      revealState.results.length > 1
-                        ? '星界十連召喚結果'
-                        : '星界召喚結果',
-                    en:
-                      revealState.results.length > 1
-                        ? '10× Astral Summon Results'
-                        : 'Astral Summon Result',
-                    ja:
-                      revealState.results.length > 1
-                        ? '星界10連召喚結果'
-                        : '星界召喚結果',
-                  })}{' '}
-                  ✦
-                </h3>
-                {revealState.totalGoldConverted > 0 && (
-                  <span className="gacha-reveal-gold-pill">
-                    🪙 +{revealState.totalGoldConverted.toLocaleString()} G{' '}
-                    {pick({ 'zh-TW': '滿星轉化', en: 'Max-Star Convert', ja: '最大星変換' })}
-                  </span>
-                )}
-              </div>
-
-              <div
-                className={`gacha-reveal-grid ${
-                  revealState.results.length === 1 ? 'gacha-reveal-grid--single' : ''
-                }`}
-              >
-                {revealState.results.map((res, idx) => {
-                  const char = getCharacterById(res.characterId);
-                  const afterBonus = getCharacterStarBonus(res.starsAfter);
-                  const hpGain = Math.round((afterBonus.maxHpMul - 1) * 100);
-                  const spdGain = Math.round((afterBonus.speedMul - 1) * 100);
-
+        <div className="modal-body gacha-body">
+          {/* BANNER 1: CHARACTER GACHA */}
+          {bannerTab === 'character' && (
+            <div className="gacha-banner-pane">
+              <div className="gacha-pool-grid">
+                {PLAYABLE_GACHA_POOL.map((charId) => {
+                  const ch = getCharacterById(charId);
+                  const owned = unlockedSet.has(charId);
+                  const st = getCharacterStars(save, charId);
+                  const bonus = getCharacterStarBonus(st);
                   return (
                     <div
-                      key={`${res.characterId}-${idx}`}
-                      className={`gacha-reveal-card gacha-reveal-card--${res.outcome}`}
-                      style={
-                        {
-                          '--reveal-delay': `${idx * 55}ms`,
-                          '--char-glow': char.palette.glow,
-                          '--char-primary': char.palette.primary,
-                        } as React.CSSProperties
-                      }
+                      key={charId}
+                      className={`gacha-pool-card ${owned ? 'owned' : 'locked'}`}
                     >
-                      <div className="gacha-reveal-card__badge">
-                        {res.outcome === 'unlocked' &&
-                          pick({
-                            'zh-TW': '✨ NEW! 新角色解鎖',
-                            en: '✨ NEW! UNLOCKED',
-                            ja: '✨ NEW! 新規解放',
-                          })}
-                        {res.outcome === 'star_up' &&
-                          pick({
-                            'zh-TW': `★ 星數突破 (★${res.starsBefore} → ★${res.starsAfter})`,
-                            en: `★ STAR UP (★${res.starsBefore} → ★${res.starsAfter})`,
-                            ja: `★ 星数突破 (★${res.starsBefore} → ★${res.starsAfter})`,
-                          })}
-                        {res.outcome === 'max_star_gold' &&
-                          pick({
-                            'zh-TW': `🪙 滿 5 星轉化 (+${res.goldConverted.toLocaleString()} G)`,
-                            en: `🪙 MAX ★5 (+${res.goldConverted.toLocaleString()} G)`,
-                            ja: `🪙 ★5変換 (+${res.goldConverted.toLocaleString()} G)`,
-                          })}
+                      <img src={`${baseUrl}${ch.sprites.portrait}`} alt={pick(ch.name)} />
+                      <div className="gacha-pool-card__meta">
+                        <strong>{pick(ch.name)}</strong>
+                        <span>
+                          {owned
+                            ? `${'★'.repeat(st)}${'☆'.repeat(GACHA_MAX_STARS - st)} (+${Math.round(
+                                (bonus.mightMul - 1) * 100,
+                              )}% ATK)`
+                            : pick({ 'zh-TW': '尚未解鎖 (UP 1.5x)', en: 'Locked (1.5x Rate)', ja: '未所持 (UP 1.5x)' })}
+                        </span>
                       </div>
-
-                      <div className="gacha-reveal-card__portrait">
-                        <img
-                          src={`${baseUrl}${char.sprites.portrait}`}
-                          alt={pick(char.name)}
-                        />
-                      </div>
-
-                      <div className="gacha-reveal-card__name">{pick(char.name)}</div>
-
-                      {res.outcome === 'star_up' && (
-                        <div className="gacha-reveal-card__stat-gain">
-                          HP/ATK +{hpGain}% · SPD/AREA +{spdGain}%
-                        </div>
-                      )}
-                      {res.outcome === 'unlocked' && (
-                        <div className="gacha-reveal-card__stat-gain">
-                          {pick(char.epithet)}
-                        </div>
-                      )}
-                      {res.outcome === 'max_star_gold' && (
-                        <div className="gacha-reveal-card__stat-gain">
-                          ★★★★★ MAX
-                        </div>
-                      )}
                     </div>
                   );
                 })}
               </div>
 
-              <div className="gacha-reveal-box__actions">
-                {keys >= (revealState.results.length > 1 ? 10 : 1) && (
-                  <button
-                    type="button"
-                    className="btn-velvet"
-                    onClick={() => handleSummon(revealState.results.length > 1 ? 10 : 1)}
-                  >
-                    <GachaKeyIcon size={15} />{' '}
-                    {revealState.results.length > 1
-                      ? pick({ 'zh-TW': '再十連一次 (10)', en: 'Summon ×10 Again', ja: 'もう一度10連 (10)' })
-                      : pick({ 'zh-TW': '再抽一次 (1)', en: 'Summon ×1 Again', ja: 'もう一度召喚 (1)' })}
-                  </button>
-                )}
+              <div className="gacha-pull-bar">
                 <button
                   type="button"
-                  className="btn-gold"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setRevealState(null);
-                  }}
+                  className="btn-velvet gacha-pull-btn"
+                  disabled={keys < 1}
+                  onClick={() => handlePullCharacter(1)}
+                  data-testid="gacha-pull-1-btn"
                 >
-                  {pick({ 'zh-TW': '確認收下', en: 'Confirm', ja: '受け取る' })}
+                  <GachaKeyIcon size={18} />
+                  <span>
+                    {pick({ 'zh-TW': '單抽 ×1（消耗 1 鑰匙）', en: 'Pull ×1 (1 Key)', ja: '1回ガチャ（鍵×1）' })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-gold gacha-pull-btn gacha-pull-btn--ten"
+                  disabled={keys < 10}
+                  onClick={() => handlePullCharacter(10)}
+                  data-testid="gacha-pull-10-btn"
+                >
+                  <GachaKeyIcon size={18} />
+                  <span>
+                    {pick({ 'zh-TW': '十連轉蛋 ×10（消耗 10 鑰匙）', en: '10× Pull (10 Keys)', ja: '10連ガチャ（鍵×10）' })}
+                  </span>
                 </button>
               </div>
             </div>
+          )}
+
+          {/* BANNER 2: LOBBY BACKGROUND GACHA */}
+          {bannerTab === 'background' && (
+            <div className="gacha-banner-pane" data-testid="gacha-bg-banner">
+              <div className="gacha-bg-grid">
+                {LOBBY_BACKGROUNDS.map((bg) => {
+                  const owned = unlockedBgSet.has(bg.id);
+                  const equipped = equippedBgId === bg.id;
+                  return (
+                    <div
+                      key={bg.id}
+                      className={`gacha-bg-card ${owned ? 'owned' : 'locked'} ${equipped ? 'equipped' : ''}`}
+                    >
+                      <div className="gacha-bg-card__thumb">
+                        <img src={`${baseUrl}${bg.imagePath}`} alt={pick(bg.name)} />
+                        <span className={`gacha-bg-rarity gacha-bg-rarity--${bg.rarity}`}>
+                          {bg.isLive ? 'UR LIVE' : bg.rarity.toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="gacha-bg-card__info">
+                        <strong>{pick(bg.name)}</strong>
+                        <p>{pick(bg.description)}</p>
+                        {owned ? (
+                          <button
+                            type="button"
+                            className={`gacha-bg-equip-btn ${equipped ? 'active' : ''}`}
+                            onClick={() => {
+                              soundEngine.playUiClick();
+                              onEquipLobbyBackground(bg.id);
+                            }}
+                          >
+                            {equipped
+                              ? pick({ 'zh-TW': '✓ 已套用於大廳', en: '✓ Equipped', ja: '✓ 適用中' })
+                              : pick({ 'zh-TW': '套用於大廳', en: 'Equip to Lobby', ja: 'ロビーに適用' })}
+                          </button>
+                        ) : (
+                          <span className="gacha-bg-locked-tag">
+                            🔒 {pick({ 'zh-TW': '未獲得（重複轉金幣）', en: 'Locked', ja: '未獲得' })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="gacha-pull-bar">
+                <button
+                  type="button"
+                  className="btn-velvet gacha-pull-btn"
+                  disabled={keys < 1}
+                  onClick={() => handlePullBackground(1)}
+                  data-testid="gacha-bg-pull-1-btn"
+                >
+                  <GachaKeyIcon size={18} />
+                  <span>
+                    {pick({ 'zh-TW': '背景單抽 ×1（1 鑰匙）', en: 'BG Pull ×1 (1 Key)', ja: '背景1回（鍵×1）' })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-gold gacha-pull-btn gacha-pull-btn--ten"
+                  disabled={keys < 10}
+                  onClick={() => handlePullBackground(10)}
+                  data-testid="gacha-bg-pull-10-btn"
+                >
+                  <GachaKeyIcon size={18} />
+                  <span>
+                    {pick({ 'zh-TW': '背景十連 ×10（10 鑰匙）', en: 'BG 10× Pull (10 Keys)', ja: '背景10連（鍵×10）' })}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* DAILY QUESTS & FREE KEYS BAR */}
+          <div className="gacha-quests-strip">
+            <div className="gacha-quests-head">
+              <strong>
+                🔑 {pick({ 'zh-TW': '免費鑰匙任務（首通關卡 +10 鑰匙 / 每日任務）', en: 'Free Keys & Daily Quests', ja: '無料鍵＆デイリー任務' })}
+              </strong>
+              <span>
+                {pick({ 'zh-TW': '累計轉蛋', en: 'Total Pulls', ja: '累計回数' })}: {totalPulls} ·{' '}
+                {pick({ 'zh-TW': '首通每關', en: 'First Clear', ja: '初回クリア' })} +{GACHA_FIRST_CLEAR_KEYS}🔑
+              </span>
+              {claimableKeysTotal > 0 && (
+                <button
+                  type="button"
+                  className="btn-gold gacha-claim-all-btn"
+                  onClick={() => {
+                    soundEngine.playGold();
+                    onClaimAllDailyQuests();
+                  }}
+                >
+                  {pick({ 'zh-TW': '一鍵領取', en: 'Claim All', ja: '一括受取' })} (+{claimableKeysTotal}🔑)
+                </button>
+              )}
+            </div>
+            <div className="gacha-quests-list">
+              {DAILY_QUEST_DEFS.map((def) => {
+                const prog = dailyQuests.find((q) => q.id === def.id);
+                const cur = prog?.progress ?? 0;
+                const done = cur >= def.target;
+                const claimed = prog?.claimed ?? false;
+                return (
+                  <div key={def.id} className="gacha-quest-row">
+                    <span>
+                      {def.icon} <b>{pick(def.title)}</b> ({cur}/{def.target})
+                    </span>
+                    <button
+                      type="button"
+                      className={done && !claimed ? 'btn-gold gacha-q-btn' : 'btn-velvet gacha-q-btn'}
+                      disabled={!done || claimed}
+                      onClick={() => {
+                        soundEngine.playGold();
+                        onClaimDailyQuest(def.id);
+                      }}
+                    >
+                      {claimed
+                        ? pick({ 'zh-TW': '已領取', en: 'Claimed', ja: '受取済' })
+                        : `+${def.rewardKeys} 🔑`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        )}
+        </div>
       </div>
+
+      {/* 15-SECOND GORGEOUS GACHA SUMMON CUTSCENE WITH SKIP BUTTON */}
+      {pendingReveal && (
+        <div className="gacha-cutscene-overlay" data-testid="gacha-cutscene-overlay">
+          {GACHA_VIDEO_AVAILABLE && !cutsceneVideoError ? (
+            <video
+              className="gacha-cutscene-video"
+              src={`${baseUrl}assets/gacha/gacha_summon_15s.mp4`}
+              autoPlay
+              playsInline
+              onEnded={() => finishCutsceneToReveal(pendingReveal)}
+              onError={() => setCutsceneVideoError(true)}
+            />
+          ) : (
+            <div className="gacha-cutscene-astral" aria-hidden="true">
+              <div className="gacha-astral-nebula" />
+              <div className="gacha-astral-ring gacha-astral-ring--outer" />
+              <div className="gacha-astral-ring gacha-astral-ring--inner" />
+              <div className="gacha-astral-core" />
+              <div className="gacha-astral-meteors">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className="gacha-astral-meteor"
+                    style={
+                      {
+                        '--m-delay': `${(i * 0.45).toFixed(2)}s`,
+                        '--m-top': `${8 + ((i * 19) % 74)}%`,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+              <div className="gacha-cutscene-caption">
+                ✦ {pick({ 'zh-TW': '星界召喚門開啟中…', en: 'OPENING ASTRAL SUMMON GATE…', ja: '星界召喚ゲート展開中…' })}
+              </div>
+            </div>
+          )}
+
+          <div className="gacha-cutscene-hud">
+            <div className="gacha-cutscene-progress">
+              <div
+                className="gacha-cutscene-progress__fill"
+                style={{ width: `${(cutsceneElapsed / CUTSCENE_DURATION_SEC) * 100}%` }}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn-gold gacha-skip-btn"
+              onClick={() => {
+                soundEngine.playUiClick();
+                finishCutsceneToReveal(pendingReveal);
+              }}
+              data-testid="gacha-skip-btn"
+            >
+              ⏭ {pick({ 'zh-TW': 'Skip 略過動畫', en: 'Skip Animation', ja: 'スキップ' })}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PULL REVEAL SHOWCASE (WITH JP SUMMON VOICE FOR HEROES / ONE-CLICK EQUIP FOR BACKGROUNDS) */}
+      {revealState && !pendingReveal && (
+        <div
+          className="gacha-reveal-overlay"
+          data-testid="gacha-reveal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              voicePlayer.stop();
+              setRevealState(null);
+            }
+          }}
+        >
+          <div className="gacha-reveal-panel">
+            <div className="gacha-reveal-head">
+              <h3>
+                ✦{' '}
+                {revealState.kind === 'character'
+                  ? pick({ 'zh-TW': '轉蛋結果・星界少女登場！', en: 'Gacha Summon Results!', ja: 'ガチャ結果・ヒロイン登場！' })
+                  : pick({ 'zh-TW': '轉蛋結果・大廳背景獲得！', en: 'Lobby Background Pull Results!', ja: 'ロビー背景ガチャ結果！' })}
+              </h3>
+              {revealState.totalGoldConverted > 0 && (
+                <span className="gacha-reveal-gold">
+                  🪙 +{revealState.totalGoldConverted.toLocaleString()} G
+                </span>
+              )}
+            </div>
+
+            {revealState.kind === 'character' && activeVoiceQuote && (
+              <div className="gacha-voice-banner" data-testid="gacha-voice-banner">
+                <strong>🎙 {pick(getCharacterById(activeVoiceQuote.charId).name)}</strong>
+                <span className="gacha-voice-banner__ja">{activeVoiceQuote.subtitle.ja}</span>
+                <span className="gacha-voice-banner__loc">{pick(activeVoiceQuote.subtitle)}</span>
+              </div>
+            )}
+
+            <div
+              className={`gacha-reveal-grid ${
+                revealState.results.length === 1 ? 'gacha-reveal-grid--single' : ''
+              }`}
+            >
+              {revealState.kind === 'character'
+                ? revealState.results.map((r, idx) => {
+                    const ch = getCharacterById(r.characterId);
+                    return (
+                      <button
+                        key={`${r.characterId}-${idx}`}
+                        type="button"
+                        className={`gacha-result-card gacha-result-card--${r.outcome}`}
+                        onClick={() => triggerCharacterVoice(r.characterId)}
+                        title={pick({ 'zh-TW': '點擊重播日文召喚語音', en: 'Click to replay JP voice', ja: 'クリックでボイス再生' })}
+                      >
+                        <img src={`${baseUrl}${ch.sprites.portrait}`} alt={pick(ch.name)} />
+                        <strong>{pick(ch.name).split('（')[0]}</strong>
+                        <span className="gacha-result-tag">
+                          {r.outcome === 'unlocked'
+                            ? 'NEW!'
+                            : r.outcome === 'star_up'
+                              ? `★${r.starsBefore} → ★${r.starsAfter}`
+                              : `+${GACHA_MAX_STAR_GOLD_CONVERT} G`}
+                        </span>
+                      </button>
+                    );
+                  })
+                : revealState.results.map((r, idx) => {
+                    const bg = getLobbyBackgroundById(r.backgroundId);
+                    const isEq = equippedBgId === r.backgroundId;
+                    return (
+                      <div
+                        key={`${r.backgroundId}-${idx}`}
+                        className={`gacha-result-card gacha-result-card--bg gacha-result-card--${r.outcome}`}
+                      >
+                        <img src={`${baseUrl}${bg.imagePath}`} alt={pick(bg.name)} />
+                        <strong>{pick(bg.name)}</strong>
+                        <span className="gacha-result-tag">
+                          {r.outcome === 'unlocked'
+                            ? bg.isLive
+                              ? 'NEW LIVE!'
+                              : 'NEW BG!'
+                            : `+${GACHA_BG_DUPE_GOLD} G`}
+                        </span>
+                        <button
+                          type="button"
+                          className="gacha-bg-equip-btn"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            onEquipLobbyBackground(bg.id);
+                          }}
+                        >
+                          {isEq
+                            ? pick({ 'zh-TW': '✓ 已套用', en: '✓ Active', ja: '✓ 適用中' })
+                            : pick({ 'zh-TW': '套用於大廳', en: 'Equip', ja: '適用' })}
+                        </button>
+                      </div>
+                    );
+                  })}
+            </div>
+
+            <div className="gacha-reveal-footer">
+              <button
+                type="button"
+                className="btn-gold"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  voicePlayer.stop();
+                  setRevealState(null);
+                }}
+                data-testid="gacha-reveal-close-btn"
+              >
+                {pick({ 'zh-TW': '確認收下', en: 'Confirm', ja: '確認' })}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

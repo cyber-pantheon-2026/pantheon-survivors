@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BackgroundGachaPullResult,
   CharacterId,
   GachaPullResult,
+  LobbyBackgroundId,
   Locale,
   RunMode,
   RunResult,
@@ -24,12 +26,14 @@ import {
   isCampaignUnlocked,
   isModeUnlocked,
   loadSave,
+  performBackgroundGachaPull,
   performGachaPull,
   persistSave,
   purchaseShopItem,
   purchaseTalent,
   recordRunResult,
   refundAllTalents,
+  setEquippedLobbyBackground,
   syncDailyQuests,
   toggleShopItemEnabled,
 } from './systems/saveManager';
@@ -446,6 +450,30 @@ export const App: React.FC = () => {
     [],
   );
 
+  const handleBackgroundGachaPull = useCallback(
+    (
+      count: 1 | 10,
+    ): { results: BackgroundGachaPullResult[]; totalGoldConverted: number } | null => {
+      const res = performBackgroundGachaPull(saveRef.current, count);
+      if (!res) return null;
+      saveRef.current = res.save;
+      setSave(res.save);
+      return {
+        results: res.results,
+        totalGoldConverted: res.totalGoldConverted,
+      };
+    },
+    [],
+  );
+
+  const handleEquipLobbyBackground = useCallback((bgId: LobbyBackgroundId) => {
+    setSave((prev) => {
+      const next = setEquippedLobbyBackground(prev, bgId);
+      saveRef.current = next;
+      return next;
+    });
+  }, []);
+
   const handleClaimDailyQuest = useCallback((questId: string) => {
     setSave((prev) => claimDailyQuest(prev, questId).save);
   }, []);
@@ -649,6 +677,7 @@ export const App: React.FC = () => {
               hasModalOpen={anyModalOpen}
               onSelectCharacter={handleSelectCharacter}
               onSelectStage={handleSelectStage}
+              onEquipLobbyBackground={handleEquipLobbyBackground}
               onOpenCoop={() => setCoopOpen(true)}
               onOpenGacha={() => setGachaOpen(true)}
               onOpenGuide={() => setGuideOpen(true)}
@@ -726,6 +755,8 @@ export const App: React.FC = () => {
           <GachaModal
             save={save}
             onPull={handleGachaPull}
+            onPullBackground={handleBackgroundGachaPull}
+            onEquipLobbyBackground={handleEquipLobbyBackground}
             onClaimDailyQuest={handleClaimDailyQuest}
             onClaimAllDailyQuests={handleClaimAllDailyQuests}
             onClose={() => setGachaOpen(false)}

@@ -90,12 +90,12 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === '1' || key === 'e') {
+      if (key === '1' || key === 'z') {
         e.preventDefault();
         soundEngine.unlock();
         soundEngine.playUiClick();
         onResolve('equip');
-      } else if (key === '2' || key === 's') {
+      } else if (key === '2' || key === 'x' || key === 'c') {
         e.preventDefault();
         soundEngine.unlock();
         soundEngine.playUiClick();
@@ -447,7 +447,7 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
               onResolve('equip');
             }}
           >
-            <span className="boss-loot-action-btn__keys">1 / E</span>
+            <span className="boss-loot-action-btn__keys">Z / 1</span>
             <span>
               ⚔{' '}
               {equipped
@@ -473,7 +473,7 @@ export const BossLootModal: React.FC<BossLootModalProps> = ({ offer, onResolve }
               onResolve('sell');
             }}
           >
-            <span className="boss-loot-action-btn__keys">2 / S</span>
+            <span className="boss-loot-action-btn__keys">X / C / 2</span>
             <span>
               🪙{' '}
               {pick({

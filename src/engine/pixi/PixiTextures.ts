@@ -16,7 +16,11 @@ import type {
   StageTheme,
 } from '../../types/game';
 import { getSprite8Image, isSprite8Ready, type Dir8 } from '../../data/sprites8';
-import { getEvolutionSpritePath } from '../../data/evolutions';
+import {
+  getEvoSpriteSheetImage,
+  isEvoSpriteSheetReady,
+  sliceEvoSheetFrame,
+} from '../../data/evoSprites8';
 import {
   CHEST_TIER_COLOR,
   drawEnemyBody,
@@ -453,44 +457,42 @@ export class PixiTextureBank {
   }
 
   // ------------------------------------------------------------------ Player
-  getPlayerTextures(p: PlayerRenderState, dir: Dir8): BakedPlayerTexture | null {
-    // Evolved Stage I (Lv.20 Teen) / Stage II (Lv.40 Adult) custom RGBA hero art
+  getPlayerTextures(
+    p: PlayerRenderState,
+    dir: Dir8,
+    walkFrame = 0,
+  ): BakedPlayerTexture | null {
+    // 3-Stage 8-Direction 4-Frame Animated Evolution Spritesheets (`assets/sprites/evo/<id>_stage{0,1,2}.png`)
     const evoStage = p.evolutionStage ?? 0;
-    if (evoStage >= 1) {
-      const evoPath = getEvolutionSpritePath(p.character.id, evoStage);
-      if (evoPath) {
-        const evoKey = `evo|${p.character.id}|${evoStage}`;
-        const evoHit = this.playerCache.get(evoKey);
-        if (evoHit) return evoHit;
+    const frameCol = ((Math.floor(walkFrame) % 4) + 4) % 4;
+    const evoSheet = getEvoSpriteSheetImage(p.character.id, evoStage);
+    if (isEvoSpriteSheetReady(evoSheet)) {
+      const evoKey = `evo8|${p.character.id}|${evoStage}|${dir}|${frameCol}`;
+      const evoHit = this.playerCache.get(evoKey);
+      if (evoHit) return evoHit;
 
-        let evoImg = this.evoHeroImages.get(evoPath);
-        if (!evoImg) {
-          evoImg = this.loadImg(`${this.baseUrl}${evoPath}`);
-          this.evoHeroImages.set(evoPath, evoImg);
-        }
-        if (evoImg.complete && evoImg.naturalWidth > 0 && evoImg.naturalHeight > 0) {
-          const drawH = evoStage === 2 ? 98 : 90;
-          const drawW = drawH * (evoImg.naturalWidth / evoImg.naturalHeight);
-          const srcPerScreen = evoImg.naturalHeight / drawH;
-          const { canvas: outlined, pad } = getOutlined(evoImg, 1.5 * srcPerScreen, OUTLINE_COLOR);
-          const sil = getSilhouette(evoImg, '#ffffff');
-          const padS = pad / srcPerScreen;
-          const entry: BakedPlayerTexture = {
-            texture: this.fromCanvas(outlined),
-            flashTexture: this.fromCanvas(sil),
-            outW: drawW + padS * 2,
-            outH: drawH + padS * 2,
-            rawW: drawW,
-            rawH: drawH,
-            padS,
-            isDir8: false,
-          };
-          this.playerCache.set(evoKey, entry);
-          return entry;
-        }
-      }
+      const cellCanvas = sliceEvoSheetFrame(evoSheet, dir, frameCol);
+      const drawH = evoStage === 2 ? 102 : evoStage === 1 ? 94 : DIR8_DRAW_H;
+      const drawW = drawH * (cellCanvas.width / Math.max(1, cellCanvas.height));
+      const srcPerScreen = cellCanvas.height / drawH;
+      const { canvas: outlined, pad } = getOutlined(cellCanvas, 1.4 * srcPerScreen, OUTLINE_COLOR);
+      const sil = getSilhouette(cellCanvas, '#ffffff');
+      const padS = pad / srcPerScreen;
+      const entry: BakedPlayerTexture = {
+        texture: this.fromCanvas(outlined),
+        flashTexture: this.fromCanvas(sil),
+        outW: drawW + padS * 2,
+        outH: drawH + padS * 2,
+        rawW: drawW,
+        rawH: drawH,
+        padS,
+        isDir8: true,
+      };
+      this.playerCache.set(evoKey, entry);
+      return entry;
     }
 
+    // Fallback: existing 8-direction per-file sprites (`sprites/<id>/<dir>.webp`) so evolved heroes NEVER freeze to 1 direction!
     const dirImg = getSprite8Image(p.character.id, dir);
     if (isSprite8Ready(dirImg)) {
       const key = `dir8|${p.character.id}|${dir}`;
