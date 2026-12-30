@@ -36,5 +36,13 @@
         "ja": "星河の神殿聖域（ライブ）"
       }
     }
-  ]
+  ],
+  "title_background": {
+    "video": "./assets/title/title_bg_live.mp4",
+    "poster": "./assets/title/title_bg_poster.jpg",
+    "duration_sec": 4.96,
+    "size_mb": 1.05,
+    "loop": true,
+    "muted": true
+  }
 }

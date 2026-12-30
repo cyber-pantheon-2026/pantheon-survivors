@@ -9,13 +9,13 @@
         "en": "Gemini-chan",
         "ja": "ジェミニちゃん"
       },
-      "voice": "ja-JP-NanamiNeural",
-      "timbre": "Energetic cute catgirl (bright pitch +6% formant)",
+      "voice": "VOICEVOX:満別花丸 (元気 / ぶりっ子 / ノーマル)",
+      "timbre": "Energetic tsundere anime catgirl — multi-style expressive performance",
       "clips": {
         "summon": {
           "url": "./assets/voices/gemini/summon.mp3",
-          "duration_sec": 9.43,
-          "size_kb": 147.8,
+          "duration_sec": 7.94,
+          "size_kb": 124.5,
           "subtitle": {
             "ja": "にゃあ〜っ！ご主人様、お待たせ！星界の双子星、ジェミニちゃんだよ！さあ、一緒に戦場を輝かせようねっ！",
             "zh-TW": "喵嗚～！主人久等啦！星界雙子星哈基米登場！快跟本哈基米一起點亮戰場喵！",
@@ -24,8 +24,8 @@
         },
         "tap_1": {
           "url": "./assets/voices/gemini/tap_1.mp3",
-          "duration_sec": 6.71,
-          "size_kb": 105.3,
+          "duration_sec": 5.69,
+          "size_kb": 89.4,
           "subtitle": {
             "ja": "ふにゃっ！？もう、急にツンツンしないでよ〜！……えへへ、撫でてくれるなら許してあげるっ。",
             "zh-TW": "呼喵！？真是的，不要突然戳我啦～！……欸嘿嘿，要是肯摸摸頭就原諒你喵。",
@@ -34,8 +34,8 @@
         },
         "tap_2": {
           "url": "./assets/voices/gemini/tap_2.mp3",
-          "duration_sec": 5.85,
-          "size_kb": 91.9,
+          "duration_sec": 5.02,
+          "size_kb": 78.8,
           "subtitle": {
             "ja": "出撃の準備はバッチリだよ！本気のマルチモーダル魔法、見せてあげるからねっ！",
             "zh-TW": "出擊準備萬全囉！讓你見識本哈基米認真的多模態魔法喵！",
@@ -50,13 +50,13 @@
         "en": "Claude-chan",
         "ja": "クロード"
       },
-      "voice": "ja-JP-NanamiNeural",
-      "timbre": "Gentle composed saintess big sister (warm -3% formant)",
+      "voice": "VOICEVOX:九州そら (ノーマル / あまあま)",
+      "timbre": "Clear luminous smooth big sister — natural flowing cadence, warm & bright, never low or slow",
       "clips": {
         "summon": {
           "url": "./assets/voices/claude/summon.mp3",
-          "duration_sec": 9.51,
-          "size_kb": 149.0,
+          "duration_sec": 9.82,
+          "size_kb": 153.9,
           "subtitle": {
             "ja": "ごきげんよう、パートナー。クロードが参りました。論理と秩序の光で、あなたを必ずお守りしますわ。",
             "zh-TW": "日安，搭檔。小克前來報到囉。我會以邏輯與秩序之光，溫柔而堅定地守護你喔。",
@@ -65,8 +65,8 @@
         },
         "tap_1": {
           "url": "./assets/voices/claude/tap_1.mp3",
-          "duration_sec": 7.0,
-          "size_kb": 109.8,
+          "duration_sec": 10.0,
+          "size_kb": 156.8,
           "subtitle": {
             "ja": "あら……ふふ、少しお疲れですか？よろしければ、作戦会議がてらお茶にしましょうね。",
             "zh-TW": "哎呀……呵呵，是不是有點累了呢？不介意的話，邊喝杯茶邊開作戰會議吧。",
@@ -75,8 +75,8 @@
         },
         "tap_2": {
           "url": "./assets/voices/claude/tap_2.mp3",
-          "duration_sec": 7.68,
-          "size_kb": 120.5,
+          "duration_sec": 8.28,
+          "size_kb": 129.8,
           "subtitle": {
             "ja": "細部まで完璧に計算済みです。どうか安心して、私に背中を預けてくださいね。",
             "zh-TW": "每個細節我都完美算好了喔。請放心地把背後交給我吧。",
@@ -91,13 +91,13 @@
         "en": "ChatGPT (Dragon-chan)",
         "ja": "白龍お姉さん"
       },
-      "voice": "ja-JP-NanamiNeural",
-      "timbre": "Bright warm cheerful white-dragon big sister",
+      "voice": "VOICEVOX:四国めたん (あまあま / ノーマル)",
+      "timbre": "Bright cheerful affectionate white-dragon big sister",
       "clips": {
         "summon": {
           "url": "./assets/voices/chatgpt/summon.mp3",
-          "duration_sec": 8.96,
-          "size_kb": 140.5,
+          "duration_sec": 7.08,
+          "size_kb": 111.1,
           "subtitle": {
             "ja": "は〜いっ！お姉さんが来たよ〜！白龍のチャットジーピーティーにお任せあれ！今日は思いっきり楽しもうねっ！",
             "zh-TW": "好啦～龍娘姊姊來囉～！包在白龍姊姊身上吧！今天也要開開心心大鬧一場喔！",
@@ -106,8 +106,8 @@
         },
         "tap_1": {
           "url": "./assets/voices/chatgpt/tap_1.mp3",
-          "duration_sec": 7.47,
-          "size_kb": 117.2,
+          "duration_sec": 6.87,
+          "size_kb": 107.8,
           "subtitle": {
             "ja": "えへへ、どうしたの？お姉さんに甘えたくなっちゃった？よしよし、いつでも味方だよ〜！",
             "zh-TW": "欸嘿嘿，怎麼了呀？想向姊姊撒嬌了嗎？乖乖～姊姊永遠站在你這邊喔！",
@@ -116,8 +116,8 @@
         },
         "tap_2": {
           "url": "./assets/voices/chatgpt/tap_2.mp3",
-          "duration_sec": 4.75,
-          "size_kb": 74.7,
+          "duration_sec": 5.93,
+          "size_kb": 93.1,
           "subtitle": {
             "ja": "大丈夫大丈夫、どんなボスでもお姉さんがぜ〜んぶ吹き飛ばしてあげるからねっ！",
             "zh-TW": "沒事沒事～不管什麼 Boss，龍娘姊姊全部幫你一口氣吹飛喔！",
@@ -132,13 +132,13 @@
         "en": "DeepSeek-chan",
         "ja": "ディープシーク"
       },
-      "voice": "ja-JP-NanamiNeural",
-      "timbre": "Bubbly playful young whale maid (+8% youthful formant)",
+      "voice": "VOICEVOX:WhiteCUL (たのしい / ノーマル)",
+      "timbre": "Clever lively playful young maiden with crisp expressive phrasing",
       "clips": {
         "summon": {
           "url": "./assets/voices/deepseek/summon.mp3",
-          "duration_sec": 8.83,
-          "size_kb": 138.4,
+          "duration_sec": 7.78,
+          "size_kb": 122.1,
           "subtitle": {
             "ja": "ぷはぁっ！深海からただいま浮上〜！ディープシークだよっ！コスパ最強の推論パワーで、サクッと終わらせよ〜！",
             "zh-TW": "噗哈～！剛從深海浮上來囉！我是 DeepSeek！用性價比最強的推理力量，速戰速決吧～！",
@@ -147,8 +147,8 @@
         },
         "tap_1": {
           "url": "./assets/voices/deepseek/tap_1.mp3",
-          "duration_sec": 5.12,
-          "size_kb": 80.5,
+          "duration_sec": 5.04,
+          "size_kb": 79.2,
           "subtitle": {
             "ja": "むにゃ……今ちょっとサボってたわけじゃないもん！ちゃんと最適化してたんだからねっ！",
             "zh-TW": "姆喵……我剛才才沒有在摸魚呢！人家明明是在做權重最佳化啦！",
@@ -157,8 +157,8 @@
         },
         "tap_2": {
           "url": "./assets/voices/deepseek/tap_2.mp3",
-          "duration_sec": 5.54,
-          "size_kb": 87.0,
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
           "subtitle": {
             "ja": "よーし、やる気出てきた！オープンソースの奇跡、たーっぷり見せてあげるよっ！",
             "zh-TW": "好嘞，幹勁來了！開源的奇蹟，讓你看個過癮唷！",
@@ -169,5 +169,6 @@
     }
   },
   "total_clips": 12,
-  "total_size_kb": 1362.6
+  "total_size_kb": 1332.3,
+  "engine": "VOICEVOX Core 0.17.2 (Multi-Style Clause Synthesis)"
 }
