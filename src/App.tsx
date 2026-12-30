@@ -135,6 +135,10 @@ export const App: React.FC = () => {
   const [lobbyBgUrl, setLobbyBgUrl] = useState<string | null>(null);
   const [lobbyBgLoaded, setLobbyBgLoaded] = useState<boolean>(false);
   const [lobbyBgHidden, setLobbyBgHidden] = useState<boolean>(false);
+  const [titleVideoUrl, setTitleVideoUrl] = useState<string | null>(null);
+  const [titleVideoReady, setTitleVideoReady] = useState<boolean>(false);
+  const [titleVideoFailed, setTitleVideoFailed] = useState<boolean>(false);
+  const titleVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const account = useMemo(() => getAccountProgress(save), [save]);
   const gachaKeys = useMemo(() => getGachaKeys(save), [save]);
@@ -252,7 +256,7 @@ export const App: React.FC = () => {
         if (!res.ok || cancelled) return;
         const text = await res.text();
         if (!text.trim().startsWith('{')) return;
-        const parsed = JSON.parse(text) as { lobbyBg?: string | null };
+        const parsed = JSON.parse(text) as { lobbyBg?: string | null; titleVideo?: string | null };
         if (cancelled) return;
         if (typeof parsed.lobbyBg === 'string' && parsed.lobbyBg.trim().length > 0) {
           setLobbyBgLoaded(false);
@@ -260,6 +264,13 @@ export const App: React.FC = () => {
           setLobbyBgUrl(resolveAssetPath(baseUrl, parsed.lobbyBg.trim()));
         } else {
           setLobbyBgUrl(null);
+        }
+        if (typeof parsed.titleVideo === 'string' && parsed.titleVideo.trim().length > 0) {
+          setTitleVideoReady(false);
+          setTitleVideoFailed(false);
+          setTitleVideoUrl(resolveAssetPath(baseUrl, parsed.titleVideo.trim()));
+        } else {
+          setTitleVideoUrl(null);
         }
       })
       .catch(() => {
@@ -270,6 +281,16 @@ export const App: React.FC = () => {
       cancelled = true;
     };
   }, []);
+
+  // Ensure Title Screen seamless loop video reliably autoplays muted across Chromium/React
+  useEffect(() => {
+    if (screen !== 'menu' || !titleVideoUrl || titleVideoFailed) return;
+    const vid = titleVideoRef.current;
+    if (!vid) return;
+    vid.muted = true;
+    vid.defaultMuted = true;
+    void vid.play().catch(() => {});
+  }, [screen, titleVideoUrl, titleVideoFailed]);
 
   // Sync audio & BGM engines with persisted settings
   useEffect(() => {
@@ -625,6 +646,29 @@ export const App: React.FC = () => {
                 decoding="async"
                 onLoad={() => setLobbyBgLoaded(true)}
                 onError={() => setLobbyBgHidden(true)}
+              />
+            )}
+            {screen === 'menu' && titleVideoUrl && !titleVideoFailed && !reduceEffects && (
+              <video
+                ref={titleVideoRef}
+                className={`lobby-bg-layer__img ${
+                  titleVideoReady ? 'lobby-bg-layer__img--ready' : ''
+                }`}
+                src={titleVideoUrl}
+                poster={lobbyBgUrl ?? undefined}
+                autoPlay
+                loop
+                muted
+                playsInline
+                data-testid="title-bg-live-video"
+                onCanPlay={(e) => {
+                  setTitleVideoReady(true);
+                  e.currentTarget.muted = true;
+                  if (e.currentTarget.paused) {
+                    void e.currentTarget.play().catch(() => {});
+                  }
+                }}
+                onError={() => setTitleVideoFailed(true)}
               />
             )}
             <div className="lobby-bg-layer__vignette" />

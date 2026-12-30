@@ -3,6 +3,7 @@ import type {
   CharacterDef,
   CharacterId,
   LobbyBackgroundId,
+  LocalizedText,
   RunMode,
   SaveData,
   StageId,
@@ -229,14 +230,54 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const [showRadar, setShowRadar] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
-  // Interactive center heroine transparent VP9 Alpha video state + tap sparkles + auto-idle JP voice
+  // Interactive center heroine transparent VP9 Alpha video state + tap sparkles + cinematic subtitle + auto-idle JP voice
   const [heroVideoManifest, setHeroVideoManifest] = useState<HeroVideoManifest | null>(null);
   const [heroAnimMode, setHeroAnimMode] = useState<'idle' | 'click'>('idle');
   const [heroVideoError, setHeroVideoError] = useState(false);
   const [tapFxSeq, setTapFxSeq] = useState(0);
   const [lastInteractionSeq, setLastInteractionSeq] = useState(0);
+  const [cinemaSubtitle, setCinemaSubtitle] = useState<{
+    subtitle: LocalizedText;
+    seq: number;
+    leaving: boolean;
+  } | null>(null);
   const idleVideoRef = useRef<HTMLVideoElement | null>(null);
   const clickVideoRef = useRef<HTMLVideoElement | null>(null);
+  const subtitleFadeTimerRef = useRef<number | null>(null);
+  const subtitleClearTimerRef = useRef<number | null>(null);
+
+  const clearCinemaSubtitle = useCallback(() => {
+    if (subtitleFadeTimerRef.current !== null) {
+      window.clearTimeout(subtitleFadeTimerRef.current);
+      subtitleFadeTimerRef.current = null;
+    }
+    if (subtitleClearTimerRef.current !== null) {
+      window.clearTimeout(subtitleClearTimerRef.current);
+      subtitleClearTimerRef.current = null;
+    }
+    setCinemaSubtitle(null);
+  }, []);
+
+  const showCinemaSubtitle = useCallback(
+    (subtitle: LocalizedText, durationMs: number) => {
+      if (subtitleFadeTimerRef.current !== null) {
+        window.clearTimeout(subtitleFadeTimerRef.current);
+      }
+      if (subtitleClearTimerRef.current !== null) {
+        window.clearTimeout(subtitleClearTimerRef.current);
+      }
+      const seq = Date.now() + Math.random();
+      setCinemaSubtitle({ subtitle, seq, leaving: false });
+      const fadeStartMs = Math.max(1800, durationMs - 480);
+      subtitleFadeTimerRef.current = window.setTimeout(() => {
+        setCinemaSubtitle((prev) => (prev?.seq === seq ? { ...prev, leaving: true } : prev));
+      }, fadeStartMs);
+      subtitleClearTimerRef.current = window.setTimeout(() => {
+        setCinemaSubtitle((prev) => (prev?.seq === seq ? null : prev));
+      }, durationMs);
+    },
+    [],
+  );
 
   // Preload voice manifest & hero transparent video manifest once on Lobby entry
   useEffect(() => {
@@ -253,8 +294,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     return () => {
       active = false;
       voicePlayer.stop();
+      clearCinemaSubtitle();
     };
-  }, [baseUrl]);
+  }, [baseUrl, clearCinemaSubtitle]);
 
   useEffect(() => {
     setInspectedPlayableId(selectedCharacterId);
@@ -288,13 +330,21 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     setVideoFailed(false);
   }, [equippedBgId]);
 
-  // Reset hero VP9 Alpha animation state whenever the inspected character changes
+  // Reset hero VP9 Alpha animation state & subtitle whenever the inspected character changes
   useEffect(() => {
     setHeroAnimMode('idle');
     setHeroVideoError(false);
-  }, [inspectedChar.id]);
+    clearCinemaSubtitle();
+  }, [inspectedChar.id, clearCinemaSubtitle]);
 
-  // Random auto-idle JP voice every 10–20 seconds (audio only, no bottom speech bubble)
+  // Clear subtitle cleanly when a modal opens over the lobby
+  useEffect(() => {
+    if (hasModalOpen) {
+      clearCinemaSubtitle();
+    }
+  }, [hasModalOpen, clearCinemaSubtitle]);
+
+  // Random auto-idle JP voice every 10–20 seconds + minimal cinematic subtitle
   useEffect(() => {
     if (hasModalOpen || isInspectedUpcoming || !isInspectedUnlocked) return undefined;
     let cancelled = false;
@@ -304,11 +354,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       const delayMs = 10000 + Math.floor(Math.random() * 10000);
       timerId = window.setTimeout(() => {
         if (cancelled) return;
-        voicePlayer.playNextTap(
+        const { subtitle, durationMs } = voicePlayer.playNextTap(
           inspectedChar.id,
           save.settings.volume ?? 0.85,
           save.settings.muted ?? false,
         );
+        showCinemaSubtitle(subtitle, durationMs);
         scheduleNextVoice();
       }, delayMs);
     };
@@ -326,6 +377,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     lastInteractionSeq,
     save.settings.volume,
     save.settings.muted,
+    showCinemaSubtitle,
   ]);
 
   // Keyboard shortcuts
@@ -426,11 +478,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     soundEngine.playUiClick();
     setTapFxSeq((n) => n + 1);
     setLastInteractionSeq((n) => n + 1);
-    voicePlayer.playNextTap(
+    const { subtitle, durationMs } = voicePlayer.playNextTap(
       inspectedChar.id,
       save.settings.volume ?? 0.85,
       save.settings.muted ?? false,
     );
+    showCinemaSubtitle(subtitle, durationMs);
     if (useHeroVideo && clickVideoRef.current) {
       const vid = clickVideoRef.current;
       try {
@@ -451,6 +504,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     isInspectedUnlocked,
     save.settings.muted,
     save.settings.volume,
+    showCinemaSubtitle,
     useHeroVideo,
   ]);
 
@@ -604,6 +658,23 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             <span className="lobby-hero-upcoming__icon">{inspectedUpcoming.icon}</span>
             <strong>{inspectedUpcoming.codename}</strong>
             <span>{pick(inspectedUpcoming.silhouetteLabel)}</span>
+          </div>
+        )}
+
+        {/* CINEMATIC MINIMAL FRAMELESS VOICE SUBTITLE */}
+        {cinemaSubtitle && !isInspectedUpcoming && (
+          <div
+            key={cinemaSubtitle.seq}
+            className={`lobby-cinema-subtitle ${
+              cinemaSubtitle.leaving ? 'lobby-cinema-subtitle--leaving' : ''
+            }`}
+            data-testid="lobby-cinema-subtitle"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="lobby-cinema-subtitle__text">
+              {pick(cinemaSubtitle.subtitle)}
+            </span>
           </div>
         )}
       </div>

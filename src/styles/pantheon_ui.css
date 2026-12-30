@@ -9639,9 +9639,9 @@ input[type='range']::-moz-range-thumb {
 
 .lobby-hero-pedestal {
   position: absolute;
-  bottom: 22px;
-  width: min(42vw, 440px);
-  height: 76px;
+  bottom: calc(5.5vh + 10px);
+  width: min(38vw, 390px);
+  height: 68px;
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
@@ -9658,9 +9658,10 @@ input[type='range']::-moz-range-thumb {
   border: none;
   background: transparent;
   padding: 0;
+  margin-bottom: 5.5vh;
   cursor: pointer;
-  height: min(79vh, 720px);
-  max-width: min(44vw, 520px);
+  height: min(66vh, 620px);
+  max-width: min(40vw, 460px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -9784,6 +9785,56 @@ input[type='range']::-moz-range-thumb {
 
 .lobby-hero-upcoming__icon {
   font-size: 56px;
+}
+
+/* CINEMATIC FRAMELESS MINIMAL VOICE SUBTITLE (NO HEAVY BOX) */
+.lobby-cinema-subtitle {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, 50vw);
+  padding: 8px 24px;
+  text-align: center;
+  pointer-events: none;
+  border: none;
+  background: radial-gradient(
+    ellipse 74% 85% at 50% 54%,
+    rgba(8, 5, 18, 0.46) 0%,
+    rgba(8, 5, 18, 0.18) 54%,
+    transparent 82%
+  );
+  animation: lobbyCinemaSubIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition: opacity 460ms ease, transform 460ms ease;
+}
+
+.lobby-cinema-subtitle--leaving {
+  opacity: 0 !important;
+  transform: translate(-50%, 4px);
+}
+
+.lobby-cinema-subtitle__text {
+  display: inline;
+  font-size: clamp(13px, 1.05vw, 15.5px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  color: #fffaf0;
+  text-shadow:
+    0 1px 3px rgba(4, 2, 12, 0.96),
+    0 2px 10px rgba(4, 2, 12, 0.88),
+    0 0 18px color-mix(in srgb, var(--lobby-glow, #fbbf24) 36%, rgba(8, 5, 18, 0.8));
+}
+
+@keyframes lobbyCinemaSubIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 /* TOP FLOATING HEADER */
@@ -10863,8 +10914,20 @@ input[type='range']::-moz-range-thumb {
     min-height: 290px;
   }
   .lobby-hero-tap-target {
-    height: 100%;
+    height: 90%;
     max-width: 82vw;
+    margin-bottom: 22px;
+  }
+  .lobby-hero-pedestal {
+    bottom: 18px;
+  }
+  .lobby-cinema-subtitle {
+    width: calc(100vw - 32px);
+    bottom: 4px;
+    padding: 5px 12px;
+  }
+  .lobby-cinema-subtitle__text {
+    font-size: 12.5px;
   }
   .lobby-float-panel {
     position: relative;
