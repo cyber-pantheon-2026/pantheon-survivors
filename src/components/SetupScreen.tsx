@@ -3,7 +3,6 @@ import type {
   CharacterDef,
   CharacterId,
   LobbyBackgroundId,
-  LocalizedText,
   RunMode,
   SaveData,
   StageId,
@@ -59,6 +58,46 @@ export interface SetupScreenProps {
 }
 
 type RosterFilter = 'all' | 'owned' | 'locked';
+
+const STAGE_BANNER_IMAGES: Record<StageId, string> = {
+  stage_1_twilight_cathedral: 'assets/stages/stage_1_twilight_cathedral.webp',
+  stage_2_neon_arcade: 'assets/stages/stage_2_neon_arcade.webp',
+  stage_3_abyssal_trench: 'assets/stages/stage_3_abyssal_trench.webp',
+  stage_4_lunar_ark: 'assets/stages/stage_4_lunar_ark.webp',
+  stage_5_pantheon_throne: 'assets/stages/stage_5_pantheon_throne.webp',
+  endless_astral_rift: 'assets/stages/endless_astral_rift.webp',
+};
+
+interface HeroVideoManifest {
+  available?: string[];
+  heroes?: Record<string, { idle?: string; click?: string }>;
+}
+
+interface HeroVideoPair {
+  idle: string;
+  click: string;
+}
+
+function resolveHeroVideos(
+  manifest: HeroVideoManifest | null,
+  charId: CharacterId,
+): HeroVideoPair | null {
+  if (!manifest) return null;
+  const entry = manifest.heroes?.[charId];
+  if (entry?.idle && entry?.click) {
+    return {
+      idle: entry.idle.replace(/^\.\//, ''),
+      click: entry.click.replace(/^\.\//, ''),
+    };
+  }
+  if (Array.isArray(manifest.available) && manifest.available.includes(charId)) {
+    return {
+      idle: `assets/lobby/heroes/${charId}_idle.webm`,
+      click: `assets/lobby/heroes/${charId}_click.webm`,
+    };
+  }
+  return null;
+}
 
 interface RadarAxis {
   key: string;
@@ -190,24 +229,32 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const [showRadar, setShowRadar] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
-  // Interactive center heroine tap bounce + JP voice dialogue bubble
-  const [tapBounceSeq, setTapBounceSeq] = useState(0);
-  const [speechBubble, setSpeechBubble] = useState<{
-    subtitle: LocalizedText;
-    seq: number;
-  } | null>(null);
-  const speechTimerRef = useRef<number | null>(null);
+  // Interactive center heroine transparent VP9 Alpha video state + tap sparkles + auto-idle JP voice
+  const [heroVideoManifest, setHeroVideoManifest] = useState<HeroVideoManifest | null>(null);
+  const [heroAnimMode, setHeroAnimMode] = useState<'idle' | 'click'>('idle');
+  const [heroVideoError, setHeroVideoError] = useState(false);
+  const [tapFxSeq, setTapFxSeq] = useState(0);
+  const [lastInteractionSeq, setLastInteractionSeq] = useState(0);
+  const idleVideoRef = useRef<HTMLVideoElement | null>(null);
+  const clickVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Preload voice manifest once on Lobby entry
+  // Preload voice manifest & hero transparent video manifest once on Lobby entry
   useEffect(() => {
     void voicePlayer.ensureManifest();
+    let active = true;
+    fetch(`${baseUrl}assets/lobby/heroes/manifest.json`)
+      .then((res) => (res.ok ? (res.json() as Promise<HeroVideoManifest>) : null))
+      .then((data) => {
+        if (active && data) setHeroVideoManifest(data);
+      })
+      .catch(() => {
+        // Graceful fallback to static portrait when hero manifest is absent
+      });
     return () => {
+      active = false;
       voicePlayer.stop();
-      if (speechTimerRef.current !== null) {
-        window.clearTimeout(speechTimerRef.current);
-      }
     };
-  }, []);
+  }, [baseUrl]);
 
   useEffect(() => {
     setInspectedPlayableId(selectedCharacterId);
@@ -240,6 +287,46 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   useEffect(() => {
     setVideoFailed(false);
   }, [equippedBgId]);
+
+  // Reset hero VP9 Alpha animation state whenever the inspected character changes
+  useEffect(() => {
+    setHeroAnimMode('idle');
+    setHeroVideoError(false);
+  }, [inspectedChar.id]);
+
+  // Random auto-idle JP voice every 10–20 seconds (audio only, no bottom speech bubble)
+  useEffect(() => {
+    if (hasModalOpen || isInspectedUpcoming || !isInspectedUnlocked) return undefined;
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleNextVoice = () => {
+      const delayMs = 10000 + Math.floor(Math.random() * 10000);
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        voicePlayer.playNextTap(
+          inspectedChar.id,
+          save.settings.volume ?? 0.85,
+          save.settings.muted ?? false,
+        );
+        scheduleNextVoice();
+      }, delayMs);
+    };
+
+    scheduleNextVoice();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [
+    hasModalOpen,
+    isInspectedUpcoming,
+    isInspectedUnlocked,
+    inspectedChar.id,
+    lastInteractionSeq,
+    save.settings.volume,
+    save.settings.muted,
+  ]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -311,32 +398,48 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     ? inspectedUpcoming.accentColor
     : inspectedChar.palette.glow;
 
+  const heroVideos = useMemo(
+    () => resolveHeroVideos(heroVideoManifest, inspectedChar.id),
+    [heroVideoManifest, inspectedChar.id],
+  );
+  const useHeroVideo = Boolean(heroVideos && !heroVideoError && isInspectedUnlocked);
+
   const handleTapHeroine = useCallback(() => {
     if (!isInspectedUnlocked) return;
     soundEngine.unlock();
     soundEngine.playUiClick();
-    setTapBounceSeq((n) => n + 1);
-    const { subtitle, durationMs } = voicePlayer.playNextTap(
+    setTapFxSeq((n) => n + 1);
+    setLastInteractionSeq((n) => n + 1);
+    voicePlayer.playNextTap(
       inspectedChar.id,
       save.settings.volume ?? 0.85,
       save.settings.muted ?? false,
     );
-    const nextSeq = Date.now();
-    setSpeechBubble({ subtitle, seq: nextSeq });
-    if (speechTimerRef.current !== null) {
-      window.clearTimeout(speechTimerRef.current);
+    if (useHeroVideo && clickVideoRef.current) {
+      const vid = clickVideoRef.current;
+      setHeroAnimMode('click');
+      try {
+        vid.currentTime = 0;
+        void vid.play().catch(() => {
+          setHeroAnimMode('idle');
+        });
+      } catch {
+        setHeroAnimMode('idle');
+      }
     }
-    speechTimerRef.current = window.setTimeout(() => {
-      setSpeechBubble((prev) => (prev?.seq === nextSeq ? null : prev));
-    }, durationMs);
-  }, [inspectedChar.id, isInspectedUnlocked, save.settings.muted, save.settings.volume]);
+  }, [
+    inspectedChar.id,
+    isInspectedUnlocked,
+    save.settings.muted,
+    save.settings.volume,
+    useHeroVideo,
+  ]);
 
   const handleClickPlayable = (char: CharacterDef) => {
     soundEngine.unlock();
     soundEngine.playUiClick();
     setInspectedUpcoming(null);
     setInspectedPlayableId(char.id);
-    setSpeechBubble(null);
     if (unlockedSet.has(char.id)) {
       onSelectCharacter(char.id);
     }
@@ -346,7 +449,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     soundEngine.unlock();
     soundEngine.playUiClick();
     setInspectedUpcoming(teaser);
-    setSpeechBubble(null);
   };
 
   const filteredPlayables = useMemo(() => {
@@ -400,7 +502,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       </div>
 
       {/* 2. DEAD-CENTER FULL-HEIGHT INTERACTIVE HEROINE SPOTLIGHT */}
-      <div className="lobby-center-stage" data-testid="lobby-hero-stage">
+      <div
+        className="lobby-center-stage"
+        data-testid="lobby-hero-stage"
+        data-hero-anim-mode={useHeroVideo ? heroAnimMode : 'portrait'}
+        data-auto-voice-armed={
+          !hasModalOpen && !isInspectedUpcoming && isInspectedUnlocked ? 'true' : 'false'
+        }
+      >
         <div className="lobby-hero-pedestal" aria-hidden="true" />
 
         {!isInspectedUpcoming ? (
@@ -415,25 +524,47 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               ja: `${pick(inspectedChar.name)}をタップしてボイス再生`,
             })}
           >
-            <img
-              key={`${inspectedChar.id}-${tapBounceSeq}`}
-              src={`${baseUrl}${inspectedChar.sprites.portrait}`}
-              alt={isInspectedUnlocked ? pick(inspectedChar.name) : 'Locked Heroine'}
-              className={`lobby-hero-portrait ${tapBounceSeq > 0 ? 'lobby-hero-portrait--bounce' : ''}`}
-              draggable={false}
-            />
-            {tapBounceSeq > 0 && (
-              <div key={`fx-${tapBounceSeq}`} className="lobby-tap-sparkles" aria-hidden="true">
+            {useHeroVideo && heroVideos ? (
+              <div className="lobby-hero-video-stack" data-testid="lobby-hero-video-stack">
+                <video
+                  ref={idleVideoRef}
+                  key={`${inspectedChar.id}-idle`}
+                  className={`lobby-hero-video ${heroAnimMode === 'idle' ? 'is-visible' : 'is-hidden'}`}
+                  src={`${baseUrl}${heroVideos.idle}`}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  onError={() => setHeroVideoError(true)}
+                />
+                <video
+                  ref={clickVideoRef}
+                  key={`${inspectedChar.id}-click`}
+                  className={`lobby-hero-video lobby-hero-video--overlay ${heroAnimMode === 'click' ? 'is-visible' : 'is-hidden'}`}
+                  src={`${baseUrl}${heroVideos.click}`}
+                  muted
+                  playsInline
+                  preload="auto"
+                  onEnded={() => setHeroAnimMode('idle')}
+                  onError={() => setHeroAnimMode('idle')}
+                />
+              </div>
+            ) : (
+              <img
+                key={inspectedChar.id}
+                src={`${baseUrl}${inspectedChar.sprites.portrait}`}
+                alt={isInspectedUnlocked ? pick(inspectedChar.name) : 'Locked Heroine'}
+                className={`lobby-hero-portrait ${tapFxSeq > 0 ? 'lobby-hero-portrait--glow' : ''}`}
+                draggable={false}
+              />
+            )}
+            {tapFxSeq > 0 && (
+              <div key={`fx-${tapFxSeq}`} className="lobby-tap-sparkles" aria-hidden="true">
                 <span>✦</span>
                 <span>♡</span>
                 <span>✧</span>
                 <span>★</span>
               </div>
-            )}
-            {isInspectedUnlocked && !speechBubble && (
-              <span className="lobby-tap-hint">
-                🎙 {pick({ 'zh-TW': '點擊角色互動語音', en: 'Tap Hero for Voice', ja: 'タップでボイス再生' })}
-              </span>
             )}
           </button>
         ) : (
@@ -441,22 +572,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             <span className="lobby-hero-upcoming__icon">{inspectedUpcoming.icon}</span>
             <strong>{inspectedUpcoming.codename}</strong>
             <span>{pick(inspectedUpcoming.silhouetteLabel)}</span>
-          </div>
-        )}
-
-        {/* FLOATING ANIME DIALOGUE SPEECH BUBBLE */}
-        {speechBubble && (
-          <div
-            key={speechBubble.seq}
-            className="lobby-speech-bubble"
-            data-testid="lobby-speech-bubble"
-            role="status"
-          >
-            <div className="lobby-speech-bubble__speaker">
-              🎙 {pick(inspectedChar.name)}
-            </div>
-            <div className="lobby-speech-bubble__ja">{speechBubble.subtitle.ja}</div>
-            <div className="lobby-speech-bubble__loc">{pick(speechBubble.subtitle)}</div>
           </div>
         )}
       </div>
@@ -688,6 +803,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   type="button"
                   disabled={!unlocked}
                   className={`lobby-stage-pill ${active ? 'active' : ''} ${!unlocked ? 'locked' : ''}`}
+                  data-testid={`lobby-stage-${stId}`}
                   onClick={() => {
                     if (!unlocked) return;
                     soundEngine.playUiClick();
@@ -698,6 +814,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     onSelectStage(stId, nextMode);
                   }}
                 >
+                  <img
+                    className="lobby-stage-pill__bg"
+                    src={`${baseUrl}${STAGE_BANNER_IMAGES[stId]}`}
+                    alt=""
+                    aria-hidden="true"
+                  />
                   <div className="lobby-stage-pill__top">
                     <span>S{idx + 1}</span>
                     {cleared ? (

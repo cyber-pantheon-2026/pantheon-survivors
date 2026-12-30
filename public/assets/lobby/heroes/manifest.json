@@ -1,0 +1,8 @@
+{
+  "format": "vp9-alpha-webm",
+  "pattern": {
+    "idle": "./assets/lobby/heroes/{id}_idle.webm",
+    "click": "./assets/lobby/heroes/{id}_click.webm"
+  },
+  "available": []
+}
