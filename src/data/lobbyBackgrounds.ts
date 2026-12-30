@@ -108,8 +108,8 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     },
     rarity: 'ur_live',
     isLive: true,
-    imagePath: 'assets/backgrounds/bg_sakura_shrine.png',
-    // videoPath enabled once `public/assets/lobby/bg_sakura_live.mp4` lands (zero 404s!)
+    imagePath: 'assets/lobby/bg_sakura_poster.jpg',
+    videoPath: 'assets/lobby/bg_sakura_live.mp4',
     accentColor: '#f472b6',
     particleTheme: 'sakura',
     gachaWeight: 10,
@@ -124,8 +124,8 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     },
     rarity: 'ur_live',
     isLive: true,
-    imagePath: 'assets/backgrounds/bg_astral_temple.png',
-    // videoPath enabled once `public/assets/lobby/bg_astral_live.mp4` lands (zero 404s!)
+    imagePath: 'assets/lobby/bg_astral_poster.jpg',
+    videoPath: 'assets/lobby/bg_astral_live.mp4',
     accentColor: '#a855f7',
     particleTheme: 'stars',
     gachaWeight: 10,

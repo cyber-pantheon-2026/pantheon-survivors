@@ -60,8 +60,7 @@ type RevealPayload =
     };
 
 const CUTSCENE_DURATION_SEC = 15;
-/** Flip to true once `public/assets/gacha/gacha_summon_15s.mp4` is shipped to avoid 404 console errors. */
-const GACHA_VIDEO_AVAILABLE = false;
+const GACHA_VIDEO_AVAILABLE = true;
 
 export const GachaKeyIcon: React.FC<{ size?: number; className?: string }> = ({
   size = 20,
@@ -556,7 +555,9 @@ export const GachaModal: React.FC<GachaModalProps> = ({
             <video
               className="gacha-cutscene-video"
               src={`${baseUrl}assets/gacha/gacha_summon_15s.mp4`}
+              poster={`${baseUrl}assets/gacha/gacha_poster.jpg`}
               autoPlay
+              muted={Boolean(save.settings.muted)}
               playsInline
               onEnded={() => finishCutsceneToReveal(pendingReveal)}
               onError={() => setCutsceneVideoError(true)}

@@ -1,0 +1,40 @@
+{
+  "game": "Pantheon Survivors",
+  "gacha": {
+    "video": "./assets/gacha/gacha_summon_15s.mp4",
+    "poster": "./assets/gacha/gacha_poster.jpg",
+    "duration_sec": 14.8,
+    "size_mb": 8.44,
+    "has_audio": true
+  },
+  "live_backgrounds": [
+    {
+      "id": "sakura_live",
+      "video": "./assets/lobby/bg_sakura_live.mp4",
+      "poster": "./assets/lobby/bg_sakura_poster.jpg",
+      "duration_sec": 4.96,
+      "size_mb": 1.7,
+      "loop": true,
+      "muted": true,
+      "title": {
+        "zh-TW": "月下櫻花神社（動態）",
+        "en": "Moonlit Sakura Shrine (Live)",
+        "ja": "月夜の桜神社（ライブ）"
+      }
+    },
+    {
+      "id": "astral_live",
+      "video": "./assets/lobby/bg_astral_live.mp4",
+      "poster": "./assets/lobby/bg_astral_poster.jpg",
+      "duration_sec": 4.96,
+      "size_mb": 1.22,
+      "loop": true,
+      "muted": true,
+      "title": {
+        "zh-TW": "星河萬神殿聖域（動態）",
+        "en": "Astral Star-River Sanctuary (Live)",
+        "ja": "星河の神殿聖域（ライブ）"
+      }
+    }
+  ]
+}
