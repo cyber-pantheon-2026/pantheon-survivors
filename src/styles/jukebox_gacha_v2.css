@@ -1829,18 +1829,7 @@
   z-index: 6;
 }
 
-/* Crisp 0.12s frame-1 startle micro-pop on Lobby heroine tap (zero aspect distortion) */
-.lobby-hero-video-stack.is-tap-pop,
-.lobby-hero-portrait.is-tap-pop {
-  animation: lobbyTapStartlePop 125ms cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
-  transform-origin: center bottom;
-}
 
-@keyframes lobbyTapStartlePop {
-  0% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-5px) scale(1.016); }
-  100% { transform: translateY(0) scale(1); }
-}
 
 /* THEME E: GUIDE / CODEX — Celestial Azure-Gold (#38bdf8 -> #fbbf24) + Star Chart & Magic Scroll SVG */
 .modal-panel.panel-themed--guide {

@@ -531,9 +531,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     HERO_CLICK_START_OFFSET_SEC[inspectedChar.id] ??
     0.08;
 
-  const [tapPopActive, setTapPopActive] = useState(false);
-  const tapPopTimerRef = useRef<number | null>(null);
-
   // Explicitly ensure muted autoplay & pre-decoded buffers start reliably across Chromium/React
   useEffect(() => {
     if (!useHeroVideo) return;
@@ -558,14 +555,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     }
   }, [useHeroVideo, activeHeroVideoKey, activeClickPlaybackRate]);
 
-  useEffect(() => {
-    return () => {
-      if (tapPopTimerRef.current !== null) {
-        window.clearTimeout(tapPopTimerRef.current);
-      }
-    };
-  }, []);
-
   const handleTapHeroine = useCallback(() => {
     if (!isInspectedUnlocked) return;
     soundEngine.unlock();
@@ -574,13 +563,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     setLastTapMood(mood);
     setTapFxSeq((n) => n + 1);
     setLastInteractionSeq((n) => n + 1);
-    // Crisp 120ms startle micro-pop on frame 1 (zero squash distortion)
-    if (tapPopTimerRef.current !== null) window.clearTimeout(tapPopTimerRef.current);
-    setTapPopActive(false);
-    window.requestAnimationFrame(() => {
-      setTapPopActive(true);
-      tapPopTimerRef.current = window.setTimeout(() => setTapPopActive(false), 130);
-    });
     const { subtitle, durationMs } = voicePlayer.playMood(
       inspectedChar.id,
       mood,
@@ -724,7 +706,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           >
             {useHeroVideo && heroVideos ? (
               <div
-                className={`lobby-hero-video-stack ${heroVideos.wideCanvas ? 'lobby-hero-video-stack--wide' : ''} ${tapPopActive ? 'is-tap-pop' : ''}`}
+                className={`lobby-hero-video-stack ${heroVideos.wideCanvas ? 'lobby-hero-video-stack--wide' : ''}`}
                 data-testid="lobby-hero-video-stack"
                 data-last-mood={lastTapMood}
                 data-click-rate={activeClickPlaybackRate}
@@ -814,7 +796,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 key={activeHeroVideoKey}
                 src={`${baseUrl}${activePortraitSrc}`}
                 alt={isInspectedUnlocked ? pick(inspectedChar.name) : 'Locked Heroine'}
-                className={`lobby-hero-portrait ${tapFxSeq > 0 ? 'lobby-hero-portrait--glow' : ''} ${tapPopActive ? 'is-tap-pop' : ''}`}
+                className={`lobby-hero-portrait ${tapFxSeq > 0 ? 'lobby-hero-portrait--glow' : ''}`}
                 draggable={false}
               />
             )}
