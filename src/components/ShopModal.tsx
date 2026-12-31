@@ -17,6 +17,7 @@ import {
 import { FUSION_RECIPES, PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
+import '../styles/jukebox_gacha_v2.css';
 
 export interface ShopModalProps {
   save: SaveData;
@@ -30,27 +31,13 @@ type ShopFilterTab = 'all' | ShopCategory;
 
 const FILTER_TABS: Array<{ id: ShopFilterTab; label: LocalizedText }> = [
   { id: 'all', label: { 'zh-TW': '全部', en: 'All', ja: 'すべて' } },
-  {
-    id: 'skill',
-    label: {
-      'zh-TW': '⚡ 新技能 (2,000G+)',
-      en: '⚡ New Skills (2,000G+)',
-      ja: '⚡ 新スキル (2,000G+)',
-    },
-  },
-  {
-    id: 'fusion',
-    label: {
-      'zh-TW': '🔥 融合秘典 (6,000G+)',
-      en: '🔥 Fusion Tomes (6,000G+)',
-      ja: '🔥 融合秘典 (6,000G+)',
-    },
-  },
-  { id: 'ultra', label: { 'zh-TW': '★ 超限藍圖', en: '★ Ultra', ja: '★ ULTRA設計図' } },
+  { id: 'skill', label: { 'zh-TW': '新技能', en: 'Skills', ja: '新スキル' } },
+  { id: 'fusion', label: { 'zh-TW': '融合秘典', en: 'Fusion', ja: '融合秘典' } },
+  { id: 'ultra', label: { 'zh-TW': '超限藍圖', en: 'Ultra', ja: 'ULTRA' } },
   { id: 'relic', label: { 'zh-TW': '聖遺物', en: 'Relics', ja: '聖遺物' } },
   { id: 'armory', label: { 'zh-TW': '軍械專精', en: 'Armory', ja: '武器庫' } },
-  { id: 'consumable', label: { 'zh-TW': '戰備道具', en: 'Consumables', ja: '消耗品' } },
-  { id: 'modifier', label: { 'zh-TW': '試煉印記', en: 'Modifiers', ja: '試練の印' } },
+  { id: 'consumable', label: { 'zh-TW': '戰備道具', en: 'Items', ja: '消耗品' } },
+  { id: 'modifier', label: { 'zh-TW': '試煉印記', en: 'Trials', ja: '試練' } },
 ];
 
 const CATEGORY_LABELS: Record<ShopCategory, LocalizedText> = {
@@ -123,9 +110,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return hidden;
   }, [ownedSet]);
 
-  const countByTab = useMemo(() => {
+  const affordableByTab = useMemo(() => {
     const counts: Record<ShopFilterTab, number> = {
-      all: visibleShopItems.length,
+      all: 0,
       skill: 0,
       fusion: 0,
       relic: 0,
@@ -135,10 +122,27 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       modifier: 0,
     };
     for (const item of visibleShopItems) {
-      counts[item.category] = (counts[item.category] ?? 0) + 1;
+      const isConsumable = item.category === 'consumable';
+      const isMultiRank = !isConsumable && item.maxQuantity > 1;
+      const currentRank = isMultiRank
+        ? getShopItemRank(save.shop, item.id)
+        : ownedSet.has(item.id)
+          ? 1
+          : 0;
+      const isOwned = isMultiRank ? currentRank > 0 : ownedSet.has(item.id);
+      const isMaxRank = isMultiRank ? currentRank >= item.maxQuantity : isOwned;
+      const reqLevel = item.requiredAccountLevel ?? 1;
+      const isLevelLocked = !isOwned && reqLevel > accountLevel;
+      const stock = isConsumable ? Math.max(0, consumables[item.id] ?? 0) : 0;
+      const isMaxStock = isConsumable ? stock >= item.maxQuantity : isMaxRank;
+      const nextCost = isMultiRank ? getShopItemCost(item, currentRank) : item.cost;
+      if (!isMaxStock && !isLevelLocked && save.gold >= nextCost) {
+        counts.all += 1;
+        counts[item.category] = (counts[item.category] ?? 0) + 1;
+      }
     }
     return counts;
-  }, [visibleShopItems]);
+  }, [accountLevel, consumables, ownedSet, save.gold, save.shop, visibleShopItems]);
 
   const ownedPermanentCount = useMemo(
     () =>
@@ -531,7 +535,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel modal-panel--wide">
+      <div
+        className="modal-panel modal-panel--wide panel-themed panel-themed--shop"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_shop.webp")` }}
+        data-testid="shop-modal"
+      >
         <div className="modal-header">
           <div>
             <h2 className="modal-header__title">
@@ -585,12 +593,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
         <div className="modal-body">
           <div
-            className="shop-tabs"
+            className="shop-tabs shop-tabs--compact"
             role="tablist"
             aria-label={pick({ 'zh-TW': '商店分類', en: 'Shop Categories', ja: 'ショップカテゴリ' })}
+            data-testid="shop-tabs-bar"
           >
             {FILTER_TABS.map((tab) => {
               const active = activeTab === tab.id;
+              const badgeCount = affordableByTab[tab.id];
               return (
                 <button
                   key={tab.id}
@@ -599,6 +609,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   aria-selected={active}
                   className={[
                     'shop-tab',
+                    'shop-tab--compact',
                     tab.id === 'ultra' ? 'shop-tab--ultra' : '',
                     tab.id === 'skill' ? 'shop-tab--skill' : '',
                     tab.id === 'fusion' ? 'shop-tab--fusion' : '',
@@ -613,7 +624,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   }}
                 >
                   <span>{pick(tab.label)}</span>
-                  <span className="shop-tab__count">({countByTab[tab.id]})</span>
+                  {badgeCount > 0 && (
+                    <span className="shop-tab-badge" data-testid={`shop-badge-${tab.id}`}>
+                      {badgeCount > 99 ? '99+' : badgeCount}
+                    </span>
+                  )}
                 </button>
               );
             })}

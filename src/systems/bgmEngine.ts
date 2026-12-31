@@ -111,7 +111,7 @@ function normalizeAudioUrl(baseUrl: string, rawPath: string): string {
     return rawPath;
   }
   const clean = rawPath.replace(/^\.?\//, '');
-  if (clean.startsWith('audio/')) {
+  if (clean.startsWith('audio/') || clean.startsWith('assets/')) {
     return `${baseUrl}${clean}`;
   }
   return `${baseUrl}audio/bgm/${clean}`;
@@ -235,13 +235,26 @@ export class BgmEngine {
     return this.preferredLobbyTrackId ?? LOBBY_TRACK_ID;
   }
 
+  private resolveScoreForJukeboxId(trackId: string): BgmScoreDef {
+    const jb = getJukeboxTrackById(trackId);
+    if (jb.playbackScoreId === LOBBY_TRACK_ID) {
+      return LOBBY_SCORE;
+    }
+    const existing = getBgmScoreById(jb.playbackScoreId);
+    if (existing) return existing;
+    // External Flow Music original lobby track (e.g. lobby_astral_cafe / lobby_moonlit_chapel / lobby_neon_chill)
+    return {
+      ...LOBBY_SCORE,
+      id: jb.playbackScoreId,
+      title: jb.title,
+      bpm: jb.bpm,
+      audioFile: `assets/bgm/${jb.playbackScoreId}.mp3`,
+    };
+  }
+
   private resolveLobbyScore(): BgmScoreDef {
     if (this.preferredLobbyTrackId) {
-      const jb = getJukeboxTrackById(this.preferredLobbyTrackId);
-      if (jb.playbackScoreId && jb.playbackScoreId !== LOBBY_TRACK_ID) {
-        const sc = getBgmScoreById(jb.playbackScoreId);
-        if (sc) return sc;
-      }
+      return this.resolveScoreForJukeboxId(this.preferredLobbyTrackId);
     }
     return LOBBY_SCORE;
   }
@@ -304,11 +317,7 @@ export class BgmEngine {
   /** Plays any Jukebox track by its Jukebox ID or score ID (used in Music Jukebox preview). */
   public playTrackById(trackId: string): void {
     this.checkManifestOnce();
-    const jb = getJukeboxTrackById(trackId);
-    const targetScore =
-      jb.playbackScoreId === LOBBY_TRACK_ID
-        ? LOBBY_SCORE
-        : (getBgmScoreById(jb.playbackScoreId) ?? LOBBY_SCORE);
+    const targetScore = this.resolveScoreForJukeboxId(trackId);
 
     const wasPlaying = this.isPlaying;
     const trackChanged = !this.currentTrack || this.currentTrack.id !== targetScore.id;

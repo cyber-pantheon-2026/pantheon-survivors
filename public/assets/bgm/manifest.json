@@ -1,0 +1,226 @@
+{
+  "note": "Pantheon Survivors Priority 3 BGM Expansion (Google Flow Music / Lyria 3.5, 100% Instrumental, 128kbps MP3, 44.1kHz stereo, 2-pass -16 LUFS). Contains dedicated Stage 1 0-10m opening theme (`s1_cathedral_early.mp3`) + 3 collectible Gacha / Lobby Music Box chill themes.",
+  "game": "Pantheon Survivors",
+  "generator": "Google Flow Music (Lyria 3.5, Instrumental: ON)",
+  "format": "mp3 128kbps 44.1kHz stereo (-16 LUFS, 2-pass loudnorm)",
+  "total_tracks": 4,
+  "total_size_mb": 7.19,
+  "tracks": {
+    "bgm_s1_1": "assets/bgm/s1_cathedral_early.mp3",
+    "lobby_astral_cafe": "assets/bgm/lobby_astral_cafe.mp3",
+    "lobby_moonlit_chapel": "assets/bgm/lobby_moonlit_chapel.mp3",
+    "lobby_neon_chill": "assets/bgm/lobby_neon_chill.mp3"
+  },
+  "items": [
+    {
+      "id": "bgm_s1_1",
+      "file": "s1_cathedral_early.mp3",
+      "url": "./assets/bgm/s1_cathedral_early.mp3",
+      "usage": "stage_1_0_10m",
+      "rarity": "Stage 1 (0-10m)",
+      "title": {
+        "zh-TW": "暮光大教堂序曲（Stage 1 0–10m）",
+        "en": "Twilight Cathedral Overture (Stage 1 0–10m)",
+        "ja": "黄昏の大聖堂・序曲（Stage 1 0–10m）"
+      },
+      "mood": {
+        "zh-TW": "神祕優雅的哥德開場曲（大鍵琴／凱爾特豎琴／獨奏小提琴／鋼琴）",
+        "en": "Atmospheric gothic opening theme (harpsichord, Celtic harp, solo violin & piano)",
+        "ja": "神秘的で優雅なゴシック開幕曲（チェンバロ・ハープ・独奏バイオリン・ピアノ）"
+      },
+      "bpm": 108,
+      "key": "D minor",
+      "duration_sec": 177.03,
+      "size_kb": 2766.6,
+      "lufs": -16.4,
+      "true_peak_dbtp": -1.7,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/015dab14-5913-46e9-9a1a-4e230808843a"
+    },
+    {
+      "id": "lobby_astral_cafe",
+      "file": "lobby_astral_cafe.mp3",
+      "url": "./assets/bgm/lobby_astral_cafe.mp3",
+      "usage": "lobby_gacha_musicbox",
+      "rarity": "SR",
+      "title": {
+        "zh-TW": "星界咖啡廳（大廳放鬆爵士）",
+        "en": "Starlight Café Lounge (Lo-Fi Jazz)",
+        "ja": "星界カフェラウンジ（Lo-Fiジャズ）"
+      },
+      "mood": {
+        "zh-TW": "溫潤治癒的深夜咖啡廳 Lo-Fi 爵士（Rhodes 電鋼琴／低音提琴／星光鋼片琴）",
+        "en": "Cozy midnight celestial coffeehouse lo-fi jazz (Rhodes, upright bass & celesta)",
+        "ja": "癒やしの星界カフェ Lo-Fi ジャズ（ローズ・ウッドベース・チェレスタ）"
+      },
+      "bpm": 96,
+      "key": "Eb major",
+      "duration_sec": 89.55,
+      "size_kb": 1399.6,
+      "lufs": -16.4,
+      "true_peak_dbtp": -1.6,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/525ae8ad-e93c-4cbc-b673-894717c4b4cf"
+    },
+    {
+      "id": "lobby_moonlit_chapel",
+      "file": "lobby_moonlit_chapel.mp3",
+      "url": "./assets/bgm/lobby_moonlit_chapel.mp3",
+      "usage": "lobby_gacha_musicbox",
+      "rarity": "SSR",
+      "title": {
+        "zh-TW": "月光聖堂小夜曲（空靈豎琴弦樂）",
+        "en": "Moonlit Sanctuary Serenade (Harp & Strings)",
+        "ja": "月光聖堂のセレナーデ（ハープ＆弦楽）"
+      },
+      "mood": {
+        "zh-TW": "空靈靜謐的月光聖堂夜曲（凱爾特豎琴／弦樂四重奏／長笛／音樂盒）",
+        "en": "Ethereal tranquil moonlit cathedral serenade (Celtic harp, strings, flute & music box)",
+        "ja": "幻想的な月光聖堂の夜想曲（ケルトハープ・弦楽四重奏・フルート・オルゴール）"
+      },
+      "bpm": 88,
+      "key": "G minor / Bb major",
+      "duration_sec": 90.7,
+      "size_kb": 1417.6,
+      "lufs": -16.4,
+      "true_peak_dbtp": -3.9,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/cbd12ec0-ab0a-41df-bc1b-86610bd50cfc"
+    },
+    {
+      "id": "lobby_neon_chill",
+      "file": "lobby_neon_chill.mp3",
+      "url": "./assets/bgm/lobby_neon_chill.mp3",
+      "usage": "lobby_gacha_musicbox",
+      "rarity": "SSR",
+      "title": {
+        "zh-TW": "霓虹街機放鬆夜（Chillwave 合成器）",
+        "en": "Neon Arcade Chillwave (Midnight Synth)",
+        "ja": "ネオンアーケード・チルウェーブ（深夜シンセ）"
+      },
+      "mood": {
+        "zh-TW": "迷幻微醺的雨夜賽博街機放鬆合成器（Juno 復古合成器／FM 電鋼琴／Lo-Fi 電子鼓）",
+        "en": "Dreamy rainy neon rooftop chillwave lounge (analog poly-synth, FM keys & lo-fi drums)",
+        "ja": "雨夜のサイバーネオン・チルウェーブ（アナログシンセ・FMエレピ・Lo-Fiビート）"
+      },
+      "bpm": 104,
+      "key": "A minor",
+      "duration_sec": 114.13,
+      "size_kb": 1783.7,
+      "lufs": -16.4,
+      "true_peak_dbtp": -1.5,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/41e46a5c-e17f-4b95-ad54-159433318aad"
+    }
+  ],
+  "metadata": {
+    "s1_cathedral_early.mp3": {
+      "id": "bgm_s1_1",
+      "file": "s1_cathedral_early.mp3",
+      "url": "./assets/bgm/s1_cathedral_early.mp3",
+      "usage": "stage_1_0_10m",
+      "rarity": "Stage 1 (0-10m)",
+      "title": {
+        "zh-TW": "暮光大教堂序曲（Stage 1 0–10m）",
+        "en": "Twilight Cathedral Overture (Stage 1 0–10m)",
+        "ja": "黄昏の大聖堂・序曲（Stage 1 0–10m）"
+      },
+      "mood": {
+        "zh-TW": "神祕優雅的哥德開場曲（大鍵琴／凱爾特豎琴／獨奏小提琴／鋼琴）",
+        "en": "Atmospheric gothic opening theme (harpsichord, Celtic harp, solo violin & piano)",
+        "ja": "神秘的で優雅なゴシック開幕曲（チェンバロ・ハープ・独奏バイオリン・ピアノ）"
+      },
+      "bpm": 108,
+      "key": "D minor",
+      "duration_sec": 177.03,
+      "size_kb": 2766.6,
+      "lufs": -16.4,
+      "true_peak_dbtp": -1.7,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/015dab14-5913-46e9-9a1a-4e230808843a"
+    },
+    "lobby_astral_cafe.mp3": {
+      "id": "lobby_astral_cafe",
+      "file": "lobby_astral_cafe.mp3",
+      "url": "./assets/bgm/lobby_astral_cafe.mp3",
+      "usage": "lobby_gacha_musicbox",
+      "rarity": "SR",
+      "title": {
+        "zh-TW": "星界咖啡廳（大廳放鬆爵士）",
+        "en": "Starlight Café Lounge (Lo-Fi Jazz)",
+        "ja": "星界カフェラウンジ（Lo-Fiジャズ）"
+      },
+      "mood": {
+        "zh-TW": "溫潤治癒的深夜咖啡廳 Lo-Fi 爵士（Rhodes 電鋼琴／低音提琴／星光鋼片琴）",
+        "en": "Cozy midnight celestial coffeehouse lo-fi jazz (Rhodes, upright bass & celesta)",
+        "ja": "癒やしの星界カフェ Lo-Fi ジャズ（ローズ・ウッドベース・チェレスタ）"
+      },
+      "bpm": 96,
+      "key": "Eb major",
+      "duration_sec": 89.55,
+      "size_kb": 1399.6,
+      "lufs": -16.4,
+      "true_peak_dbtp": -1.6,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/525ae8ad-e93c-4cbc-b673-894717c4b4cf"
+    },
+    "lobby_moonlit_chapel.mp3": {
+      "id": "lobby_moonlit_chapel",
+      "file": "lobby_moonlit_chapel.mp3",
+      "url": "./assets/bgm/lobby_moonlit_chapel.mp3",
+      "usage": "lobby_gacha_musicbox",
+      "rarity": "SSR",
+      "title": {
+        "zh-TW": "月光聖堂小夜曲（空靈豎琴弦樂）",
+        "en": "Moonlit Sanctuary Serenade (Harp & Strings)",
+        "ja": "月光聖堂のセレナーデ（ハープ＆弦楽）"
+      },
+      "mood": {
+        "zh-TW": "空靈靜謐的月光聖堂夜曲（凱爾特豎琴／弦樂四重奏／長笛／音樂盒）",
+        "en": "Ethereal tranquil moonlit cathedral serenade (Celtic harp, strings, flute & music box)",
+        "ja": "幻想的な月光聖堂の夜想曲（ケルトハープ・弦楽四重奏・フルート・オルゴール）"
+      },
+      "bpm": 88,
+      "key": "G minor / Bb major",
+      "duration_sec": 90.7,
+      "size_kb": 1417.6,
+      "lufs": -16.4,
+      "true_peak_dbtp": -3.9,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/cbd12ec0-ab0a-41df-bc1b-86610bd50cfc"
+    },
+    "lobby_neon_chill.mp3": {
+      "id": "lobby_neon_chill",
+      "file": "lobby_neon_chill.mp3",
+      "url": "./assets/bgm/lobby_neon_chill.mp3",
+      "usage": "lobby_gacha_musicbox",
+      "rarity": "SSR",
+      "title": {
+        "zh-TW": "霓虹街機放鬆夜（Chillwave 合成器）",
+        "en": "Neon Arcade Chillwave (Midnight Synth)",
+        "ja": "ネオンアーケード・チルウェーブ（深夜シンセ）"
+      },
+      "mood": {
+        "zh-TW": "迷幻微醺的雨夜賽博街機放鬆合成器（Juno 復古合成器／FM 電鋼琴／Lo-Fi 電子鼓）",
+        "en": "Dreamy rainy neon rooftop chillwave lounge (analog poly-synth, FM keys & lo-fi drums)",
+        "ja": "雨夜のサイバーネオン・チルウェーブ（アナログシンセ・FMエレピ・Lo-Fiビート）"
+      },
+      "bpm": 104,
+      "key": "A minor",
+      "duration_sec": 114.13,
+      "size_kb": 1783.7,
+      "lufs": -16.4,
+      "true_peak_dbtp": -1.5,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/41e46a5c-e17f-4b95-ad54-159433318aad"
+    }
+  }
+}

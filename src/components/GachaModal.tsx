@@ -286,7 +286,10 @@ export const GachaModal: React.FC<GachaModalProps> = ({
         }
       }}
     >
-      <div className="modal-panel modal-panel--wide gacha-modal">
+      <div
+        className="modal-panel modal-panel--wide gacha-modal panel-themed panel-themed--gacha"
+        style={{ ['--panel-bg-url' as string]: `url("${baseUrl}assets/ui/panel_bg_gacha.webp")` }}
+      >
         <div className="modal-header">
           <div>
             <div className="gacha-header-badges">
@@ -302,7 +305,7 @@ export const GachaModal: React.FC<GachaModalProps> = ({
             <h2 className="modal-header__title">
               ✦ {pick({ 'zh-TW': '星界轉蛋（四大卡池）', en: 'Astral Gacha (4 Banners)', ja: '星界ガチャ（4大バナー）' })}
             </h2>
-            <p className="modal-header__sub">
+            <p className="modal-header__sub gacha-sub-fixed" data-testid="gacha-subtitle">
               {bannerTab === 'character'
                 ? pick({
                     'zh-TW': '抽取 AI 少女角色（附 VOICEVOX 多情感日語配音）！重複抽中將星數突破，滿星自動折算 +2,500 金幣。',

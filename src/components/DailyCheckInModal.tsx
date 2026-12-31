@@ -182,7 +182,11 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
         }
       }}
     >
-      <div className="cal-panel" data-testid="daily-checkin-modal">
+      <div
+        className="modal-panel modal-panel--wide cal-panel panel-themed panel-themed--common"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_common.webp")` }}
+        data-testid="daily-checkin-modal"
+      >
         {/* Header */}
         <header className="jb-header">
           <div className="jb-header__title-wrap">

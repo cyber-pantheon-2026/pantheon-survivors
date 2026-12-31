@@ -3,7 +3,7 @@
   "generator": "Google Flow Music (Lyria 3.5, Instrumental)",
   "format": "mp3 128kbps 44.1kHz stereo (-16 LUFS)",
   "tracks": {
-    "bgm_s1_1": "s1_cathedral_main.mp3",
+    "bgm_s1_1": "assets/bgm/s1_cathedral_early.mp3",
     "bgm_s1_2": "s1_cathedral_mid.mp3",
     "bgm_s1_3": "s1_cathedral_boss.mp3",
     "bgm_s1_boss": "s1_cathedral_boss.mp3",
@@ -27,7 +27,14 @@
     "bgm_s6_2": "s6_astral_mid.mp3",
     "bgm_s6_3": "s6_astral_boss.mp3",
     "bgm_s6_boss": "s6_astral_boss.mp3",
-    "lobby": "s1_cathedral_main.mp3"
+    "lobby": "s1_cathedral_main.mp3",
+    "lobby_astral_cafe": "assets/bgm/lobby_astral_cafe.mp3",
+    "lobby_moonlit_chapel": "assets/bgm/lobby_moonlit_chapel.mp3",
+    "lobby_neon_chill": "assets/bgm/lobby_neon_chill.mp3",
+    "bgm_gacha_starlight_cafe": "assets/bgm/lobby_astral_cafe.mp3",
+    "bgm_gacha_sakura_nocturne": "assets/bgm/lobby_moonlit_chapel.mp3",
+    "bgm_gacha_violet_waltz": "assets/bgm/lobby_neon_chill.mp3",
+    "bgm_gacha_cyber_overture": "s5_pantheon_throne.mp3"
   },
   "metadata": {
     "s1_cathedral_main.mp3": {

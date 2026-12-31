@@ -126,7 +126,7 @@ export const JukeboxModal: React.FC<JukeboxModalProps> = ({
 
   return (
     <div
-      className="modal-backdrop jb-backdrop"
+      className="modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={pick({ 'zh-TW': '星界音樂盒', en: 'Astral Music Jukebox', ja: '星界ミュージックボックス' })}
@@ -134,32 +134,69 @@ export const JukeboxModal: React.FC<JukeboxModalProps> = ({
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="jb-panel" data-testid="jukebox-modal">
-        {/* Header */}
-        <header className="jb-header">
-          <div className="jb-header__title-wrap">
-            <span className="jb-header__icon" aria-hidden="true">🎵</span>
-            <div>
-              <h2 className="jb-header__title">
+      <div
+        className="modal-panel modal-panel--wide gacha-modal jb-unified-panel panel-themed panel-themed--jukebox"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_jukebox.webp")` }}
+        data-testid="jukebox-modal"
+      >
+        {/* Unified Gacha-Style Header */}
+        <header className="modal-header">
+          <div>
+            <div className="gacha-header-badges">
+              <span className="gacha-f2p-pill">
+                🎵{' '}
                 {pick({
-                  'zh-TW': '星界音樂盒 · Music Jukebox',
-                  en: 'Astral Music Jukebox',
-                  ja: '星界ミュージックボックス',
+                  'zh-TW': `已收錄 ${unlockedCount} / ${totalCount} 首星界原聲帶`,
+                  en: `COLLECTED ${unlockedCount} / ${totalCount} ASTRAL OST TRACKS`,
+                  ja: `収録 ${unlockedCount} / ${totalCount} 曲・星界サウンドトラック`,
                 })}
-              </h2>
-              <p className="jb-header__sub">
-                {pick({
-                  'zh-TW': `已收錄 ${unlockedCount} / ${totalCount} 首曲目 · 破關或於音樂轉蛋解鎖後即可設為大廳 BGM`,
-                  en: `Collected ${unlockedCount} / ${totalCount} tracks · Unlock via Stage Clear or Music Gacha`,
-                  ja: `収録 ${unlockedCount} / ${totalCount} 曲 · ステージクリアまたは音楽ガチャで解放`,
-                })}
-              </p>
+              </span>
             </div>
+            <h2 className="modal-header__title">
+              ✦{' '}
+              {pick({
+                'zh-TW': '星界音樂盒 · Music Jukebox',
+                en: 'Astral Music Jukebox',
+                ja: '星界ミュージックボックス',
+              })}
+            </h2>
+            <p className="modal-header__sub">
+              {pick({
+                'zh-TW': '破關或於音樂轉蛋解鎖曲目後，即可隨時回播並設為主選單／大廳專屬背景音樂！',
+                en: 'Unlock tracks via Stage Clear or Music Gacha to preview and set as your Menu & Lobby BGM!',
+                ja: 'ステージクリアや音楽ガチャで解放した楽曲を自由に試聴し、ロビーBGMに設定できます！',
+              })}
+            </p>
           </div>
-          <button type="button" className="jb-close-btn" onClick={handleClose} aria-label="Close">
+          <button type="button" className="modal-close" onClick={handleClose} aria-label="Close">
             ✕
           </button>
         </header>
+
+        {/* Unified Pill Filter Tabs (Matching Gacha Banner Tabs!) */}
+        <div className="gacha-banner-tabs" role="tablist">
+          {([
+            ['all', { 'zh-TW': '✦ 全部曲目', en: '✦ All Tracks', ja: '✦ すべて' }],
+            ['gacha', { 'zh-TW': '🎵 音樂轉蛋 / 大廳曲', en: '🎵 Gacha & Lobby', ja: '🎵 ガチャ・ロビー' }],
+            ['stage', { 'zh-TW': '⚔ 關卡原聲帶 (S1–S6)', en: '⚔ Stage OST (S1–S6)', ja: '⚔ ステージOST (S1–S6)' }],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={filter === key}
+              className={`gacha-banner-tab ${filter === key ? 'active' : ''}`}
+              onClick={() => {
+                soundEngine.playUiClick();
+                setFilter(key);
+              }}
+            >
+              {pick(label)}
+            </button>
+          ))}
+        </div>
+
+        <div className="modal-body jb-unified-body">
 
         {/* Now Playing Vinyl Deck */}
         <section className="jb-now-playing" style={{ ['--jb-accent' as string]: selectedTrack.accentColor }}>
@@ -222,27 +259,6 @@ export const JukeboxModal: React.FC<JukeboxModalProps> = ({
           </div>
         </section>
 
-        {/* Filter Tabs */}
-        <div className="jb-tabs">
-          {([
-            ['all', { 'zh-TW': '全部曲目', en: 'All Tracks', ja: 'すべて' }],
-            ['gacha', { 'zh-TW': '音樂轉蛋 / 大廳曲', en: 'Gacha & Lobby', ja: 'ガチャ・ロビー' }],
-            ['stage', { 'zh-TW': '關卡原聲帶 (S1–S6)', en: 'Stage OST (S1–S6)', ja: 'ステージOST (S1–S6)' }],
-          ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={`jb-tab ${filter === key ? 'is-active' : ''}`}
-              onClick={() => {
-                soundEngine.playUiClick();
-                setFilter(key);
-              }}
-            >
-              {pick(label)}
-            </button>
-          ))}
-        </div>
-
         {/* Track List */}
         <div className="jb-track-list">
           {filteredTracks.map((track) => {
@@ -293,6 +309,7 @@ export const JukeboxModal: React.FC<JukeboxModalProps> = ({
               </button>
             );
           })}
+        </div>
         </div>
       </div>
     </div>
