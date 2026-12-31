@@ -87,6 +87,27 @@ export function getCampaignOrder(): StageDef[] {
   return [...STAGES].sort((a, b) => a.index - b.index);
 }
 
+export interface StageStarRewardTier {
+  tier: 1 | 2 | 3;
+  minSec: number;
+  requireVictory?: boolean;
+  keys: number;
+  gold: number;
+  accountXp: number;
+}
+
+/**
+ * Wave 2 — 3-Star Stage Clear System (20 Keys + 8,700 Gold + 3,350 Account XP per stage!):
+ *   ★1 (10:00 survived): +5 Keys, +1,200 Gold, +450 Account XP
+ *   ★2 (20:00 survived): +5 Keys, +2,500 Gold, +900 Account XP
+ *   ★3 (30:00 clear):    +10 Keys, +5,000 Gold, +2,000 Account XP
+ */
+export const STAGE_STAR_REWARDS: readonly StageStarRewardTier[] = [
+  { tier: 1, minSec: 600, keys: 5, gold: 1200, accountXp: 450 },
+  { tier: 2, minSec: 1200, keys: 5, gold: 2500, accountXp: 900 },
+  { tier: 3, minSec: 1800, requireVictory: true, keys: 10, gold: 5000, accountXp: 2000 },
+];
+
 export function createEmptyProgress(): StageProgress {
   return {
     cleared: false,
@@ -94,7 +115,30 @@ export function createEmptyProgress(): StageProgress {
     endlessUnlocked: false,
     endlessBestSec: 0,
     endlessBestKills: 0,
+    bestStars: 0,
+    claimedStarTiers: [],
   };
+}
+
+export function getStageStars(save: SaveData, stageId: string): 0 | 1 | 2 | 3 {
+  const prog = getStageProgress(save, stageId);
+  if (prog.cleared) return 3;
+  const s = prog.bestStars ?? 0;
+  return (s >= 3 ? 3 : s === 2 ? 2 : s === 1 ? 1 : 0) as 0 | 1 | 2 | 3;
+}
+
+export function getStageUnclaimedStarKeys(save: SaveData, stageId: string): number {
+  const prog = getStageProgress(save, stageId);
+  const claimed = new Set<number>(prog.claimedStarTiers ?? []);
+  // Back-compat: if stage was cleared under legacy first-clear system, tier 3 already gave 10 keys
+  const legacyClaimed = (save.gacha?.claimedFirstClearKeyStages ?? []).includes(stageId as StageId);
+  let remaining = 0;
+  for (const r of STAGE_STAR_REWARDS) {
+    if (claimed.has(r.tier)) continue;
+    if (r.tier === 3 && legacyClaimed) continue;
+    remaining += r.keys;
+  }
+  return remaining;
 }
 
 export function getStageProgress(save: SaveData, stageId: string): StageProgress {
@@ -161,12 +205,25 @@ function sanitizeProgressEntry(raw: unknown): StageProgress | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   const cleared = r.cleared === true;
+  const rawStars = toSafeInt(r.bestStars, cleared ? 3 : 0, 0);
+  const bestStars = (cleared ? 3 : Math.min(3, rawStars)) as 0 | 1 | 2 | 3;
+  const claimedStarTiers = Array.isArray(r.claimedStarTiers)
+    ? Array.from(
+        new Set(
+          r.claimedStarTiers
+            .map((v) => toSafeInt(v, 0, 0))
+            .filter((v) => v === 1 || v === 2 || v === 3),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
   return {
     cleared,
     bestClearTimeSec: toSafeInt(r.bestClearTimeSec, 0, 0),
     endlessUnlocked: r.endlessUnlocked === true || cleared,
     endlessBestSec: toSafeInt(r.endlessBestSec, 0, 0),
     endlessBestKills: toSafeInt(r.endlessBestKills, 0, 0),
+    bestStars,
+    claimedStarTiers,
   };
 }
 
@@ -224,12 +281,21 @@ function mergeProgress(
   for (const id of ids) {
     const pa = a?.[id] ?? createEmptyProgress();
     const pb = b?.[id] ?? createEmptyProgress();
+    const mergedStars = Math.max(
+      pa.cleared ? 3 : (pa.bestStars ?? 0),
+      pb.cleared ? 3 : (pb.bestStars ?? 0),
+    ) as 0 | 1 | 2 | 3;
+    const mergedTiers = Array.from(
+      new Set([...(pa.claimedStarTiers ?? []), ...(pb.claimedStarTiers ?? [])]),
+    ).sort((x, y) => x - y);
     out[id] = {
       cleared: pa.cleared || pb.cleared,
       bestClearTimeSec: minPositive(pa.bestClearTimeSec, pb.bestClearTimeSec),
       endlessUnlocked: pa.endlessUnlocked || pb.endlessUnlocked,
       endlessBestSec: Math.max(pa.endlessBestSec, pb.endlessBestSec),
       endlessBestKills: Math.max(pa.endlessBestKills, pb.endlessBestKills),
+      bestStars: mergedStars,
+      claimedStarTiers: mergedTiers,
     };
   }
   return out;
@@ -760,6 +826,8 @@ export function createDefaultSave(): SaveData {
     shop: getDefaultShopState(),
     account: createDefaultAccount(),
     gacha: createDefaultGachaState(),
+    starterGiftClaimed: false,
+    dailyCheckIn: undefined,
     unlockedCharacters: getDefaultUnlockedCharacters(),
     settings: {
       locale: detectBrowserLocale(),
@@ -917,6 +985,35 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     gold + spent,
   );
 
+  const rawCheckIn =
+    obj.dailyCheckIn && typeof obj.dailyCheckIn === 'object' && !Array.isArray(obj.dailyCheckIn)
+      ? (obj.dailyCheckIn as Record<string, unknown>)
+      : null;
+  const dailyCheckIn =
+    rawCheckIn && typeof rawCheckIn.monthKey === 'string' && rawCheckIn.monthKey.length >= 7
+      ? {
+          monthKey: rawCheckIn.monthKey,
+          claimedDays: Array.isArray(rawCheckIn.claimedDays)
+            ? Array.from(
+                new Set(
+                  rawCheckIn.claimedDays
+                    .map((d) => toSafeInt(d, 0, 0))
+                    .filter((d) => d >= 1 && d <= 31),
+                ),
+              ).sort((a, b) => a - b)
+            : [],
+          claimedMilestones: Array.isArray(rawCheckIn.claimedMilestones)
+            ? Array.from(
+                new Set(
+                  rawCheckIn.claimedMilestones
+                    .map((d) => toSafeInt(d, 0, 0))
+                    .filter((d) => d >= 1 && d <= 31),
+                ),
+              ).sort((a, b) => a - b)
+            : [],
+        }
+      : undefined;
+
   return {
     version: CURRENT_SAVE_VERSION,
     updatedAt: toSafeInt(obj.updatedAt, Date.now(), 0),
@@ -927,6 +1024,8 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     talents,
     stageRecords,
     endlessRecord,
+    starterGiftClaimed: obj.starterGiftClaimed === true,
+    dailyCheckIn,
     stageProgress: buildStageProgress(
       obj.stageProgress,
       stageRecords,
@@ -1732,6 +1831,79 @@ export function performMusicGachaPull(
   return { save: nextSave, results, totalGoldConverted };
 }
 
+export const STARTER_GIFT_GOLD = 20000;
+export const STARTER_GIFT_KEYS = 10;
+
+export function claimStarterGift(save: SaveData): SaveData {
+  if (save.starterGiftClaimed) return save;
+  const gacha = sanitizeGachaState(save.gacha);
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    gold: save.gold + STARTER_GIFT_GOLD,
+    totalGoldEarned: save.totalGoldEarned + STARTER_GIFT_GOLD,
+    starterGiftClaimed: true,
+    gacha: {
+      ...gacha,
+      keys: gacha.keys + STARTER_GIFT_KEYS,
+    },
+  };
+}
+
+export function claimDailyCheckInDay(
+  save: SaveData,
+  payload: { monthKey: string; day: number; gold: number; keys: number },
+): SaveData {
+  const prev = save.dailyCheckIn;
+  const sameMonth = prev?.monthKey === payload.monthKey;
+  const prevDays = sameMonth ? prev.claimedDays : [];
+  if (prevDays.includes(payload.day)) return save;
+  const prevMilestones = sameMonth ? (prev.claimedMilestones ?? []) : [];
+  const gacha = sanitizeGachaState(save.gacha);
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    gold: save.gold + payload.gold,
+    totalGoldEarned: save.totalGoldEarned + payload.gold,
+    gacha: {
+      ...gacha,
+      keys: gacha.keys + payload.keys,
+    },
+    dailyCheckIn: {
+      monthKey: payload.monthKey,
+      claimedDays: [...prevDays, payload.day].sort((a, b) => a - b),
+      claimedMilestones: prevMilestones,
+    },
+  };
+}
+
+export function claimDailyCheckInMilestone(
+  save: SaveData,
+  payload: { monthKey: string; milestoneDays: number; gold: number; keys: number },
+): SaveData {
+  const prev = save.dailyCheckIn;
+  const sameMonth = prev?.monthKey === payload.monthKey;
+  const prevDays = sameMonth ? prev.claimedDays : [];
+  const prevMilestones = sameMonth ? (prev.claimedMilestones ?? []) : [];
+  if (prevMilestones.includes(payload.milestoneDays)) return save;
+  const gacha = sanitizeGachaState(save.gacha);
+  return {
+    ...save,
+    updatedAt: Date.now(),
+    gold: save.gold + payload.gold,
+    totalGoldEarned: save.totalGoldEarned + payload.gold,
+    gacha: {
+      ...gacha,
+      keys: gacha.keys + payload.keys,
+    },
+    dailyCheckIn: {
+      monthKey: payload.monthKey,
+      claimedDays: prevDays,
+      claimedMilestones: [...prevMilestones, payload.milestoneDays].sort((a, b) => a - b),
+    },
+  };
+}
+
 export interface RecordRunOutcome {
   save: SaveData;
   isNewRecord: boolean;
@@ -1739,16 +1911,24 @@ export interface RecordRunOutcome {
   unlocks: ProgressUnlock[];
   /** Campaign victory that beat the previous best clear time (or first clear). */
   isNewBestClear: boolean;
-  /** Account XP earned from this run. */
+  /** Account XP earned from this run (including 3-star milestone bonuses). */
   accountXpEarned: number;
   /** Account level immediately before this run's XP was applied. */
   accountLevelBefore: number;
   /** Account level immediately after this run's XP was applied. */
   accountLevelAfter: number;
-  /** Free Summon Keys awarded immediately from this run (e.g. +10 First Clear bonus). */
+  /** Free Summon Keys awarded immediately from 3-star milestones on this run. */
   keysEarned: number;
-  /** Whether this run triggered a Stage First-Clear +10 Summon Keys reward. */
+  /** Whether this run triggered a Stage 3-star clear reward. */
   firstClearKeyReward: boolean;
+  /** Campaign stars reached during this run (0..3). */
+  starsEarnedThisRun: 0 | 1 | 2 | 3;
+  /** Newly claimed star tiers on this run (subset of [1, 2, 3]). */
+  newlyClaimedStarTiers: number[];
+  /** Bonus gold awarded from newly claimed star milestones. */
+  starBonusGold: number;
+  /** Bonus Account XP awarded from newly claimed star milestones. */
+  starBonusXp: number;
 }
 
 export function getRunMode(result: RunResult): RunModeId {
@@ -1840,14 +2020,7 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     };
   }
 
-  const accountXpEarned = computeRunAccountXp(result);
-  const {
-    account: nextAccount,
-    levelBefore: accountLevelBefore,
-    levelAfter: accountLevelAfter,
-  } = addAccountXp(getAccountProgress(save), accountXpEarned);
-
-  // Sync Daily Quests, advance progress (+1 run, +kills), and grant First-Clear +10 Summon Keys
+  // ---- Wave 2: 3-Star Stage Rewards (10m=★1/+5🔑, 20m=★2/+5🔑, 30m clear=★3/+10🔑 => 20🔑/stage) ----
   const syncedForGacha = syncDailyQuests(save);
   const prevGacha = sanitizeGachaState(syncedForGacha.gacha);
   const nextDailyQuests = prevGacha.dailyQuests.map((q) => {
@@ -1860,18 +2033,59 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     return q;
   });
 
-  let keysEarned = 0;
-  let firstClearKeyReward = false;
   const nextClaimedFirstClearStages = [...prevGacha.claimedFirstClearKeyStages];
-  if (
-    result.victory &&
-    mode === 'campaign' &&
-    !nextClaimedFirstClearStages.includes(result.stageId)
-  ) {
-    keysEarned = GACHA_FIRST_CLEAR_KEYS;
-    firstClearKeyReward = true;
+  const prevClaimedTiers = new Set<number>(nextProgress.claimedStarTiers ?? []);
+  const legacyStageFirstClear = nextClaimedFirstClearStages.includes(result.stageId);
+  if (legacyStageFirstClear) prevClaimedTiers.add(3);
+
+  let starsEarnedThisRun: 0 | 1 | 2 | 3 = 0;
+  if (mode === 'campaign') {
+    if (result.victory) {
+      starsEarnedThisRun = 3;
+    } else if (elapsedSec >= 1200) {
+      starsEarnedThisRun = 2;
+    } else if (elapsedSec >= 600) {
+      starsEarnedThisRun = 1;
+    }
+  }
+
+  let keysEarned = 0;
+  let starBonusGold = 0;
+  let starBonusXp = 0;
+  const newlyClaimedStarTiers: number[] = [];
+  if (mode === 'campaign' && starsEarnedThisRun > 0) {
+    for (const tierDef of STAGE_STAR_REWARDS) {
+      const met = tierDef.requireVictory
+        ? result.victory
+        : elapsedSec >= tierDef.minSec || result.victory;
+      if (met && !prevClaimedTiers.has(tierDef.tier)) {
+        prevClaimedTiers.add(tierDef.tier);
+        newlyClaimedStarTiers.push(tierDef.tier);
+        keysEarned += tierDef.keys;
+        starBonusGold += tierDef.gold;
+        starBonusXp += tierDef.accountXp;
+      }
+    }
+  }
+  const firstClearKeyReward = newlyClaimedStarTiers.includes(3);
+  if (firstClearKeyReward && !nextClaimedFirstClearStages.includes(result.stageId)) {
     nextClaimedFirstClearStages.push(result.stageId);
   }
+
+  nextProgress = {
+    ...nextProgress,
+    bestStars: Math.max(nextProgress.bestStars ?? 0, starsEarnedThisRun) as 0 | 1 | 2 | 3,
+    claimedStarTiers: Array.from(prevClaimedTiers).sort((a, b) => a - b),
+  };
+  nextStageProgress[result.stageId] = nextProgress;
+
+  const baseAccountXp = computeRunAccountXp(result);
+  const accountXpEarned = baseAccountXp + starBonusXp;
+  const {
+    account: nextAccount,
+    levelBefore: accountLevelBefore,
+    levelAfter: accountLevelAfter,
+  } = addAccountXp(getAccountProgress(save), accountXpEarned);
 
   const nextGacha: GachaSaveState = {
     ...prevGacha,
@@ -1880,11 +2094,12 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     dailyQuests: nextDailyQuests,
   };
 
+  const totalGoldAdded = earned + starBonusGold;
   const nextSave: SaveData = {
     ...save,
     updatedAt: Date.now(),
-    gold: save.gold + earned,
-    totalGoldEarned: save.totalGoldEarned + earned,
+    gold: save.gold + totalGoldAdded,
+    totalGoldEarned: save.totalGoldEarned + totalGoldAdded,
     totalKills: save.totalKills + kills,
     totalRuns: save.totalRuns + 1,
     stageRecords: nextStageRecords,
@@ -1904,6 +2119,10 @@ export function recordRunResult(save: SaveData, result: RunResult): RecordRunOut
     accountLevelAfter,
     keysEarned,
     firstClearKeyReward,
+    starsEarnedThisRun,
+    newlyClaimedStarTiers,
+    starBonusGold,
+    starBonusXp,
   };
 }
 
@@ -2024,6 +2243,23 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
   const mergedShop = mergeShopState(local.shop, remote.shop);
   const mergedAccount = mergeAccountProgress(local.account, remote.account);
 
+  const localCi = local.dailyCheckIn;
+  const remoteCi = remote.dailyCheckIn;
+  let mergedCheckIn = localCi ?? remoteCi;
+  if (localCi && remoteCi) {
+    if (localCi.monthKey === remoteCi.monthKey) {
+      mergedCheckIn = {
+        monthKey: localCi.monthKey,
+        claimedDays: Array.from(new Set([...localCi.claimedDays, ...remoteCi.claimedDays])).sort((a, b) => a - b),
+        claimedMilestones: Array.from(
+          new Set([...(localCi.claimedMilestones ?? []), ...(remoteCi.claimedMilestones ?? [])]),
+        ).sort((a, b) => a - b),
+      };
+    } else {
+      mergedCheckIn = localCi.monthKey > remoteCi.monthKey ? localCi : remoteCi;
+    }
+  }
+
   return {
     version: CURRENT_SAVE_VERSION,
     updatedAt: Date.now(),
@@ -2045,6 +2281,8 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
     account: mergedAccount,
     gacha: mergedGacha,
     unlockedCharacters,
+    starterGiftClaimed: Boolean(local.starterGiftClaimed || remote.starterGiftClaimed),
+    dailyCheckIn: mergedCheckIn,
     settings: {
       locale: local.settings.locale,
       muted: local.settings.muted,

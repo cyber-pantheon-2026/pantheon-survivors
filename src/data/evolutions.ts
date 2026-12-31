@@ -9,11 +9,11 @@ import type {
 export const EVOLUTION_LEVEL_STAGE_1 = 20;
 export const EVOLUTION_LEVEL_STAGE_2 = 40;
 
-/** Visual height/stature scale multipliers for Stage 0 (Q-Chibi), Stage 1 (Teen), Stage 2 (Adult). */
+/** Visual height/stature scale multipliers for Stage 0 (Q-Chibi), Stage 1 (5-head Teen), Stage 2 (7-head Adult). Hitbox stays unchanged! */
 export const EVOLUTION_VISUAL_SCALE: Record<EvolutionStage, number> = {
   0: 1.0,
-  1: 1.12,
-  2: 1.22,
+  1: 1.28,
+  2: 1.55,
 };
 
 export const EVOLUTION_STAGE_LABELS: Record<

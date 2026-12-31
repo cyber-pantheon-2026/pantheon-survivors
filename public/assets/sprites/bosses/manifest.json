@@ -6,7 +6,8 @@
       "rows": 2,
       "frameWidth": 128,
       "frameHeight": 128,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": -1
     },
     "harambe": {
       "sheet": "./assets/sprites/bosses/harambe_sheet.png",
@@ -14,7 +15,8 @@
       "rows": 2,
       "frameWidth": 128,
       "frameHeight": 128,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "alana": {
       "sheet": "./assets/sprites/bosses/alana_sheet.png",
@@ -22,7 +24,8 @@
       "rows": 2,
       "frameWidth": 128,
       "frameHeight": 128,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "leaflit": {
       "sheet": "./assets/sprites/bosses/leaflit_sheet.png",
@@ -30,7 +33,8 @@
       "rows": 2,
       "frameWidth": 128,
       "frameHeight": 128,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "nero": {
       "sheet": "./assets/sprites/bosses/nero_sheet.png",
@@ -38,7 +42,8 @@
       "rows": 2,
       "frameWidth": 128,
       "frameHeight": 128,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "dokibird": {
       "sheet": "./assets/sprites/bosses/dokibird_sheet.png",
@@ -46,7 +51,8 @@
       "rows": 2,
       "frameWidth": 128,
       "frameHeight": 128,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "caseoh": {
       "sheet": "./assets/sprites/bosses/caseoh_sheet.png",
@@ -54,7 +60,8 @@
       "rows": 2,
       "frameWidth": 192,
       "frameHeight": 192,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "ohnepixel": {
       "sheet": "./assets/sprites/bosses/ohnepixel_sheet.png",
@@ -62,7 +69,8 @@
       "rows": 2,
       "frameWidth": 192,
       "frameHeight": 192,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     },
     "xqc": {
       "sheet": "./assets/sprites/bosses/xqc_sheet.png",
@@ -70,7 +78,8 @@
       "rows": 2,
       "frameWidth": 192,
       "frameHeight": 192,
-      "fps": 8
+      "fps": 8,
+      "nativeFacing": 1
     }
   }
 }

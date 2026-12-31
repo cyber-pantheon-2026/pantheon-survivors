@@ -232,6 +232,8 @@ interface BossSheetEntry {
   frameWidth?: number;
   frameHeight?: number;
   fps?: number;
+  /** Native horizontal facing of artwork: 1 = facing right (default), -1 = facing left (e.g. nux). */
+  nativeFacing?: 1 | -1;
 }
 
 interface BossManifestShape {
@@ -243,6 +245,38 @@ interface BossAnimSheetCache {
   attackFrames: Texture[];
   fps: number;
 }
+
+interface FanMascotSheetEntry {
+  sheet: string;
+  cols?: number;
+  rows?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  fps?: number;
+  defaultFacing?: 'right' | 'left';
+}
+
+interface FanMascotManifestShape {
+  enemies?: Record<string, FanMascotSheetEntry>;
+}
+
+interface FanMascotAnimSheetCache {
+  frames: Texture[];
+  flashFrames: Texture[];
+  fps: number;
+  nativeFacing: 1 | -1;
+}
+
+const FAN_MASCOT_BY_ARCHETYPE: Record<string, readonly string[]> = {
+  glitch_wisp: ['roach_fan', 'skull_imp'],
+  shadow_bat: ['dragoon_chick', 'cyber_shiba'],
+  syntax_slime: ['glitch_slime', 'acorn_sprite'],
+  clockwork_knight: ['safety_cultist', 'mini_gorilla'],
+  neon_drone: ['gpu_cloud_gremlin', 'juicer_box'],
+  abyssal_jelly: ['gold_case_mimic', 'glitch_slime'],
+  void_seraph: ['juicer_box', 'safety_cultist'],
+  lunar_golem: ['burger_mimic', 'mini_gorilla'],
+};
 
 interface VfxManifestShape {
   textures?: Record<string, string | boolean>;
@@ -349,11 +383,23 @@ export class PixiTextureBank {
 
   // Humanoid 4x2 animated Boss sprite sheet manifest + GPU frame cache (0 failed network requests, ZERO circular badges!)
   private bossManifestState: 'idle' | 'loading' | 'ready' = 'idle';
-  private readonly bossSheetConfigs = new Map<string, { url: string; cols: number; rows: number; fps: number }>();
+  private readonly bossSheetConfigs = new Map<
+    string,
+    { url: string; cols: number; rows: number; fps: number; nativeFacing: 1 | -1 }
+  >();
   private readonly customBossImages = new Map<string, HTMLImageElement | 'missing'>();
   private readonly customBossSheets = new Map<string, BossAnimSheetCache>();
   private readonly customBossTextures = new Map<string, Texture>();
   private readonly customBossFlashTextures = new Map<string, Texture>();
+
+  // Fan Mascot 4x1 animated regular mob sprite sheet manifest + GPU frame cache
+  private fanMascotManifestState: 'idle' | 'loading' | 'ready' = 'idle';
+  private readonly fanMascotConfigs = new Map<
+    string,
+    { url: string; cols: number; rows: number; fps: number; nativeFacing: 1 | -1 }
+  >();
+  private readonly fanMascotImages = new Map<string, HTMLImageElement | 'missing'>();
+  private readonly fanMascotSheets = new Map<string, FanMascotAnimSheetCache>();
 
   // Optional custom event sprite manifest + lazy GPU upload cache (0 failed network requests!)
   private eventManifestState: 'idle' | 'loading' | 'ready' = 'idle';
@@ -488,7 +534,7 @@ export class PixiTextureBank {
       if (evoHit) return evoHit;
 
       const cellCanvas = sliceEvoSheetFrame(evoSheet, dir, frameCol);
-      const drawH = evoStage === 2 ? 102 : evoStage === 1 ? 94 : DIR8_DRAW_H;
+      const drawH = DIR8_DRAW_H;
       const drawW = drawH * (cellCanvas.width / Math.max(1, cellCanvas.height));
       const srcPerScreen = cellCanvas.height / drawH;
       const { canvas: outlined, pad } = getOutlined(cellCanvas, 1.4 * srcPerScreen, OUTLINE_COLOR);
@@ -627,6 +673,7 @@ export class PixiTextureBank {
                 cols: Math.max(1, Math.floor(cfg.cols ?? 4)),
                 rows: Math.max(1, Math.floor(cfg.rows ?? 2)),
                 fps: Math.max(2, Math.min(24, Number(cfg.fps ?? 8))),
+                nativeFacing: cfg.nativeFacing === -1 ? -1 : 1,
               });
             }
           }
@@ -721,6 +768,13 @@ export class PixiTextureBank {
     return tex && !tex.destroyed ? tex : null;
   }
 
+  /** Returns artwork's native facing (+1 = faces right, -1 = faces left) so horizontal flip always matches movement. */
+  getCustomBossNativeFacing(spriteKey: string): 1 | -1 {
+    const cfg = this.bossSheetConfigs.get(spriteKey);
+    if (cfg) return cfg.nativeFacing;
+    return spriteKey === 'nux' ? -1 : 1;
+  }
+
   /** Backward-compatible accessor returning frame 0 of the loaded humanoid boss sheet. */
   getCustomBossTexture(spriteKey: string): Texture | null {
     return this.getCustomBossAnimFrame(spriteKey, false, 0, 0);
@@ -740,6 +794,143 @@ export class PixiTextureBank {
     const tex = this.fromCanvas(sil, false);
     this.customBossFlashTextures.set(spriteKey, tex);
     return tex;
+  }
+
+  // ------------------------------------------------------------------ Fan Mascot 4x1 Animated Regular Mob Sheets
+  private ensureFanMascotManifest(): void {
+    if (this.fanMascotManifestState !== 'idle') return;
+    this.fanMascotManifestState = 'loading';
+    if (typeof window === 'undefined' || typeof fetch !== 'function') {
+      this.fanMascotManifestState = 'ready';
+      return;
+    }
+
+    const manifestUrl = `${this.baseUrl}assets/enemies/fan_mascots/manifest.json`;
+    try {
+      void fetch(manifestUrl, { cache: 'no-cache' })
+        .then(async (res) => {
+          if (!res.ok || this.destroyed) return;
+          const contentType = res.headers.get('content-type') ?? '';
+          const text = await res.text();
+          if (!contentType.includes('json') && !text.trim().startsWith('{')) return;
+          const parsed = JSON.parse(text) as FanMascotManifestShape;
+          const enemies = parsed?.enemies;
+          if (!enemies || typeof enemies !== 'object') return;
+          for (const [key, cfg] of Object.entries(enemies)) {
+            if (!key || !cfg || typeof cfg.sheet !== 'string') continue;
+            const raw = cfg.sheet.trim().replace(/^\.\//, '');
+            const url =
+              raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')
+                ? raw
+                : `${this.baseUrl}${raw}`;
+            this.fanMascotConfigs.set(key, {
+              url,
+              cols: Math.max(1, Math.floor(cfg.cols ?? 4)),
+              rows: Math.max(1, Math.floor(cfg.rows ?? 1)),
+              fps: Math.max(2, Math.min(24, Number(cfg.fps ?? 8))),
+              nativeFacing: cfg.defaultFacing === 'left' ? -1 : 1,
+            });
+          }
+        })
+        .catch(() => {
+          // Silently ignore network/parse errors; procedural mob fallback remains active
+        })
+        .finally(() => {
+          this.fanMascotManifestState = 'ready';
+        });
+    } catch {
+      this.fanMascotManifestState = 'ready';
+    }
+  }
+
+  /**
+   * Returns a sliced 4-frame animated Fan Mascot texture (or matching white hit-flash frame)
+   * for regular horde enemies, deterministically selecting across all 12 Fan Mascots.
+   */
+  getFanMascotAnimFrame(
+    archetypeId: string,
+    entityId: number,
+    timeSec: number,
+    phaseOffset = 0,
+    hitFlash = false,
+  ): { texture: Texture; nativeFacing: 1 | -1 } | null {
+    if (!archetypeId || this.destroyed) return null;
+    this.ensureFanMascotManifest();
+
+    const candidates = FAN_MASCOT_BY_ARCHETYPE[archetypeId];
+    if (!candidates || candidates.length === 0) return null;
+    const mascotKey = candidates[Math.abs(Math.trunc(entityId)) % candidates.length];
+
+    let sheet = this.fanMascotSheets.get(mascotKey);
+    if (!sheet) {
+      const cfg = this.fanMascotConfigs.get(mascotKey);
+      if (!cfg) return null;
+
+      const existing = this.fanMascotImages.get(mascotKey);
+      if (existing === 'missing') return null;
+
+      if (!existing) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onerror = () => {
+          this.fanMascotImages.set(mascotKey, 'missing');
+        };
+        img.src = cfg.url;
+        this.fanMascotImages.set(mascotKey, img);
+        return null;
+      }
+
+      if (!existing.complete || existing.naturalWidth === 0 || existing.naturalHeight === 0) {
+        return null;
+      }
+
+      const source = new ImageSource({
+        resource: existing,
+        scaleMode: 'linear',
+        autoGenerateMipmaps: false,
+      });
+      this.ownedSources.add(source);
+
+      const silCanvas = getSilhouette(existing, '#ffffff');
+      const flashSource = new CanvasSource({
+        resource: silCanvas,
+        scaleMode: 'linear',
+        autoGenerateMipmaps: false,
+      });
+      this.ownedSources.add(flashSource);
+
+      const cols = cfg.cols;
+      const fw = Math.floor(existing.naturalWidth / cols);
+      const fh = Math.floor(existing.naturalHeight / Math.max(1, cfg.rows));
+      if (fw <= 0 || fh <= 0) return null;
+
+      const frames: Texture[] = [];
+      const flashFrames: Texture[] = [];
+      for (let c = 0; c < cols; c += 1) {
+        const rect = new Rectangle(c * fw, 0, fw, fh);
+        const ft = new Texture({ source, frame: rect });
+        const flt = new Texture({ source: flashSource, frame: rect });
+        this.ownedTextures.add(ft);
+        this.ownedTextures.add(flt);
+        frames.push(ft);
+        flashFrames.push(flt);
+      }
+
+      sheet = {
+        frames,
+        flashFrames,
+        fps: cfg.fps,
+        nativeFacing: cfg.nativeFacing,
+      };
+      this.fanMascotSheets.set(mascotKey, sheet);
+    }
+
+    const list = hitFlash ? sheet.flashFrames : sheet.frames;
+    if (list.length === 0) return null;
+    const idx = Math.floor(Math.max(0, timeSec * sheet.fps + phaseOffset)) % list.length;
+    const tex = list[idx];
+    if (!tex || tex.destroyed) return null;
+    return { texture: tex, nativeFacing: sheet.nativeFacing };
   }
 
   // ------------------------------------------------------------------ Custom Event Sprites (Santa Jensen & RTX 4090Ti)
@@ -3811,6 +4002,9 @@ export class PixiTextureBank {
     this.customBossImages.clear();
     this.customBossTextures.clear();
     this.customBossFlashTextures.clear();
+    this.fanMascotConfigs.clear();
+    this.fanMascotImages.clear();
+    this.fanMascotSheets.clear();
     this.eventManifestUrls.clear();
     this.customEventImages.clear();
     this.customEventTextures.clear();

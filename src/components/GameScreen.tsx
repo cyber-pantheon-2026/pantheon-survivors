@@ -44,6 +44,12 @@ export interface RunCompleteOutcome {
   accountXpEarned: number;
   accountLevelBefore: number;
   accountLevelAfter: number;
+  keysEarned?: number;
+  firstClearKeyReward?: boolean;
+  starsEarnedThisRun?: 0 | 1 | 2 | 3;
+  newlyClaimedStarTiers?: number[];
+  starBonusGold?: number;
+  starBonusXp?: number;
 }
 
 export interface GameScreenProps {
@@ -294,6 +300,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             accountXpEarned: outcome.accountXpEarned,
             accountLevelBefore: outcome.accountLevelBefore,
             accountLevelAfter: outcome.accountLevelAfter,
+            keysEarned: outcome.keysEarned ?? 0,
+            starsEarnedThisRun: outcome.starsEarnedThisRun ?? 0,
+            newlyClaimedStarTiers: outcome.newlyClaimedStarTiers ?? [],
+            starBonusGold: outcome.starBonusGold ?? 0,
+            starBonusXp: outcome.starBonusXp ?? 0,
           },
           outcome,
         });

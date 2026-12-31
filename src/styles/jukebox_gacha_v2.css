@@ -387,3 +387,1100 @@
     width: 100%;
   }
 }
+
+/* ============================================================================
+ * WAVE 2 — FRAMELESS 10× 3D CARD FLIP + BLINDING HOLY LIGHT FLASH SHOWCASE
+ * ============================================================================ */
+
+.gacha-frameless-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 28px 28px;
+  background: radial-gradient(circle at 50% 42%, #24144b 0%, #0e0920 55%, #06040f 100%);
+  overflow: hidden;
+  color: #fffbeb;
+}
+
+.gacha-frameless-nebula {
+  position: absolute;
+  inset: -15%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 52% 40% at 25% 28%, rgba(168, 85, 247, 0.26), transparent 65%),
+    radial-gradient(ellipse 46% 38% at 76% 66%, rgba(251, 191, 36, 0.16), transparent 68%),
+    radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.12), transparent 60%);
+  animation: gachaNebulaDrift 12s ease-in-out infinite alternate;
+}
+
+@keyframes gachaNebulaDrift {
+  0% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1.06) rotate(2deg); }
+}
+
+.gacha-frameless-top {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 1180px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gacha-frameless-top__title {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #fde68a;
+  text-shadow: 0 0 18px rgba(251, 191, 36, 0.55);
+}
+
+/* 2×5 Frameless Floating Card Matrix */
+.gacha-flip-grid {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 1160px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+  perspective: 1400px;
+  margin: auto 0;
+}
+
+.gacha-flip-grid--single {
+  grid-template-columns: minmax(220px, 270px);
+  justify-content: center;
+}
+
+.gacha-flip-card {
+  position: relative;
+  aspect-ratio: 3 / 4.2;
+  cursor: pointer;
+  transform-style: preserve-3d;
+}
+
+.gacha-flip-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: rotateY(180deg);
+}
+
+.gacha-flip-card.is-flipped .gacha-flip-card__inner {
+  transform: rotateY(0deg);
+}
+
+.gacha-flip-card.is-charging {
+  z-index: 20;
+  animation: cardHolyCharge 0.44s ease-in-out infinite;
+}
+
+@keyframes cardHolyCharge {
+  0%, 100% { transform: scale(1.06) rotate(-1.6deg); filter: brightness(1.45) drop-shadow(0 0 28px #fff7cc); }
+  50% { transform: scale(1.13) rotate(1.6deg); filter: brightness(2.1) drop-shadow(0 0 46px #ffffff); }
+}
+
+.gacha-flip-card__back,
+.gacha-flip-card__front {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.gacha-flip-card__back {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(155deg, #25154a 0%, #100926 100%);
+  border: 2px solid color-mix(in srgb, var(--card-accent, #a855f7) 65%, #fef08a);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), inset 0 0 24px color-mix(in srgb, var(--card-accent, #a855f7) 35%, transparent);
+}
+
+.gacha-card-back-crest {
+  font-size: 38px;
+  color: #fde68a;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--card-accent, #a855f7) 85%, #ffffff);
+}
+
+.gacha-card-back-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: rgba(254, 243, 199, 0.72);
+}
+
+.gacha-flip-card__front {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: linear-gradient(180deg, rgba(28, 18, 56, 0.86) 0%, rgba(11, 7, 24, 0.96) 100%);
+  border: 2px solid rgba(196, 181, 253, 0.55);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+}
+
+.gacha-flip-card--ssr .gacha-flip-card__front {
+  border-color: rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.35), 0 14px 32px rgba(0, 0, 0, 0.65);
+}
+
+.gacha-flip-card--ur .gacha-flip-card__front {
+  border-color: #fef08a;
+  box-shadow:
+    0 0 28px rgba(251, 191, 36, 0.55),
+    0 0 42px rgba(192, 132, 252, 0.42),
+    0 16px 36px rgba(0, 0, 0, 0.72);
+}
+
+.gacha-card-rarity-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.gacha-card-rarity-tag--sr { background: rgba(56, 189, 248, 0.88); color: #082f49; }
+.gacha-card-rarity-tag--ssr { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #1c1028; }
+.gacha-card-rarity-tag--ur { background: linear-gradient(135deg, #fef08a, #f472b6, #a855f7); color: #180929; }
+
+.gacha-card-new-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f43f5e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.75);
+}
+
+.gacha-card-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gacha-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.gacha-card-vinyl {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  background: radial-gradient(circle, #fde68a 0 24%, #4c1d95 25% 58%, #0c081a 59%);
+  border: 2px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 22px rgba(168, 85, 247, 0.55);
+}
+
+.gacha-card-meta {
+  position: relative;
+  z-index: 3;
+  padding: 28px 10px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgba(10, 6, 22, 0.88) 46%, rgba(10, 6, 22, 0.98) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: center;
+}
+
+.gacha-card-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fffbeb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gacha-card-outcome {
+  font-size: 11px;
+  font-weight: 800;
+  color: #c4b5fd;
+}
+
+.gacha-card-outcome.is-gold {
+  color: #fde047;
+}
+
+.gacha-card-dupe-spark {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(20, 12, 36, 0.86);
+  border: 1px solid #fde047;
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: dupeSparkFloat 1.25s ease-out forwards;
+}
+
+@keyframes dupeSparkFloat {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.75); }
+  25% { opacity: 1; transform: translate(-50%, -6px) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -28px) scale(0.95); }
+}
+
+.gacha-card-mini-equip {
+  position: relative;
+  z-index: 4;
+  margin: 0 8px 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(139, 92, 246, 0.35);
+  color: #fef3c7;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gacha-frameless-quote {
+  position: relative;
+  z-index: 3;
+  text-align: center;
+  max-width: 760px;
+  padding: 4px 16px;
+}
+
+.gacha-frameless-quote__ja {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fef3c7;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.gacha-frameless-quote__loc {
+  display: block;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.gacha-frameless-footer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.gacha-glow-btn {
+  padding: 11px 30px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  border: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gacha-glow-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.gacha-glow-btn--confirm {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 55%, #fef08a 100%);
+  color: #1a0f2e;
+  box-shadow: 0 0 26px rgba(251, 191, 36, 0.65);
+}
+
+.gacha-glow-btn--skip {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+/* BLINDING WHITE HOLY LIGHT FLASH ("聖光閃瞎狗眼 → Bang!") */
+.gacha-holy-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 1700;
+  pointer-events: none;
+  background: radial-gradient(circle at center, #ffffff 0%, #fffbeb 55%, #ffffff 100%);
+}
+
+.gacha-holy-flash.is-blinding {
+  animation: holyFlashIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gacha-holy-flash.is-fading-out {
+  animation: holyFlashOut 0.54s ease-out forwards;
+}
+
+@keyframes holyFlashIn {
+  0% { opacity: 0; transform: scale(0.15); border-radius: 50%; }
+  75% { opacity: 1; transform: scale(1.35); border-radius: 0%; }
+  100% { opacity: 1; transform: scale(1); border-radius: 0%; }
+}
+
+@keyframes holyFlashOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* FULL-SCREEN EXCLUSIVE UNLOCK SHOWCASE */
+.gacha-unlock-showcase {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--showcase-accent, #a855f7) 36%, #140b2e) 0%, #070412 78%);
+  overflow: hidden;
+}
+
+.gacha-unlock-rays {
+  position: absolute;
+  width: 170vmax;
+  height: 170vmax;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(254, 240, 138, 0.14) 0deg 10deg,
+    transparent 10deg 24deg
+  );
+  animation: unlockRaysSpin 24s linear infinite;
+}
+
+@keyframes unlockRaysSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.gacha-unlock-hero-media {
+  position: relative;
+  z-index: 2;
+  height: 82vh;
+  max-width: 90vw;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 0 38px color-mix(in srgb, var(--showcase-accent, #fbbf24) 55%, transparent));
+  animation: unlockHeroArrive 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes unlockHeroArrive {
+  0% { opacity: 0; transform: scale(1.18) translateY(28px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.gacha-unlock-bg-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+}
+
+.gacha-unlock-bg-media.is-kenburns {
+  animation: unlockHeroArrive 1.2s ease-out forwards;
+}
+
+.gacha-unlock-music-deck {
+  position: relative;
+  z-index: 2;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.gacha-unlock-vinyl {
+  width: 210px;
+  height: 210px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 48px;
+  color: #1e1038;
+  background: radial-gradient(circle, #fef08a 0 22%, #6d28d9 23% 46%, #120c24 47% 78%, #2e1f54 79% 81%, #090616 82%);
+  border: 3px solid #fde68a;
+  box-shadow: 0 0 54px rgba(251, 191, 36, 0.55);
+  animation: jbSpin 6s linear infinite;
+}
+
+.gacha-unlock-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 44px;
+}
+
+.gacha-unlock-bars span {
+  width: 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fef08a, #a855f7);
+  animation: eqPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes eqPulse {
+  0% { height: 10px; }
+  100% { height: 42px; }
+}
+
+.gacha-unlock-caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  padding: 56px 24px 30px;
+  background: linear-gradient(180deg, transparent 0%, rgba(8, 5, 18, 0.78) 45%, rgba(8, 5, 18, 0.96) 100%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gacha-unlock-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gacha-unlock-rarity {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  background: linear-gradient(135deg, #fef08a, #f59e0b);
+  color: #1c1028;
+}
+
+.gacha-unlock-new {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  background: #f43f5e;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.75);
+}
+
+.gacha-unlock-title {
+  margin: 0;
+  font-size: clamp(24px, 3.4vw, 40px);
+  font-weight: 900;
+  color: #fffbeb;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+}
+
+.gacha-unlock-sub {
+  margin: 0;
+  font-size: 14px;
+  color: #e2e8f0;
+  max-width: 680px;
+}
+
+.gacha-unlock-quote {
+  margin-top: 4px;
+  max-width: 720px;
+}
+
+.gacha-unlock-quote__ja {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.gacha-unlock-quote__loc {
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.gacha-unlock-actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+/* ============================================================================
+ * WAVE 2 — FIRST-RUN STARTER APPRECIATION GIFT (20,000 GOLD + 10 KEYS)
+ * ============================================================================ */
+
+.gift-celebration-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 45%, rgba(44, 24, 86, 0.94) 0%, rgba(10, 6, 22, 0.96) 72%);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+  transition: opacity 0.45s ease;
+}
+
+.gift-celebration-backdrop.is-claiming {
+  animation: giftClaimGlow 0.62s ease forwards;
+}
+
+@keyframes giftClaimGlow {
+  0% { filter: brightness(1); }
+  50% { filter: brightness(1.65); }
+  100% { filter: brightness(1.2); opacity: 0; }
+}
+
+.gift-sunburst {
+  position: absolute;
+  width: 150vmax;
+  height: 150vmax;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.1) 0deg 12deg,
+    transparent 12deg 24deg
+  );
+  animation: giftSpin 28s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes giftSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.gift-confetti-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.gift-confetti-piece {
+  position: absolute;
+  top: -12px;
+  left: var(--c-left);
+  width: 10px;
+  height: 16px;
+  border-radius: 3px;
+  background: hsl(var(--c-hue), 95%, 66%);
+  opacity: 0.85;
+  animation: giftConfettiFall 4.2s linear var(--c-delay) infinite;
+}
+
+.gift-confetti-piece.is-bursting {
+  top: 50%;
+  left: 50%;
+  animation: giftConfettiBurst 0.6s ease-out forwards;
+}
+
+@keyframes giftConfettiFall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.9; }
+  100% { transform: translateY(108vh) rotate(540deg); opacity: 0; }
+}
+
+@keyframes giftConfettiBurst {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--c-dx), var(--c-dy)) scale(1.6) rotate(360deg); opacity: 0; }
+}
+
+.gift-stage-content {
+  position: relative;
+  z-index: 3;
+  max-width: 720px;
+  width: 100%;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.gift-kicker {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  color: #fde68a;
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+}
+
+.gift-title {
+  margin: 0;
+  font-size: clamp(28px, 4.2vw, 44px);
+  font-weight: 900;
+  background: linear-gradient(180deg, #ffffff 0%, #fef08a 55%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 20px rgba(251, 191, 36, 0.35));
+}
+
+.gift-subtitle {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #e2e8f0;
+  max-width: 600px;
+}
+
+.gift-rewards-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin: 12px 0 8px;
+  flex-wrap: wrap;
+}
+
+.gift-reward-card {
+  width: 230px;
+  padding: 22px 18px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(36, 22, 68, 0.88), rgba(14, 9, 30, 0.94));
+  border: 2px solid rgba(251, 191, 36, 0.72);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(251, 191, 36, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gift-reward-card--keys {
+  border-color: rgba(192, 132, 252, 0.82);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(168, 85, 247, 0.36);
+}
+
+.gift-reward-card__icon {
+  font-size: 42px;
+  line-height: 1;
+}
+
+.gift-reward-card__amount {
+  font-size: 32px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+}
+
+.gift-reward-card__label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.gift-reward-plus {
+  font-size: 30px;
+  font-weight: 900;
+  color: #fde68a;
+}
+
+.gift-claim-btn {
+  margin-top: 8px;
+  padding: 15px 38px;
+  border-radius: 999px;
+  border: 2px solid #fef9c3;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 52%, #fde047 100%);
+  color: #1c1028;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 0 36px rgba(251, 191, 36, 0.72), 0 10px 24px rgba(0, 0, 0, 0.55);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gift-claim-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 0 48px rgba(254, 240, 138, 0.9), 0 12px 28px rgba(0, 0, 0, 0.6);
+}
+
+@media (max-width: 900px) {
+  .gacha-flip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .gacha-flip-grid--single {
+    grid-template-columns: minmax(190px, 240px);
+  }
+  .gacha-unlock-hero-media {
+    height: 66vh;
+  }
+  .gift-reward-card {
+    width: 155px;
+    padding: 16px 12px;
+  }
+  .gift-reward-card__amount {
+    font-size: 24px;
+  }
+}
+
+/* ============================================================================
+ * WAVE 2 — ASTRAL MONTHLY DAILY CHECK-IN CALENDAR (7-COLUMN REAL CALENDAR)
+ * ============================================================================ */
+
+.cal-panel {
+  position: relative;
+  width: min(880px, 95vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(24, 16, 46, 0.97) 0%, rgba(12, 8, 26, 0.99) 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.48);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 36px rgba(168, 85, 247, 0.22);
+  color: #f8f5ff;
+  overflow-y: auto;
+}
+
+.cal-milestones-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(240, 217, 160, 0.2);
+}
+
+.cal-milestones-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.cal-milestones-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.cal-milestones-track__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a855f7, #fbbf24);
+  transition: width 0.35s ease;
+}
+
+.cal-milestones-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cal-milestone-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(16, 12, 34, 0.72);
+  color: #cbd5e1;
+  text-align: left;
+  cursor: default;
+}
+
+.cal-milestone-chip.is-ready {
+  border-color: #fde047;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(168, 85, 247, 0.28));
+  color: #fffbeb;
+  cursor: pointer;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.35);
+}
+
+.cal-milestone-chip.is-claimed {
+  opacity: 0.62;
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.cal-milestone-chip__icon {
+  font-size: 18px;
+}
+
+.cal-milestone-chip__meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.cal-milestone-chip__meta strong {
+  color: #fef3c7;
+  font-size: 12px;
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #a78bfa;
+}
+
+.cal-weekday.is-weekend {
+  color: #fbbf24;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cal-cell {
+  position: relative;
+  min-height: 66px;
+  padding: 6px 6px 5px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  cursor: default;
+  overflow: hidden;
+}
+
+.cal-cell--blank {
+  background: transparent;
+  border-color: transparent;
+  pointer-events: none;
+}
+
+.cal-cell--weekend {
+  background: rgba(251, 191, 36, 0.06);
+  border-color: rgba(251, 191, 36, 0.22);
+}
+
+.cal-cell--milestone {
+  background: linear-gradient(145deg, rgba(168, 85, 247, 0.16), rgba(251, 191, 36, 0.12));
+  border-color: rgba(251, 191, 36, 0.42);
+}
+
+.cal-cell.is-missed {
+  opacity: 0.45;
+}
+
+.cal-cell.is-claimable {
+  border: 2px solid #fde047;
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.26), rgba(139, 92, 246, 0.34));
+  cursor: pointer;
+  animation: calTodayPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes calTodayPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(251, 191, 36, 0.45); }
+  50% { box-shadow: 0 0 24px rgba(254, 240, 138, 0.85); }
+}
+
+.cal-cell__day {
+  font-size: 12px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+
+.cal-cell__rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 10.5px;
+  font-weight: 800;
+  width: 100%;
+}
+
+.cal-cell__gold {
+  color: #fde68a;
+}
+
+.cal-cell__keys {
+  color: #c4b5fd;
+}
+
+.cal-today-tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f43f5e;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.cal-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 8, 28, 0.62);
+  color: #fde047;
+  font-weight: 900;
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.8);
+}
+
+.cal-stamp span {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.cal-stamp small {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+.cal-stamp.is-stamping {
+  animation: calStampDrop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes calStampDrop {
+  0% { transform: scale(2.4) rotate(-22deg); opacity: 0; }
+  70% { transform: scale(0.92) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(240, 217, 160, 0.18);
+  flex-wrap: wrap;
+}
+
+.cal-today-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #e2e8f0;
+  flex-wrap: wrap;
+}
+
+.cal-today-preview__gold {
+  color: #fde047;
+}
+
+.cal-today-preview__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #d8b4fe;
+}
+
+.cal-signin-btn {
+  padding: 11px 26px;
+  border-radius: 999px;
+  border: 2px solid #fef08a;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #1c1028;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.55);
+}
+
+.cal-signin-btn.is-done,
+.cal-signin-btn:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #94a3b8;
+  box-shadow: none;
+  cursor: default;
+}
+
+.cal-toast {
+  position: absolute;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgba(18, 12, 38, 0.96);
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+  z-index: 10;
+  animation: dupeGoldPop 0.35s ease;
+}
+
+@media (max-width: 720px) {
+  .cal-panel {
+    padding: 14px;
+  }
+  .cal-milestones-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cal-cell {
+    min-height: 54px;
+    padding: 4px;
+  }
+  .cal-cell__rewards {
+    font-size: 9px;
+  }
+  .cal-signin-btn {
+    width: 100%;
+  }
+}

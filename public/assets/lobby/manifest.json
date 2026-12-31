@@ -35,6 +35,38 @@
         "en": "Astral Star-River Sanctuary (Live)",
         "ja": "星河の神殿聖域（ライブ）"
       }
+    },
+    {
+      "id": "onsen_live",
+      "rarity": "UR",
+      "video": "./assets/lobby/bg_onsen_live.mp4",
+      "poster": "./assets/lobby/bg_onsen_poster.jpg",
+      "duration_sec": 4.93,
+      "fps": 60,
+      "size_mb": 1.12,
+      "loop": true,
+      "muted": true,
+      "title": {
+        "zh-TW": "月下星光溫泉露台（UR 動態）",
+        "en": "Moonlit Starlight Onsen Terrace (UR Live)",
+        "ja": "月夜の星光温泉テラス（URライブ）"
+      }
+    },
+    {
+      "id": "library_live",
+      "rarity": "UR",
+      "video": "./assets/lobby/bg_library_live.mp4",
+      "poster": "./assets/lobby/bg_library_poster.jpg",
+      "duration_sec": 4.93,
+      "fps": 60,
+      "size_mb": 1.26,
+      "loop": true,
+      "muted": true,
+      "title": {
+        "zh-TW": "懸浮星界大圖書館（UR 動態）",
+        "en": "Floating Arcane Starlight Library (UR Live)",
+        "ja": "浮遊星界大図書館（URライブ）"
+      }
     }
   ],
   "title_background": {
@@ -46,5 +78,17 @@
     "muted": true,
     "fps": 60,
     "linear_seamless_loop": true
-  }
+  },
+  "static_backgrounds": [
+    {
+      "id": "neon_rooftop",
+      "rarity": "SSR",
+      "image": "./assets/lobby/bg_neon_rooftop.jpg",
+      "title": {
+        "zh-TW": "賽博東京雨夜霓虹天台（SSR）",
+        "en": "Cyber-Tokyo Rainy Neon Rooftop (SSR)",
+        "ja": "サイバー東京・雨夜ネオン屋上（SSR）"
+      }
+    }
+  ]
 }

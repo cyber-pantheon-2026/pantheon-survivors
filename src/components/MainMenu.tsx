@@ -17,6 +17,8 @@ export interface MainMenuProps {
   onOpenTalents: () => void;
   onOpenGuide: () => void;
   onOpenJukebox?: () => void;
+  onOpenDailyCheckIn?: () => void;
+  hasUnclaimedCheckIn?: boolean;
   onOpenOption: () => void;
 }
 
@@ -31,6 +33,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenTalents,
   onOpenGuide,
   onOpenJukebox,
+  onOpenDailyCheckIn,
+  hasUnclaimedCheckIn,
   onOpenOption,
 }) => {
   const { pick } = useI18n();
@@ -273,6 +277,43 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   ja: '音楽ボックス',
                 })}
               </span>
+            </button>
+          )}
+
+          {/* 6.6 Monthly Daily Check-In Calendar */}
+          {onOpenDailyCheckIn && (
+            <button
+              type="button"
+              className="title-menu__btn"
+              data-testid="menu-daily-checkin-btn"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiClick();
+                onOpenDailyCheckIn();
+              }}
+            >
+              <span className="title-menu__icon" aria-hidden="true">
+                📅
+              </span>
+              <span className="title-menu__label">
+                {pick({
+                  'zh-TW': '每日簽到',
+                  en: 'Daily Check-In',
+                  ja: '毎日ログイン',
+                })}
+              </span>
+              {hasUnclaimedCheckIn && (
+                <span className="title-menu__right">
+                  <span
+                    className="quest-red-dot"
+                    title={pick({
+                      'zh-TW': '今日尚未簽到！點擊領取金幣＋3把鑰匙',
+                      en: 'Daily Check-In available!',
+                      ja: '本日のログインボーナス未受取！',
+                    })}
+                  />
+                </span>
+              )}
             </button>
           )}
 

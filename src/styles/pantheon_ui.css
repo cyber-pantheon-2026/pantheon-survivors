@@ -9783,6 +9783,215 @@ input[type='range']::-moz-range-thumb {
   transition: filter 0.2s ease;
 }
 
+/* ===== Wave 2: Ornate Celestial Boss Timer Frame (768x320 RGBA) + [M] Mute + 3-Star Stage UI ===== */
+.hud-clock--ornate {
+  position: relative;
+  width: 288px;
+  height: 120px;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  display: block;
+}
+
+.hud-clock__frame-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 18px rgba(6, 4, 16, 0.8));
+}
+
+.hud-clock__inner {
+  position: absolute;
+  left: 14.3%;
+  right: 14.5%;
+  top: 24%;
+  height: 42%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 2;
+}
+
+.hud-clock--ornate .hud-clock__label {
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  color: #f3d99b;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  margin: 0;
+}
+
+.hud-clock--ornate .hud-clock__digits {
+  font-size: 1.56rem;
+  line-height: 1;
+  color: #fffbeb;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px rgba(251, 191, 36, 0.35);
+}
+
+.hud-clock__track--ornate {
+  position: absolute !important;
+  left: 20.6%;
+  right: 20.6%;
+  top: 68.5%;
+  width: auto !important;
+  height: 5px !important;
+  margin: 0 !important;
+  background: rgba(8, 6, 20, 0.65);
+  border-radius: 999px;
+  z-index: 2;
+}
+
+.hud-clock__sub--ornate {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 66%;
+  text-align: center;
+  font-size: 0.64rem;
+  color: #fde68a;
+  z-index: 2;
+}
+
+.hud-btn--mute {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 9px !important;
+  width: auto !important;
+  min-width: 46px;
+}
+
+.hud-btn--muted {
+  border-color: rgba(251, 113, 133, 0.65) !important;
+  box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.55) !important;
+}
+
+.hud-btn__key {
+  font-family: var(--font-engraved);
+  font-size: 0.62rem;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(247, 223, 164, 0.22);
+  color: #fef3c7;
+  line-height: 1.1;
+}
+
+.lobby-stage-pill__stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.lobby-stage-star {
+  color: rgba(226, 232, 240, 0.28);
+}
+
+.lobby-stage-star.is-earned {
+  color: #fbbf24;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+}
+
+.result-stars-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.28), rgba(15, 10, 30, 0.82));
+}
+
+.result-stars-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.result-star-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 84px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  opacity: 0.55;
+}
+
+.result-star-badge.is-earned {
+  opacity: 1;
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.result-star-badge__icon {
+  font-size: 1.35rem;
+  color: #fbbf24;
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.75);
+}
+
+.result-star-badge__label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.result-star-badge__new {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #fef08a;
+  background: rgba(245, 158, 11, 0.3);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.result-stars-reward {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+@media (max-width: 720px) {
+  .hud-clock--ornate {
+    width: 186px;
+    height: 78px;
+  }
+  .hud-clock--ornate .hud-clock__inner {
+    top: 29%;
+    height: 38%;
+  }
+  .hud-clock--ornate .hud-clock__label {
+    font-size: 0.46rem;
+    line-height: 1;
+  }
+  .hud-clock--ornate .hud-clock__digits {
+    font-size: 1.04rem;
+  }
+  .hud-btn__key {
+    display: none;
+  }
+}
+
 /* ===== Save Modal Danger Zone & Reset Save Confirmation Dialog ===== */
 .save-danger-zone {
   margin-top: 14px;
@@ -10008,22 +10217,22 @@ input[type='range']::-moz-range-thumb {
 @media (max-width: 720px) {
   .hud-bottom-abilities {
     bottom: 12px;
-    gap: 6px;
-    max-width: calc(100vw - 124px);
+    gap: 8px;
+    max-width: calc(100vw - 120px);
   }
   .hud-dash-dock {
-    min-width: 68px;
-    padding: 5px 7px;
+    min-width: 58px;
+    padding: 5px 6px;
     gap: 4px;
   }
   .hud-dash-dock__label {
     display: none;
   }
   .hud-ult-dock {
-    min-width: 148px;
-    max-width: calc(100vw - 202px);
-    padding: 5px 9px 5px 6px;
-    gap: 6px;
+    min-width: 136px;
+    max-width: calc(100vw - 208px);
+    padding: 5px 8px 5px 6px;
+    gap: 5px;
   }
   .hud-ult-dock__icon {
     width: 30px;

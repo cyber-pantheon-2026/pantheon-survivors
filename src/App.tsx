@@ -22,7 +22,10 @@ import { getStageById } from './data/stages';
 import { I18nProvider } from './i18n/I18nContext';
 import {
   claimAllDailyQuests,
+  claimDailyCheckInDay,
+  claimDailyCheckInMilestone,
   claimDailyQuest,
+  claimStarterGift,
   consumeArmedConsumables,
   getAccountProgress,
   getCampaignOrder,
@@ -50,8 +53,11 @@ import {
 import { bgmEngine } from './systems/bgmEngine';
 import { uploadSaveToDrive } from './systems/cloudSave';
 import { soundEngine } from './systems/soundEngine';
+import { voicePlayer } from './systems/voicePlayer';
 import { AccountMeterModal } from './components/AccountMeter';
 import { CoopLobbyModal } from './components/CoopLobbyModal';
+import { DailyCheckInModal, hasClaimedTodayCheckIn } from './components/DailyCheckInModal';
+import { FirstRunGiftModal } from './components/FirstRunGiftModal';
 import { TopBar } from './components/TopBar';
 import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
@@ -127,6 +133,8 @@ export const App: React.FC = () => {
   const [gachaOpen, setGachaOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
+  const [dailyCheckInOpen, setDailyCheckInOpen] = useState(false);
+  const [firstRunGiftOpen, setFirstRunGiftOpen] = useState(false);
   const [optionOpen, setOptionOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [showTalentsModal, setShowTalentsModal] = useState(false);
@@ -164,6 +172,8 @@ export const App: React.FC = () => {
   const anyModalOpen =
     accountMeterOpen ||
     coopOpen ||
+    dailyCheckInOpen ||
+    firstRunGiftOpen ||
     gachaOpen ||
     guideOpen ||
     jukeboxOpen ||
@@ -171,6 +181,12 @@ export const App: React.FC = () => {
     shopOpen ||
     showTalentsModal ||
     showSaveModal;
+
+  const masterMuted = Boolean(save.settings.muted && bgmMuted);
+  const hasUnclaimedCheckIn = useMemo(
+    () => !hasClaimedTodayCheckIn(save.dailyCheckIn),
+    [save.dailyCheckIn],
+  );
 
   const equippedMenuBgm = useMemo(() => getEquippedMenuBgm(save), [save]);
   const unlockedBgms = useMemo(() => getUnlockedBgms(save), [save]);
@@ -312,10 +328,11 @@ export const App: React.FC = () => {
     void vid.play().catch(() => {});
   }, [screen, titleVideoUrl, titleVideoFailed]);
 
-  // Sync audio & BGM engines with persisted settings
+  // Sync audio, voice & BGM engines with persisted settings
   useEffect(() => {
     soundEngine.setMuted(save.settings.muted);
     soundEngine.setVolume(save.settings.volume);
+    voicePlayer.setMuted(save.settings.muted);
   }, [save.settings.muted, save.settings.volume]);
 
   useEffect(() => {
@@ -343,10 +360,17 @@ export const App: React.FC = () => {
     }));
   }, []);
 
+  // Unified Master Audio Mute Toggle (SFX + BGM + Voice together)
   const handleToggleMute = useCallback(() => {
     setSave((prev) => {
-      const nextMuted = !prev.settings.muted;
+      const prevBgmMuted = Boolean(prev.settings.bgmMuted);
+      const isAllMuted = prev.settings.muted && prevBgmMuted;
+      const nextMuted = !isAllMuted;
+      soundEngine.unlock();
+      bgmEngine.unlock();
       soundEngine.setMuted(nextMuted);
+      bgmEngine.setMuted(nextMuted);
+      voicePlayer.setMuted(nextMuted);
       if (!nextMuted) {
         soundEngine.playUiClick();
       }
@@ -356,10 +380,34 @@ export const App: React.FC = () => {
         settings: {
           ...prev.settings,
           muted: nextMuted,
+          bgmMuted: nextMuted,
         },
       };
     });
   }, []);
+
+  // Global [M] hotkey for Unified Master Audio Mute (SFX + BGM + Voice)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== 'KeyM') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      handleToggleMute();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleToggleMute]);
 
   const handleChangeVolume = useCallback((volume: number) => {
     const clamped = Math.max(0, Math.min(1, volume));
@@ -608,6 +656,37 @@ export const App: React.FC = () => {
     setScreen('playing');
   }, [selectedCharacterId, selectedStageId, selectedMode]);
 
+  const handleClaimStarterGift = useCallback(() => {
+    setSave((prev) => {
+      const next = claimStarterGift(prev);
+      saveRef.current = next;
+      return next;
+    });
+    setFirstRunGiftOpen(false);
+  }, []);
+
+  const handleClaimDailyCheckInDay = useCallback(
+    (payload: { monthKey: string; day: number; gold: number; keys: number }) => {
+      setSave((prev) => {
+        const next = claimDailyCheckInDay(prev, payload);
+        saveRef.current = next;
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleClaimDailyCheckInMilestone = useCallback(
+    (payload: { monthKey: string; milestoneDays: number; gold: number; keys: number }) => {
+      setSave((prev) => {
+        const next = claimDailyCheckInMilestone(prev, payload);
+        saveRef.current = next;
+        return next;
+      });
+    },
+    [],
+  );
+
   const handleRunComplete = useCallback((result: RunResult): RunCompleteOutcome => {
     const outcome = recordRunResult(saveRef.current, result);
     saveRef.current = outcome.save;
@@ -630,10 +709,7 @@ export const App: React.FC = () => {
           }
         });
     }
-    const runOutcome: RunCompleteOutcome & {
-      keysEarned?: number;
-      firstClearKeyReward?: boolean;
-    } = {
+    return {
       isNewRecord: outcome.isNewRecord,
       isNewBestClear: outcome.isNewBestClear,
       unlocks: outcome.unlocks,
@@ -642,8 +718,11 @@ export const App: React.FC = () => {
       accountLevelAfter: outcome.accountLevelAfter,
       keysEarned: outcome.keysEarned,
       firstClearKeyReward: outcome.firstClearKeyReward,
+      starsEarnedThisRun: outcome.starsEarnedThisRun,
+      newlyClaimedStarTiers: outcome.newlyClaimedStarTiers,
+      starBonusGold: outcome.starBonusGold,
+      starBonusXp: outcome.starBonusXp,
     };
-    return runOutcome;
   }, []);
 
   const handlePlayAgain = useCallback(() => {
@@ -665,6 +744,9 @@ export const App: React.FC = () => {
       void survivorsRealtime.leaveRoom();
     }
     setScreen('setup');
+    if (saveRef.current.totalRuns >= 1 && !saveRef.current.starterGiftClaimed) {
+      setFirstRunGiftOpen(true);
+    }
   }, [activeCoopRun]);
 
   const nextStageId = useMemo(() => {
@@ -755,7 +837,7 @@ export const App: React.FC = () => {
             gold={save.gold}
             keys={gachaKeys}
             account={account}
-            muted={save.settings.muted}
+            muted={masterMuted}
             onGoHome={() => setScreen('menu')}
             onOpenAccountMeter={() => setAccountMeterOpen(true)}
             onOpenGacha={() => setGachaOpen(true)}
@@ -775,6 +857,8 @@ export const App: React.FC = () => {
               onPlay={handleEnterSetup}
               onOpenCoop={() => setCoopOpen(true)}
               onOpenGacha={() => setGachaOpen(true)}
+              onOpenDailyCheckIn={() => setDailyCheckInOpen(true)}
+              hasUnclaimedCheckIn={hasUnclaimedCheckIn}
               onOpenAccountMeter={() => setAccountMeterOpen(true)}
               onOpenShop={() => setShopOpen(true)}
               onOpenTalents={() => setShowTalentsModal(true)}
@@ -817,7 +901,7 @@ export const App: React.FC = () => {
               runKey={runKey}
               coopBridge={activeCoopRun ? survivorsRealtime : null}
               coopSeed={activeCoopRun ? activeCoopRun.seed : null}
-              muted={save.settings.muted}
+              muted={masterMuted}
               volume={save.settings.volume}
               bgmMuted={bgmMuted}
               bgmVolume={bgmVolume}
@@ -895,6 +979,19 @@ export const App: React.FC = () => {
             onClose={() => setJukeboxOpen(false)}
           />
         )}
+
+        <DailyCheckInModal
+          open={dailyCheckInOpen}
+          checkInState={save.dailyCheckIn}
+          onClaimToday={handleClaimDailyCheckInDay}
+          onClaimMilestone={handleClaimDailyCheckInMilestone}
+          onClose={() => setDailyCheckInOpen(false)}
+        />
+
+        <FirstRunGiftModal
+          open={firstRunGiftOpen}
+          onClaim={handleClaimStarterGift}
+        />
 
         {guideOpen && (
           <GuideModal

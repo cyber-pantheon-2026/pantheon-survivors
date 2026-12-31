@@ -48,6 +48,10 @@ export const ResultModal: React.FC<ResultModalProps> = ({
 
   const accountXpEarned = result.accountXpEarned ?? 0;
   const keysEarned = result.keysEarned ?? 0;
+  const starsEarnedThisRun = result.starsEarnedThisRun ?? 0;
+  const newlyClaimedStarTiers = result.newlyClaimedStarTiers ?? [];
+  const starBonusGold = result.starBonusGold ?? 0;
+  const starBonusXp = result.starBonusXp ?? 0;
   const accountLevelBefore = result.accountLevelBefore ?? account?.level ?? 1;
   const accountLevelAfter = result.accountLevelAfter ?? account?.level ?? accountLevelBefore;
   const leveledUpAccount = accountLevelAfter > accountLevelBefore;
@@ -169,35 +173,35 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             </div>
           </div>
 
-          {keysEarned > 0 && (
-            <div
-              className="result-first-clear-keys-badge"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.55rem',
-                padding: '0.7rem 1.1rem',
-                marginBottom: '0.85rem',
-                borderRadius: '0.75rem',
-                border: '1.5px solid rgba(250, 204, 21, 0.85)',
-                background:
-                  'linear-gradient(135deg, rgba(161, 98, 7, 0.42), rgba(234, 179, 8, 0.22), rgba(159, 18, 57, 0.35))',
-                boxShadow: '0 0 18px rgba(250, 204, 21, 0.28)',
-                color: '#fef08a',
-                fontWeight: 700,
-                fontSize: '0.98rem',
-                letterSpacing: '0.03em',
-              }}
-            >
-              <span aria-hidden="true">🔑</span>
-              <span>
-                {pick({
-                  'zh-TW': `首通獎勵 +${keysEarned} 把召喚鑰匙！`,
-                  en: `First Clear Reward: +${keysEarned} Summon Keys!`,
-                  ja: `初回クリア報酬：召喚の鍵 +${keysEarned} 本！`,
+          {!isEndless && (
+            <div className="result-stars-card" data-testid="result-stars-card">
+              <div className="result-stars-row" aria-label={`${starsEarnedThisRun} / 3 Stars`}>
+                {([
+                  { tier: 1, label: '10:00', keys: 5 },
+                  { tier: 2, label: '20:00', keys: 5 },
+                  { tier: 3, label: '30:00 CLEAR', keys: 10 },
+                ] as const).map((st) => {
+                  const earned = starsEarnedThisRun >= st.tier;
+                  const isNew = newlyClaimedStarTiers.includes(st.tier);
+                  return (
+                    <div
+                      key={st.tier}
+                      className={`result-star-badge ${earned ? 'is-earned' : ''} ${isNew ? 'is-new' : ''}`}
+                    >
+                      <span className="result-star-badge__icon">{earned ? '★' : '☆'}</span>
+                      <span className="result-star-badge__label">{st.label}</span>
+                      {isNew && <span className="result-star-badge__new">NEW +{st.keys}🔑</span>}
+                    </div>
+                  );
                 })}
-              </span>
+              </div>
+              {keysEarned > 0 && (
+                <div className="result-stars-reward">
+                  <span>🔑 +{keysEarned}</span>
+                  {starBonusGold > 0 && <span>🪙 +{starBonusGold.toLocaleString()}</span>}
+                  {starBonusXp > 0 && <span>★ +{starBonusXp.toLocaleString()} XP</span>}
+                </div>
+              )}
             </div>
           )}
 

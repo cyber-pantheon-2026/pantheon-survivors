@@ -171,6 +171,18 @@ class CharacterVoicePlayer {
   private manifestPromise: Promise<VoiceManifestJson | null> | null = null;
   private manifest: VoiceManifestJson | null = null;
   private currentAudio: HTMLAudioElement | null = null;
+  private masterMuted = false;
+
+  public setMuted(muted: boolean): void {
+    this.masterMuted = Boolean(muted);
+    if (this.masterMuted) {
+      this.stop();
+    }
+  }
+
+  public isMuted(): boolean {
+    return this.masterMuted;
+  }
   private lastTapToggle = new Map<string, 1 | 2>();
   private lastMoodIndex = new Map<string, number>();
 
@@ -218,7 +230,7 @@ class CharacterVoicePlayer {
     const subtitle: LocalizedText = manifestClip?.subtitle ?? fallbackSub;
     const durationMs = Math.max(2800, Math.round((manifestClip?.duration_sec ?? 4.8) * 1000));
 
-    if (!muted && typeof Audio !== 'undefined') {
+    if (!muted && !this.masterMuted && typeof Audio !== 'undefined') {
       const relUrl = manifestClip?.url
         ? manifestClip.url.replace(/^\.\//, '')
         : `assets/voices/${characterId}/${clipKey}.mp3`;

@@ -65,7 +65,8 @@ export function getEvoSpriteSheetPath(
   const list = AVAILABLE_EVO_SHEETS[characterId];
   if (!list || list.length === 0) return null;
   const resolvedStage: EvolutionStage = list.includes(stage) ? stage : list[list.length - 1];
-  return `assets/sprites/evo/${characterId}_stage${resolvedStage}.png`;
+  const ver = characterId === 'gemini' && resolvedStage === 0 ? '?v=2' : '';
+  return `assets/sprites/evo/${characterId}_stage${resolvedStage}.png${ver}`;
 }
 
 export function getEvoSpriteSheetImage(

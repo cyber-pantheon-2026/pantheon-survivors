@@ -195,8 +195,8 @@ const EXTRA_SLOT_DROP_CHANCE: Record<ChestTier, number> = {
 };
 const HARD_MAX_ENEMIES = 560;
 const STRESS_MAX_ENEMIES = 1050;
-const MAX_PICKUPS = 520;
-const GEM_MERGE_THRESHOLD = 220;
+const GEM_MERGE_THRESHOLD = 420;
+const OFFSCREEN_GEM_MERGE_DIST = 860;
 const MAX_PROJECTILES = 700;
 const MAX_ENEMY_PROJECTILES = 520;
 const MAX_EFFECTS = 180;
@@ -5967,14 +5967,17 @@ export class GameEngine {
     }
   }
 
-  private spawnPickup(kind: PickupKind, x: number, y: number, value: number, force = false): PickupEntity | null {
+  private spawnPickup(kind: PickupKind, x: number, y: number, value: number, _force = false): PickupEntity | null {
     const isXp = kind === 'xp_small' || kind === 'xp_mid' || kind === 'xp_large';
     if (isXp && this.pickups.length >= GEM_MERGE_THRESHOLD) {
-      // cheap merge: fold into a nearby (or, at the cap, any) idle gem
-      const merged = this.mergeGemInto(x, y, value, this.pickups.length >= MAX_PICKUPS);
-      if (merged) return merged;
+      const dxp = x - this.playerX;
+      const dyp = y - this.playerY;
+      // Only fold distant offscreen XP drops on spawn; everything in/near viewport renders with zero cap!
+      if (dxp * dxp + dyp * dyp > OFFSCREEN_GEM_MERGE_DIST * OFFSCREEN_GEM_MERGE_DIST) {
+        const merged = this.mergeGemInto(x, y, value, false);
+        if (merged) return merged;
+      }
     }
-    if (this.pickups.length >= MAX_PICKUPS && !force && kind !== 'chest' && kind !== 'rtx_4090ti') return null;
     const p = this.pickupPool.acquire();
     p.id = this.nextEntityId++;
     p.kind = kind;
@@ -6018,14 +6021,23 @@ export class GameEngine {
     return best;
   }
 
-  /** Periodic grid merge of idle XP gems (bounded pickup count, no per-frame churn). */
+  /**
+   * Viewport-aware offscreen XP gem consolidation:
+   * Leaves every pickup in/near the player's viewport untouched & visible, while condensing
+   * distant offscreen low-tier XP gems into high-value Star Crystal Mega-Gems (`xp_large`)
+   * preserving 100% of total XP value for rock-solid 60FPS!
+   */
   private mergeGems(): void {
     const grid = this.gemGrid;
     grid.clear();
-    const inv = 1 / 72;
+    const inv = 1 / 180;
+    const offscreenDistSq = OFFSCREEN_GEM_MERGE_DIST * OFFSCREEN_GEM_MERGE_DIST;
     for (const p of this.pickups) {
       if (p.life <= 0 || p.magnetized) continue;
       if (p.kind !== 'xp_small' && p.kind !== 'xp_mid' && p.kind !== 'xp_large') continue;
+      const dx = p.x - this.playerX;
+      const dy = p.y - this.playerY;
+      if (dx * dx + dy * dy <= offscreenDistSq) continue;
       const key = (Math.floor(p.x * inv) & 0xffff) * 65536 + (Math.floor(p.y * inv) & 0xffff);
       const keep = grid.get(key);
       if (!keep) {
@@ -6033,7 +6045,7 @@ export class GameEngine {
       } else {
         keep.value += p.value;
         keep.kind = keep.value >= 18 ? 'xp_large' : keep.value >= 8 ? 'xp_mid' : 'xp_small';
-        p.life = 0; // removed in updatePickups
+        p.life = 0; // released back to pickupPool in updatePickups
       }
     }
   }

@@ -47,6 +47,7 @@ import {
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import { voicePlayer } from '../systems/voicePlayer';
+import { GachaRevealStage, type GachaRevealPayload } from './GachaRevealStage';
 import '../styles/jukebox_gacha_v2.css';
 
 export interface GachaModalProps {
@@ -73,27 +74,7 @@ export interface GachaModalProps {
 
 type GachaBannerTab = 'character' | 'background' | 'skin' | 'music';
 
-type RevealPayload =
-  | {
-      kind: 'character';
-      results: GachaPullResult[];
-      totalGoldConverted: number;
-    }
-  | {
-      kind: 'background';
-      results: BackgroundGachaPullResult[];
-      totalGoldConverted: number;
-    }
-  | {
-      kind: 'skin';
-      results: SkinGachaPullResult[];
-      totalGoldConverted: number;
-    }
-  | {
-      kind: 'music';
-      results: MusicGachaPullResult[];
-      totalGoldConverted: number;
-    };
+type RevealPayload = GachaRevealPayload;
 
 const CUTSCENE_DURATION_SEC = 15;
 const GACHA_VIDEO_AVAILABLE = true;
@@ -165,37 +146,10 @@ export const GachaModal: React.FC<GachaModalProps> = ({
     };
   }, []);
 
-  const triggerCharacterVoice = useCallback(
-    (charId: CharacterId) => {
-      const { subtitle } = voicePlayer.playClip(
-        charId,
-        'summon',
-        save.settings.volume ?? 0.85,
-        save.settings.muted ?? false,
-      );
-      setActiveVoiceQuote({ charId, subtitle });
-    },
-    [save.settings.muted, save.settings.volume],
-  );
-
-  const finishCutsceneToReveal = useCallback(
-    (payload: RevealPayload) => {
-      setPendingReveal(null);
-      setRevealState(payload);
-      const hasNew = payload.results.some((r) => r.outcome === 'unlocked');
-      if (hasNew) soundEngine.playLevelUp();
-      else soundEngine.playGold();
-
-      if (payload.kind === 'character' && payload.results.length > 0) {
-        const featured =
-          payload.results.find((r) => r.outcome === 'unlocked') ?? payload.results[0];
-        triggerCharacterVoice(featured.characterId);
-      } else {
-        setActiveVoiceQuote(null);
-      }
-    },
-    [triggerCharacterVoice],
-  );
+  const finishCutsceneToReveal = useCallback((payload: RevealPayload) => {
+    setPendingReveal(null);
+    setRevealState(payload);
+  }, []);
 
   useEffect(() => {
     if (!pendingReveal) return undefined;
@@ -841,207 +795,19 @@ export const GachaModal: React.FC<GachaModalProps> = ({
         </div>
       )}
 
-      {/* PULL REVEAL SHOWCASE (WITH DUPLICATE-TO-GOLD ANIMATION PILL) */}
+      {/* FRAMELESS 3D CARD-FLIP + HOLY LIGHT FLASH UNLOCK SHOWCASE */}
       {revealState && !pendingReveal && (
-        <div
-          className="gacha-reveal-overlay"
-          data-testid="gacha-reveal-overlay"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              voicePlayer.stop();
-              setRevealState(null);
-            }
+        <GachaRevealStage
+          save={save}
+          payload={revealState}
+          onEquipLobbyBackground={onEquipLobbyBackground}
+          onEquipSkin={onEquipSkin}
+          onEquipMenuBgm={onEquipMenuBgm}
+          onClose={() => {
+            voicePlayer.stop();
+            setRevealState(null);
           }}
-        >
-          <div className="gacha-reveal-panel">
-            <div className="gacha-reveal-head">
-              <h3>
-                ✦{' '}
-                {revealState.kind === 'character'
-                  ? pick({ 'zh-TW': '轉蛋結果・星界少女登場！', en: 'Gacha Summon Results!', ja: 'ガチャ結果・ヒロイン登場！' })
-                  : revealState.kind === 'background'
-                  ? pick({ 'zh-TW': '轉蛋結果・大廳背景獲得！', en: 'Lobby Background Results!', ja: 'ロビー背景ガチャ結果！' })
-                  : revealState.kind === 'skin'
-                  ? pick({ 'zh-TW': '轉蛋結果・限定 Skin 獲得！', en: 'Exclusive Skin Results!', ja: '限定スキンガチャ結果！' })
-                  : pick({ 'zh-TW': '轉蛋結果・音樂原聲帶獲得！', en: 'Music Jukebox Pull Results!', ja: '音楽ガチャ結果！' })}
-              </h3>
-              {revealState.totalGoldConverted > 0 && (
-                <span className="gacha-dupe-gold-pill" data-testid="gacha-dupe-gold-pill">
-                  🪙{' '}
-                  {pick({
-                    'zh-TW': `重複折算 +${revealState.totalGoldConverted.toLocaleString()} G`,
-                    en: `Dupe Converted +${revealState.totalGoldConverted.toLocaleString()} G`,
-                    ja: `重複変換 +${revealState.totalGoldConverted.toLocaleString()} G`,
-                  })}
-                </span>
-              )}
-            </div>
-
-            {revealState.kind === 'character' && activeVoiceQuote && (
-              <div className="gacha-voice-banner" data-testid="gacha-voice-banner">
-                <strong>🎙 {pick(getCharacterById(activeVoiceQuote.charId).name)}</strong>
-                <span className="gacha-voice-banner__ja">{activeVoiceQuote.subtitle.ja}</span>
-                <span className="gacha-voice-banner__loc">{pick(activeVoiceQuote.subtitle)}</span>
-              </div>
-            )}
-
-            <div
-              className={`gacha-reveal-grid ${
-                revealState.results.length === 1 ? 'gacha-reveal-grid--single' : ''
-              }`}
-            >
-              {revealState.kind === 'character' &&
-                revealState.results.map((r, idx) => {
-                  const ch = getCharacterById(r.characterId);
-                  return (
-                    <button
-                      key={`${r.characterId}-${idx}`}
-                      type="button"
-                      className={`gacha-result-card gacha-result-card--${r.outcome}`}
-                      onClick={() => triggerCharacterVoice(r.characterId)}
-                      title={pick({ 'zh-TW': '點擊重播日文召喚語音', en: 'Click to replay JP voice', ja: 'クリックでボイス再生' })}
-                    >
-                      <img src={`${baseUrl}${ch.sprites.portrait}`} alt={pick(ch.name)} />
-                      <strong>{pick(ch.name).split('（')[0]}</strong>
-                      <span className="gacha-result-tag">
-                        {r.outcome === 'unlocked'
-                          ? 'NEW!'
-                          : r.outcome === 'star_up'
-                          ? `★${r.starsBefore} → ★${r.starsAfter}`
-                          : `🪙 +${r.goldConverted || GACHA_MAX_STAR_GOLD_CONVERT} G`}
-                      </span>
-                    </button>
-                  );
-                })}
-
-              {revealState.kind === 'background' &&
-                revealState.results.map((r, idx) => {
-                  const bg = getLobbyBackgroundById(r.backgroundId);
-                  const isEq = equippedBgId === r.backgroundId;
-                  return (
-                    <div
-                      key={`${r.backgroundId}-${idx}`}
-                      className={`gacha-result-card gacha-result-card--bg gacha-result-card--${r.outcome}`}
-                    >
-                      <img src={`${baseUrl}${bg.imagePath}`} alt={pick(bg.name)} />
-                      <strong>{pick(bg.name)}</strong>
-                      <span className="gacha-result-tag">
-                        {r.outcome === 'unlocked'
-                          ? bg.isLive
-                            ? 'NEW UR LIVE!'
-                            : 'NEW BG!'
-                          : `🪙 +${r.goldConverted || GACHA_BG_DUPE_GOLD} G`}
-                      </span>
-                      <button
-                        type="button"
-                        className="gacha-bg-equip-btn"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          onEquipLobbyBackground(bg.id);
-                        }}
-                      >
-                        {isEq
-                          ? pick({ 'zh-TW': '✓ 已套用', en: '✓ Active', ja: '✓ 適用中' })
-                          : pick({ 'zh-TW': '套用於大廳', en: 'Equip', ja: '適用' })}
-                      </button>
-                    </div>
-                  );
-                })}
-
-              {revealState.kind === 'skin' &&
-                revealState.results.map((r, idx) => {
-                  const sk = getSkinById(r.skinId);
-                  if (!sk) return null;
-                  const ch = getCharacterById(sk.characterId);
-                  const isEq = getEquippedSkin(save, sk.characterId) === sk.id;
-                  return (
-                    <div
-                      key={`${r.skinId}-${idx}`}
-                      className={`gacha-result-card gacha-result-card--bg gacha-result-card--${r.outcome}`}
-                    >
-                      <img
-                        src={`${baseUrl}${sk.portraitPath}`}
-                        onError={(e) => {
-                          e.currentTarget.src = `${baseUrl}${ch.sprites.portrait}`;
-                        }}
-                        alt={pick(sk.name)}
-                      />
-                      <strong>{pick(sk.name)}</strong>
-                      <span className="gacha-result-tag">
-                        {r.outcome === 'unlocked'
-                          ? 'NEW UR SKIN!'
-                          : `🪙 +${r.goldConverted || GACHA_SKIN_DUPE_GOLD} G`}
-                      </span>
-                      {onEquipSkin && (
-                        <button
-                          type="button"
-                          className="gacha-bg-equip-btn"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            onEquipSkin(sk.characterId, sk.id);
-                          }}
-                        >
-                          {isEq
-                            ? pick({ 'zh-TW': '✓ 已換裝', en: '✓ Equipped', ja: '✓ 装備中' })
-                            : pick({ 'zh-TW': '立即換裝', en: 'Equip Skin', ja: '着替える' })}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-
-              {revealState.kind === 'music' &&
-                revealState.results.map((r, idx) => {
-                  const tr = getJukeboxTrackById(r.trackId);
-                  const isEq = equippedMenuBgmId === tr.id;
-                  return (
-                    <div
-                      key={`${r.trackId}-${idx}`}
-                      className={`gacha-result-card gacha-result-card--bg gacha-result-card--${r.outcome}`}
-                    >
-                      <div style={{ fontSize: 34, margin: '8px 0 4px' }}>🎵</div>
-                      <strong>{pick(tr.title)}</strong>
-                      <span className="gacha-result-tag">
-                        {r.outcome === 'unlocked'
-                          ? `NEW ${(tr.rarity ?? 'sr').toUpperCase()}!`
-                          : `🪙 +${r.goldConverted} G`}
-                      </span>
-                      {onEquipMenuBgm && (
-                        <button
-                          type="button"
-                          className="gacha-bg-equip-btn"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            bgmEngine.setPreferredLobbyTrack(tr.id);
-                            onEquipMenuBgm(tr.id);
-                          }}
-                        >
-                          {isEq
-                            ? pick({ 'zh-TW': '✓ 大廳中', en: '✓ Active', ja: '✓ 設定中' })
-                            : pick({ 'zh-TW': '設為大廳 BGM', en: 'Set Lobby BGM', ja: 'ロビーに設定' })}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-
-            <div className="gacha-reveal-footer">
-              <button
-                type="button"
-                className="btn-gold"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  voicePlayer.stop();
-                  setRevealState(null);
-                }}
-                data-testid="gacha-reveal-close-btn"
-              >
-                {pick({ 'zh-TW': '確認收下', en: 'Confirm', ja: '確認' })}
-              </button>
-            </div>
-          </div>
-        </div>
+        />
       )}
     </div>
   );

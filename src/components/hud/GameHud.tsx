@@ -477,15 +477,28 @@ const CampaignClock = memo(function CampaignClock({ store }: { store: HudStore }
   const nextIn =
     phase === 'endless' && nextBossAt !== null ? Math.max(0, Math.ceil(nextBossAt - elapsed)) : null;
 
+  const baseUrl = import.meta.env.BASE_URL;
   return (
-    <div className={`hud-clock hud-clock--${phase} ${critical ? 'hud-clock--critical' : ''}`}>
-      <span className="hud-clock__label">{label}</span>
-      {/* key on phase so the flip animation replays on countdown → count-up */}
-      <span key={phase} className="hud-clock__digits" aria-live="off">
-        {text}
-      </span>
+    <div
+      className={`hud-clock hud-clock--ornate hud-clock--${phase} ${critical ? 'hud-clock--critical' : ''}`}
+      data-testid="hud-ornate-clock"
+    >
+      <img
+        className="hud-clock__frame-img"
+        src={`${baseUrl}assets/ui/boss_timer_frame.png`}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
+      <div className="hud-clock__inner">
+        <span className="hud-clock__label">{label}</span>
+        {/* key on phase so the flip animation replays on countdown → count-up */}
+        <span key={phase} className="hud-clock__digits" aria-live="off">
+          {text}
+        </span>
+      </div>
       {phase === 'countdown' && (
-        <div className="hud-clock__track" aria-hidden="true">
+        <div className="hud-clock__track hud-clock__track--ornate" aria-hidden="true">
           <div
             className="hud-clock__track-fill hud-scale-fill"
             style={{ transform: `scaleX(${pct(elapsed, CAMPAIGN_DURATION_SEC)})` }}
@@ -501,7 +514,9 @@ const CampaignClock = memo(function CampaignClock({ store }: { store: HudStore }
         </div>
       )}
       {nextIn !== null && (
-        <span className="hud-clock__sub">{fmt(pick(CS.nextBoss), { t: formatClock(nextIn) })}</span>
+        <span className="hud-clock__sub hud-clock__sub--ornate">
+          {fmt(pick(CS.nextBoss), { t: formatClock(nextIn) })}
+        </span>
       )}
     </div>
   );
@@ -1408,15 +1423,22 @@ export const GameHud = memo(function GameHud({
             <HudSpeedBtn store={store} onCycleSpeed={onCycleSpeed} />
             <button
               type="button"
-              className="hud-btn"
+              className={`hud-btn hud-btn--mute ${muted ? 'hud-btn--muted' : ''}`}
+              data-testid="hud-master-mute-btn"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => {
                 soundEngine.unlock();
                 onToggleMute();
               }}
+              title={pick({
+                'zh-TW': muted ? '取消靜音（全部聲音：音效＋BGM＋語音）[M]' : '靜音（全部聲音：音效＋BGM＋語音）[M]',
+                en: muted ? 'Unmute All Audio (SFX + BGM + Voice) [M]' : 'Mute All Audio (SFX + BGM + Voice) [M]',
+                ja: muted ? '全音声ミュート解除（SFX+BGM+ボイス）[M]' : '全音声ミュート（SFX+BGM+ボイス）[M]',
+              })}
               aria-label={pick(muted ? CS.ariaUnmute : CS.ariaMute)}
             >
-              {muted ? '🔇' : '🔊'}
+              <kbd className="hud-btn__key">M</kbd>
+              <span aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
             </button>
             <button
               type="button"

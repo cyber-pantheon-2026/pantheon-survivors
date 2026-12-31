@@ -459,7 +459,11 @@ export class BgmEngine {
     }
   }
 
-  /** Pauses active BGM (e.g. pause menu or level-up screen). */
+  /**
+   * Pauses active BGM during pause/level-up by muting the deck gain smoothly
+   * WITHOUT stopping or resetting the underlying filePlayer / transport position!
+   * Resuming smoothly fades volume back up from the exact current track timestamp.
+   */
   public pause(): void {
     if (!this.isPlaying || this.paused) return;
     this.paused = true;
@@ -473,34 +477,14 @@ export class BgmEngine {
     } catch {
       // ignore
     }
-
-    this.releaseAllSynths();
-    try {
-      const transport = Tone.getTransport();
-      if (transport.state === 'started') {
-        transport.pause();
-      }
-    } catch {
-      // ignore
-    }
-
-    if (this.usingFilePlayer && this.filePlayer) {
-      try {
-        if (this.filePlayer.state === 'started') {
-          this.filePlayer.stop();
-        }
-      } catch {
-        // ignore
-      }
-    }
   }
 
-  /** Resumes paused BGM smoothly. */
+  /** Resumes paused BGM smoothly without restarting the track. */
   public resume(): void {
     if (!this.isPlaying || !this.paused) return;
     this.paused = false;
     if (!this.currentTrack || !this.ensureAudioGraph()) return;
-    this.resumeActiveAudio(0.35);
+    this.resumeActiveAudio(0.24);
   }
 
   public setVolume(vol: number): void {

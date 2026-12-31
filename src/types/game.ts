@@ -518,13 +518,23 @@ export interface EndlessRecord {
   bestCharacter: CharacterId | null;
 }
 
-/** Per-stage campaign/endless progression (spec §1). */
+/** Per-stage campaign/endless progression (spec §1 + Wave 2 3-Star system). */
 export interface StageProgress {
   cleared: boolean;
   bestClearTimeSec: number;   // total run seconds incl. final-boss count-up; 0 = none
   endlessUnlocked: boolean;
   endlessBestSec: number;
   endlessBestKills: number;
+  /** Highest campaign stars earned on this stage (0..3: 10m=1★, 20m=2★, 30m clear=3★) */
+  bestStars?: 0 | 1 | 2 | 3;
+  /** Star tiers already rewarded (subset of [1, 2, 3]; total 20 keys per stage) */
+  claimedStarTiers?: number[];
+}
+
+export interface DailyCheckInSaveState {
+  monthKey: string; // YYYY-MM
+  claimedDays: number[];
+  claimedMilestones?: number[];
 }
 
 export interface DailyQuestProgress {
@@ -548,7 +558,9 @@ export type LobbyBackgroundId =
   | 'bg_sakura_onsen_garden'
   | 'bg_golden_sky_cathedral'
   | 'bg_sakura_live'
-  | 'bg_astral_live';
+  | 'bg_astral_live'
+  | 'bg_onsen_live'
+  | 'bg_library_live';
 
 export interface BackgroundGachaPullResult {
   backgroundId: LobbyBackgroundId;
@@ -619,6 +631,10 @@ export interface SaveData {
   account?: AccountProgress;
   /** Free-key AI Heroine Gacha, 5-star breakthroughs, first-clear keys & Daily Quests. */
   gacha?: GachaSaveState;
+  /** First-run appreciation gift claimed flag (20,000 Gold + 10 Keys) */
+  starterGiftClaimed?: boolean;
+  /** Monthly Daily Check-In calendar state (auto-resets on month change & Reset Save) */
+  dailyCheckIn?: DailyCheckInSaveState;
   unlockedCharacters: CharacterId[];
   settings: {
     locale: Locale;
@@ -964,6 +980,14 @@ export interface RunResult {
   stageClearBonus: number;
   milestoneBonus: number;
   totalGoldEarned: number;
+  /** Campaign stars reached during this run (0..3). */
+  starsEarnedThisRun?: 0 | 1 | 2 | 3;
+  /** Newly claimed star tiers on this run (subset of [1, 2, 3]). */
+  newlyClaimedStarTiers?: number[];
+  /** Bonus gold granted from newly achieved star milestones. */
+  starBonusGold?: number;
+  /** Bonus Account XP granted from newly achieved star milestones. */
+  starBonusXp?: number;
   newRecord: boolean;
   accountXpEarned?: number;
   accountLevelBefore?: number;

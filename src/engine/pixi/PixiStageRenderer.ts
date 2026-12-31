@@ -2480,14 +2480,21 @@ export class PixiGameRenderer {
     const n = state.pickupCount ?? pickups.length;
     let used = 0;
 
-    const pPad = 260;
-    for (let i = 0; i < n && used < PICKUP_POOL_CAP; i++) {
+    const pPad = 140;
+    for (let i = 0; i < n; i++) {
       const p = pickups[i];
       if (!p.magnetized && (p.x < minX - pPad || p.x > maxX + pPad || p.y < minY - pPad || p.y > maxY + pPad)) continue;
       const bob = Math.sin(time * 4 + p.bobPhase) * 3;
       const py = p.y + bob;
       const tier = p.chestTier ?? 'common';
       const baked = textures.getPickupTexture(p.kind, tier);
+      if (used >= this.pickupPool.length) {
+        const extra = new Sprite(Texture.EMPTY);
+        extra.anchor.set(0.5);
+        extra.visible = false;
+        this.pickupLayer.addChild(extra);
+        this.pickupPool.push(extra);
+      }
       const sp = this.pickupPool[used++];
       sp.visible = true;
       sp.texture = baked.texture;
@@ -2720,18 +2727,35 @@ export class PixiGameRenderer {
       const arch = e.archetype;
       const scale = e.scale && Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
       const r = e.radius;
-      const rq = Math.max(4, Math.round(r / scale / 2) * 2);
-      const frame = enemyFrameIndex(arch.shape, time, safeFin(e.animPhase, 0));
-      const baked = textures.getEnemyTexture(arch, rq, frame);
       const [sxRaw, syRaw] = fx.enemySprings.xy(e.id);
       const sx = sxRaw > 1.6 ? 1.6 : sxRaw < 0.55 ? 0.55 : safeFin(sxRaw, 1) || 1;
       const sy = syRaw > 1.6 ? 1.6 : syRaw < 0.55 ? 0.55 : safeFin(syRaw, 1) || 1;
-      const k = r / rq;
-      const drawSize = Math.max(8, baked.ext * 2 * k);
 
-      let tex = e.hitFlash > 0 ? baked.flashTexture : baked.texture;
-      if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
-        tex = textures.fallbackEnemyTex;
+      const mascot = textures.getFanMascotAnimFrame(
+        arch.id,
+        e.id,
+        time,
+        safeFin(e.animPhase, 0),
+        e.hitFlash > 0,
+      );
+
+      let tex: Texture;
+      let drawSize: number;
+      let nativeFacing: 1 | -1 = 1;
+      if (mascot && !mascot.texture.destroyed && mascot.texture.width > 0 && mascot.texture.height > 0) {
+        tex = mascot.texture;
+        nativeFacing = mascot.nativeFacing;
+        drawSize = Math.max(44, r * 3.45);
+      } else {
+        const rq = Math.max(4, Math.round(r / scale / 2) * 2);
+        const frame = enemyFrameIndex(arch.shape, time, safeFin(e.animPhase, 0));
+        const baked = textures.getEnemyTexture(arch, rq, frame);
+        const k = r / rq;
+        drawSize = Math.max(8, baked.ext * 2 * k);
+        tex = e.hitFlash > 0 ? baked.flashTexture : baked.texture;
+        if (!tex || tex.destroyed || tex.width <= 0 || tex.height <= 0) {
+          tex = textures.fallbackEnemyTex;
+        }
       }
 
       sp.visible = true;
@@ -2740,7 +2764,8 @@ export class PixiGameRenderer {
       sp.y = e.y;
       const baseScaleX = Math.max(0.05, (drawSize / Math.max(1, tex.width)) * sx);
       const baseScaleY = Math.max(0.05, (drawSize / Math.max(1, tex.height)) * sy);
-      sp.scale.set(e.facingX < 0 ? -baseScaleX : baseScaleX, baseScaleY);
+      const flipSign = (e.facingX < 0 ? -1 : 1) * nativeFacing;
+      sp.scale.set(flipSign * baseScaleX, baseScaleY);
       sp.rotation = 0;
       sp.alpha = 1;
       sp.tint = this.resolveEnemyTint(e);
@@ -2912,7 +2937,9 @@ export class PixiGameRenderer {
           sp.y = e.y;
           const bsx = Math.max(0.05, (drawW / Math.max(1, customTex.width)) * sx);
           const bsy = Math.max(0.05, (drawH / Math.max(1, customTex.height)) * sy);
-          sp.scale.set(e.facingX < 0 ? -bsx : bsx, bsy);
+          const nativeFacing = bossSpriteKey ? textures.getCustomBossNativeFacing(bossSpriteKey) : 1;
+          const flipSign = (e.facingX < 0 ? -1 : 1) * nativeFacing;
+          sp.scale.set(flipSign * bsx, bsy);
           sp.rotation = 0;
           sp.alpha = 1;
           sp.tint = this.resolveEnemyTint(e, true);

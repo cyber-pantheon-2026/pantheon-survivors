@@ -33,6 +33,8 @@ import {
   getEquippedSkin,
   getGachaKeys,
   getStageProgress,
+  getStageStars,
+  getStageUnclaimedStarKeys,
   getUnlockedLobbyBackgrounds,
   getUnlockedSkins,
   isCampaignUnlocked,
@@ -1020,10 +1022,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             {stageOrder.map((st, idx) => {
               const stId = st.id;
               const unlocked = isCampaignUnlocked(save, stId);
-              const prog = getStageProgress(save, stId);
-              const cleared = prog.cleared;
+              const stageStars = getStageStars(save, stId);
+              const unclaimedStarKeys = getStageUnclaimedStarKeys(save, stId);
               const active = selectedStageId === stId;
-              const hasKeyBonus = unlocked && !claimedFirstClearSet.has(stId);
               return (
                 <button
                   key={stId}
@@ -1049,13 +1050,23 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   />
                   <div className="lobby-stage-pill__top">
                     <span>S{idx + 1}</span>
-                    {cleared ? (
-                      <em>✓</em>
-                    ) : hasKeyBonus ? (
-                      <em className="lobby-stage-pill__key">+{GACHA_FIRST_CLEAR_KEYS}🔑</em>
-                    ) : !unlocked ? (
+                    {unlocked ? (
+                      <span className="lobby-stage-pill__stars" aria-label={`${stageStars}/3 stars`}>
+                        {[1, 2, 3].map((tier) => (
+                          <span
+                            key={tier}
+                            className={`lobby-stage-star ${stageStars >= tier ? 'is-earned' : ''}`}
+                          >
+                            ★
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
                       <em>🔒</em>
-                    ) : null}
+                    )}
+                    {unlocked && unclaimedStarKeys > 0 && (
+                      <em className="lobby-stage-pill__key">+{unclaimedStarKeys}🔑</em>
+                    )}
                   </div>
                   <div className="lobby-stage-pill__name">{pick(st.name)}</div>
                 </button>
