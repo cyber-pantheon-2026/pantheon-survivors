@@ -128,7 +128,11 @@ export const AccountMeterModal: React.FC<AccountMeterModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel modal-panel--wide account-meter-panel">
+      <div
+        className="modal-panel modal-panel--wide account-meter-panel panel-themed panel-themed--common"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_common.webp")` }}
+        data-testid="account-meter-modal"
+      >
         <div className="modal-header">
           <div>
             <h2 className="modal-header__title">

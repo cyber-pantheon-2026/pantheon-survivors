@@ -207,7 +207,11 @@ export const TalentShopModal: React.FC<TalentShopModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel modal-panel--wide">
+      <div
+        className="modal-panel modal-panel--wide panel-themed panel-themed--talents"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_gacha.webp")` }}
+        data-testid="talents-modal"
+      >
         <div className="modal-header">
           <div>
             <h2 className="modal-header__title">

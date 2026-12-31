@@ -490,7 +490,11 @@ export const SaveModal: React.FC<SaveModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel">
+      <div
+        className="modal-panel panel-themed panel-themed--common"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_common.webp")` }}
+        data-testid="save-modal"
+      >
         <div className="modal-header">
           <div>
             <h2 className="modal-header__title">

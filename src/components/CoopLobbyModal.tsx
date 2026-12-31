@@ -570,7 +570,11 @@ export const CoopLobbyModal: React.FC<CoopLobbyModalProps> = ({
         }
       }}
     >
-      <div className="modal-panel coop-modal">
+      <div
+        className="modal-panel coop-modal panel-themed panel-themed--coop"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_common.webp")` }}
+        data-testid="coop-modal"
+      >
         <div className="modal-header coop-modal__header">
           <div className="coop-modal__title-wrap">
             <h2 className="modal-header__title">

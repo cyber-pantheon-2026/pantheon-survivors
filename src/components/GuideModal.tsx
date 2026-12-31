@@ -92,7 +92,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel modal-panel--wide guide-modal">
+      <div
+        className="modal-panel modal-panel--wide guide-modal panel-themed panel-themed--guide"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_shop.webp")` }}
+        data-testid="guide-modal"
+      >
         <div className="modal-header">
           <div>
             <h2 className="modal-header__title">
