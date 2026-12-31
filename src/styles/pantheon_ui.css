@@ -10051,8 +10051,20 @@ input[type='range']::-moz-range-thumb {
   overflow: visible;
 }
 
+.lobby-hero-tap-target--wide {
+  width: auto;
+  max-width: 92vw;
+}
+
 .lobby-hero-video-stack--wide {
-  width: min(760px, 64vw);
+  width: auto;
+  max-width: 92vw;
+}
+
+.lobby-hero-video-stack--wide .lobby-hero-video {
+  max-width: 92vw;
+  height: 100%;
+  width: auto;
 }
 
 .lobby-hero-video {

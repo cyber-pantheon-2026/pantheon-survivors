@@ -656,7 +656,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         {!isInspectedUpcoming ? (
           <button
             type="button"
-            className={`lobby-hero-tap-target ${!isInspectedUnlocked ? 'lobby-hero-tap-target--locked' : ''}`}
+            className={`lobby-hero-tap-target ${!isInspectedUnlocked ? 'lobby-hero-tap-target--locked' : ''} ${heroVideos?.wideCanvas ? 'lobby-hero-tap-target--wide' : ''}`}
             onClick={handleTapHeroine}
             data-testid="lobby-hero-tap-btn"
             aria-label={pick({
