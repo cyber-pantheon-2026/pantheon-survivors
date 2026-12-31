@@ -507,31 +507,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   );
   const useHeroVideo = Boolean(heroVideos && !heroVideoError && isInspectedUnlocked);
 
-  // Per-hero click reaction speed & static-intro skip (idle stays 1.0x gentle breathing!)
-  const HERO_CLICK_PLAYBACK_RATE: Record<string, number> = {
-    claude: 1.65,
-    chatgpt: 1.4,
-    gemini: 1.15,
-    deepseek: 1.15,
-    gemini_maid: 1.15,
-  };
-  const HERO_CLICK_START_OFFSET_SEC: Record<string, number> = {
-    claude: 0.15,
-    chatgpt: 0.08,
-    gemini: 0.08,
-    deepseek: 0.08,
-    gemini_maid: 0.08,
-  };
-  const activeClickPlaybackRate =
-    HERO_CLICK_PLAYBACK_RATE[activeHeroVideoKey] ??
-    HERO_CLICK_PLAYBACK_RATE[inspectedChar.id] ??
-    1.15;
-  const activeClickStartOffset =
-    HERO_CLICK_START_OFFSET_SEC[activeHeroVideoKey] ??
-    HERO_CLICK_START_OFFSET_SEC[inspectedChar.id] ??
-    0.08;
-
-  // Explicitly ensure muted autoplay & pre-decoded buffers start reliably across Chromium/React
+  // Explicitly ensure muted autoplay & pre-decoded buffers start reliably at native 1.0x speed
   useEffect(() => {
     if (!useHeroVideo) return;
     const idleVid = idleVideoRef.current;
@@ -545,15 +521,15 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     if (likeVid) {
       likeVid.muted = true;
       likeVid.defaultMuted = true;
-      likeVid.playbackRate = activeClickPlaybackRate;
+      likeVid.playbackRate = 1.0;
     }
     const dislikeVid = clickDislikeVideoRef.current;
     if (dislikeVid) {
       dislikeVid.muted = true;
       dislikeVid.defaultMuted = true;
-      dislikeVid.playbackRate = activeClickPlaybackRate;
+      dislikeVid.playbackRate = 1.0;
     }
-  }, [useHeroVideo, activeHeroVideoKey, activeClickPlaybackRate]);
+  }, [useHeroVideo, activeHeroVideoKey]);
 
   const handleTapHeroine = useCallback(() => {
     if (!isInspectedUnlocked) return;
@@ -582,21 +558,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       }
       if (activeVid) {
         try {
-          activeVid.playbackRate = activeClickPlaybackRate;
-          activeVid.currentTime =
-            Number.isFinite(activeVid.duration) && activeVid.duration > activeClickStartOffset + 0.2
-              ? activeClickStartOffset
-              : activeClickStartOffset;
+          activeVid.playbackRate = 1.0;
+          activeVid.currentTime = 0;
           const playPromise = activeVid.play();
           setHeroAnimMode(targetMode);
           if (playPromise) {
-            void playPromise
-              .then(() => {
-                activeVid.playbackRate = activeClickPlaybackRate;
-              })
-              .catch(() => {
-                setHeroAnimMode('idle');
-              });
+            void playPromise.catch(() => {
+              setHeroAnimMode('idle');
+            });
           }
         } catch {
           setHeroAnimMode('idle');
@@ -604,8 +573,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       }
     }
   }, [
-    activeClickPlaybackRate,
-    activeClickStartOffset,
     heroVideos?.clickDislike,
     inspectedChar.id,
     isInspectedUnlocked,
@@ -709,7 +676,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 className={`lobby-hero-video-stack ${heroVideos.wideCanvas ? 'lobby-hero-video-stack--wide' : ''}`}
                 data-testid="lobby-hero-video-stack"
                 data-last-mood={lastTapMood}
-                data-click-rate={activeClickPlaybackRate}
               >
                 <video
                   ref={idleVideoRef}
@@ -723,7 +689,6 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   preload="auto"
                   onCanPlay={(e) => {
                     e.currentTarget.muted = true;
-                    e.currentTarget.playbackRate = 1.0;
                     if (e.currentTarget.paused) {
                       void e.currentTarget.play().catch(() => {});
                     }
@@ -739,21 +704,11 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   muted
                   playsInline
                   preload="auto"
-                  onLoadedData={(e) => {
-                    e.currentTarget.playbackRate = activeClickPlaybackRate;
-                  }}
-                  onPlay={(e) => {
-                    e.currentTarget.playbackRate = activeClickPlaybackRate;
-                  }}
-                  onPlaying={(e) => {
-                    e.currentTarget.playbackRate = activeClickPlaybackRate;
-                  }}
                   onEnded={() => {
                     setHeroAnimMode('idle');
                     const idleVid = idleVideoRef.current;
                     if (idleVid && idleVid.paused) {
                       idleVid.muted = true;
-                      idleVid.playbackRate = 1.0;
                       void idleVid.play().catch(() => {});
                     }
                   }}
@@ -769,21 +724,11 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     muted
                     playsInline
                     preload="auto"
-                    onLoadedData={(e) => {
-                      e.currentTarget.playbackRate = activeClickPlaybackRate;
-                    }}
-                    onPlay={(e) => {
-                      e.currentTarget.playbackRate = activeClickPlaybackRate;
-                    }}
-                    onPlaying={(e) => {
-                      e.currentTarget.playbackRate = activeClickPlaybackRate;
-                    }}
                     onEnded={() => {
                       setHeroAnimMode('idle');
                       const idleVid = idleVideoRef.current;
                       if (idleVid && idleVid.paused) {
                         idleVid.muted = true;
-                        idleVid.playbackRate = 1.0;
                         void idleVid.play().catch(() => {});
                       }
                     }}
