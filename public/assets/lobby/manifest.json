@@ -40,9 +40,11 @@
   "title_background": {
     "video": "./assets/title/title_bg_live.mp4",
     "poster": "./assets/title/title_bg_poster.jpg",
-    "duration_sec": 4.96,
-    "size_mb": 1.05,
+    "duration_sec": 6.35,
+    "size_mb": 1.74,
     "loop": true,
-    "muted": true
+    "muted": true,
+    "fps": 60,
+    "linear_seamless_loop": true
   }
 }
