@@ -507,6 +507,33 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   );
   const useHeroVideo = Boolean(heroVideos && !heroVideoError && isInspectedUnlocked);
 
+  // Per-hero click reaction speed & static-intro skip (idle stays 1.0x gentle breathing!)
+  const HERO_CLICK_PLAYBACK_RATE: Record<string, number> = {
+    claude: 1.65,
+    chatgpt: 1.4,
+    gemini: 1.15,
+    deepseek: 1.15,
+    gemini_maid: 1.15,
+  };
+  const HERO_CLICK_START_OFFSET_SEC: Record<string, number> = {
+    claude: 0.15,
+    chatgpt: 0.08,
+    gemini: 0.08,
+    deepseek: 0.08,
+    gemini_maid: 0.08,
+  };
+  const activeClickPlaybackRate =
+    HERO_CLICK_PLAYBACK_RATE[activeHeroVideoKey] ??
+    HERO_CLICK_PLAYBACK_RATE[inspectedChar.id] ??
+    1.15;
+  const activeClickStartOffset =
+    HERO_CLICK_START_OFFSET_SEC[activeHeroVideoKey] ??
+    HERO_CLICK_START_OFFSET_SEC[inspectedChar.id] ??
+    0.08;
+
+  const [tapPopActive, setTapPopActive] = useState(false);
+  const tapPopTimerRef = useRef<number | null>(null);
+
   // Explicitly ensure muted autoplay & pre-decoded buffers start reliably across Chromium/React
   useEffect(() => {
     if (!useHeroVideo) return;
@@ -514,19 +541,30 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     if (idleVid) {
       idleVid.muted = true;
       idleVid.defaultMuted = true;
+      idleVid.playbackRate = 1.0;
       void idleVid.play().catch(() => {});
     }
     const likeVid = clickLikeVideoRef.current;
     if (likeVid) {
       likeVid.muted = true;
       likeVid.defaultMuted = true;
+      likeVid.playbackRate = activeClickPlaybackRate;
     }
     const dislikeVid = clickDislikeVideoRef.current;
     if (dislikeVid) {
       dislikeVid.muted = true;
       dislikeVid.defaultMuted = true;
+      dislikeVid.playbackRate = activeClickPlaybackRate;
     }
-  }, [useHeroVideo, activeHeroVideoKey]);
+  }, [useHeroVideo, activeHeroVideoKey, activeClickPlaybackRate]);
+
+  useEffect(() => {
+    return () => {
+      if (tapPopTimerRef.current !== null) {
+        window.clearTimeout(tapPopTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleTapHeroine = useCallback(() => {
     if (!isInspectedUnlocked) return;
@@ -536,6 +574,13 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     setLastTapMood(mood);
     setTapFxSeq((n) => n + 1);
     setLastInteractionSeq((n) => n + 1);
+    // Crisp 120ms startle micro-pop on frame 1 (zero squash distortion)
+    if (tapPopTimerRef.current !== null) window.clearTimeout(tapPopTimerRef.current);
+    setTapPopActive(false);
+    window.requestAnimationFrame(() => {
+      setTapPopActive(true);
+      tapPopTimerRef.current = window.setTimeout(() => setTapPopActive(false), 130);
+    });
     const { subtitle, durationMs } = voicePlayer.playMood(
       inspectedChar.id,
       mood,
@@ -555,13 +600,21 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       }
       if (activeVid) {
         try {
-          activeVid.currentTime = 0;
+          activeVid.playbackRate = activeClickPlaybackRate;
+          activeVid.currentTime =
+            Number.isFinite(activeVid.duration) && activeVid.duration > activeClickStartOffset + 0.2
+              ? activeClickStartOffset
+              : activeClickStartOffset;
           const playPromise = activeVid.play();
           setHeroAnimMode(targetMode);
           if (playPromise) {
-            void playPromise.catch(() => {
-              setHeroAnimMode('idle');
-            });
+            void playPromise
+              .then(() => {
+                activeVid.playbackRate = activeClickPlaybackRate;
+              })
+              .catch(() => {
+                setHeroAnimMode('idle');
+              });
           }
         } catch {
           setHeroAnimMode('idle');
@@ -569,6 +622,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       }
     }
   }, [
+    activeClickPlaybackRate,
+    activeClickStartOffset,
     heroVideos?.clickDislike,
     inspectedChar.id,
     isInspectedUnlocked,
@@ -669,9 +724,10 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           >
             {useHeroVideo && heroVideos ? (
               <div
-                className={`lobby-hero-video-stack ${heroVideos.wideCanvas ? 'lobby-hero-video-stack--wide' : ''}`}
+                className={`lobby-hero-video-stack ${heroVideos.wideCanvas ? 'lobby-hero-video-stack--wide' : ''} ${tapPopActive ? 'is-tap-pop' : ''}`}
                 data-testid="lobby-hero-video-stack"
                 data-last-mood={lastTapMood}
+                data-click-rate={activeClickPlaybackRate}
               >
                 <video
                   ref={idleVideoRef}
@@ -685,6 +741,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   preload="auto"
                   onCanPlay={(e) => {
                     e.currentTarget.muted = true;
+                    e.currentTarget.playbackRate = 1.0;
                     if (e.currentTarget.paused) {
                       void e.currentTarget.play().catch(() => {});
                     }
@@ -695,15 +752,26 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   ref={clickLikeVideoRef}
                   key={`${activeHeroVideoKey}-click-like`}
                   className={`lobby-hero-video lobby-hero-video--overlay ${heroAnimMode === 'click_like' ? 'is-visible' : 'is-hidden'}`}
+                  data-testid="lobby-hero-click-like-video"
                   src={`${baseUrl}${heroVideos.clickLike}`}
                   muted
                   playsInline
                   preload="auto"
+                  onLoadedData={(e) => {
+                    e.currentTarget.playbackRate = activeClickPlaybackRate;
+                  }}
+                  onPlay={(e) => {
+                    e.currentTarget.playbackRate = activeClickPlaybackRate;
+                  }}
+                  onPlaying={(e) => {
+                    e.currentTarget.playbackRate = activeClickPlaybackRate;
+                  }}
                   onEnded={() => {
                     setHeroAnimMode('idle');
                     const idleVid = idleVideoRef.current;
                     if (idleVid && idleVid.paused) {
                       idleVid.muted = true;
+                      idleVid.playbackRate = 1.0;
                       void idleVid.play().catch(() => {});
                     }
                   }}
@@ -714,15 +782,26 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     ref={clickDislikeVideoRef}
                     key={`${activeHeroVideoKey}-click-dislike`}
                     className={`lobby-hero-video lobby-hero-video--overlay ${heroAnimMode === 'click_dislike' ? 'is-visible' : 'is-hidden'}`}
+                    data-testid="lobby-hero-click-dislike-video"
                     src={`${baseUrl}${heroVideos.clickDislike}`}
                     muted
                     playsInline
                     preload="auto"
+                    onLoadedData={(e) => {
+                      e.currentTarget.playbackRate = activeClickPlaybackRate;
+                    }}
+                    onPlay={(e) => {
+                      e.currentTarget.playbackRate = activeClickPlaybackRate;
+                    }}
+                    onPlaying={(e) => {
+                      e.currentTarget.playbackRate = activeClickPlaybackRate;
+                    }}
                     onEnded={() => {
                       setHeroAnimMode('idle');
                       const idleVid = idleVideoRef.current;
                       if (idleVid && idleVid.paused) {
                         idleVid.muted = true;
+                        idleVid.playbackRate = 1.0;
                         void idleVid.play().catch(() => {});
                       }
                     }}
@@ -735,7 +814,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 key={activeHeroVideoKey}
                 src={`${baseUrl}${activePortraitSrc}`}
                 alt={isInspectedUnlocked ? pick(inspectedChar.name) : 'Locked Heroine'}
-                className={`lobby-hero-portrait ${tapFxSeq > 0 ? 'lobby-hero-portrait--glow' : ''}`}
+                className={`lobby-hero-portrait ${tapFxSeq > 0 ? 'lobby-hero-portrait--glow' : ''} ${tapPopActive ? 'is-tap-pop' : ''}`}
                 draggable={false}
               />
             )}

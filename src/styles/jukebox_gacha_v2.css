@@ -1655,25 +1655,112 @@
   pointer-events: none;
 }
 
-/* 3. Unified Panel Astral Backdrop Layer (uses panel_bg_{gacha,shop,jukebox,common}.webp) */
-.panel-themed {
+/* 3. UNIFIED ORNATE FILIGREE + COLORFUL GRADIENT ALPHA MODAL PANEL SYSTEM (ZERO THICK PURPLE BORDER!) */
+.modal-panel.panel-themed {
   position: relative;
   isolation: isolate;
+  border: 1.5px solid rgba(251, 219, 138, 0.58) !important;
+  border-image: none !important;
+  border-radius: 22px !important;
+  padding: 24px 28px 22px !important;
+  backdrop-filter: blur(20px) saturate(1.22);
+  -webkit-backdrop-filter: blur(20px) saturate(1.22);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 5px rgba(12, 8, 28, 0.42),
+    inset 0 0 0 6.5px rgba(251, 219, 138, 0.28),
+    0 0 42px var(--panel-outer-glow, rgba(168, 85, 247, 0.24)) !important;
+  overflow: hidden;
 }
 
-.panel-themed::before {
-  content: '';
+/* Ornate 4-Corner Rococo/Gothic Filigree SVG + Celestial Pattern Overlay (Gradient-Alpha Masked!) */
+.modal-panel.panel-themed::before {
+  content: '' !important;
+  display: block !important;
   position: absolute;
   inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background-image:
-    radial-gradient(ellipse 85% 75% at 50% 42%, rgba(16, 10, 34, 0.56) 0%, rgba(9, 6, 22, 0.86) 100%),
-    var(--panel-bg-url);
-  background-size: cover;
-  background-position: center;
-  opacity: 0.96;
+  z-index: 0;
   pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--panel-pattern-svg);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.92;
+}
+
+/* Subtle Top & Bottom Ornamental Gold Shimmer Hairline */
+.modal-panel.panel-themed::after {
+  content: '' !important;
+  display: block !important;
+  position: absolute;
+  inset: 9px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 15px;
+  border: 1px solid rgba(254, 240, 138, 0.22);
+  box-shadow: inset 0 0 24px var(--panel-inner-aura, rgba(168, 85, 247, 0.14));
+}
+
+.modal-panel.panel-themed > * {
+  position: relative;
+  z-index: 1;
+}
+
+.modal-panel.panel-themed .modal-header,
+.modal-panel.panel-themed .modal-body,
+.modal-panel.panel-themed .modal-footer {
+  background: transparent !important;
+}
+
+/* THEME A: GACHA — Full-Bleed Astral Temple + Aurora Prism Gold Alpha + Astrolabe Mandala SVG */
+.modal-panel.panel-themed--gacha {
+  --panel-outer-glow: rgba(232, 121, 249, 0.28);
+  --panel-inner-aura: rgba(56, 189, 248, 0.15);
+  background:
+    radial-gradient(ellipse 68% 55% at 14% 10%, rgba(232, 121, 249, 0.22) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 52% at 88% 18%, rgba(56, 189, 248, 0.18) 0%, transparent 60%),
+    radial-gradient(ellipse 75% 48% at 50% 96%, rgba(251, 191, 36, 0.16) 0%, transparent 64%),
+    linear-gradient(155deg, rgba(16, 10, 34, 0.72) 0%, rgba(24, 14, 48, 0.58) 52%, rgba(10, 7, 22, 0.78) 100%),
+    var(--panel-bg-url) center / cover no-repeat !important;
+  --panel-pattern-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 700' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g1' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f0abfc' stop-opacity='0.48'/%3E%3Cstop offset='50%25' stop-color='%23fde68a' stop-opacity='0.42'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0.45'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g1)'%3E%3Ccircle cx='500' cy='350' r='260' stroke-width='0.9' stroke-dasharray='4 8' opacity='0.34'/%3E%3Ccircle cx='500' cy='350' r='190' stroke-width='0.7' opacity='0.24'/%3E%3Cpolygon points='500,80 560,290 770,350 560,410 500,620 440,410 230,350 440,290' stroke-width='0.8' opacity='0.22'/%3E%3Cpath d='M16,66 L16,16 L66,16 M26,52 C26,32 32,26 52,26' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M984,66 L984,16 L934,16 M974,52 C974,32 968,26 948,26' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M16,634 L16,684 L66,684 M26,648 C26,668 32,674 52,674' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M984,634 L984,684 L934,684 M974,648 C974,668 968,674 948,674' stroke-width='2.2' opacity='0.85'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* THEME B: JUKEBOX — Full-Bleed Nebula + Midnight Sapphire x Rose Gold Alpha + Musical Staves SVG */
+.modal-panel.panel-themed--jukebox {
+  --panel-outer-glow: rgba(56, 189, 248, 0.26);
+  --panel-inner-aura: rgba(251, 113, 133, 0.14);
+  background:
+    radial-gradient(ellipse 64% 52% at 15% 15%, rgba(56, 189, 248, 0.22) 0%, transparent 62%),
+    radial-gradient(ellipse 60% 50% at 86% 24%, rgba(251, 113, 133, 0.18) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 45% at 50% 94%, rgba(253, 230, 138, 0.14) 0%, transparent 65%),
+    linear-gradient(160deg, rgba(10, 16, 40, 0.7) 0%, rgba(20, 14, 44, 0.58) 54%, rgba(9, 9, 24, 0.78) 100%),
+    var(--panel-bg-url) center / cover no-repeat !important;
+  --panel-pattern-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 700' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g2' x1='0' y1='0' x2='1' y2='0.6'%3E%3Cstop offset='0%25' stop-color='%2338bdf8' stop-opacity='0.48'/%3E%3Cstop offset='52%25' stop-color='%23fde68a' stop-opacity='0.38'/%3E%3Cstop offset='100%25' stop-color='%23fb7185' stop-opacity='0.48'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g2)'%3E%3Cpath d='M0,210 Q250,145 500,220 T1000,190' stroke-width='1.1' opacity='0.3'/%3E%3Cpath d='M0,226 Q250,161 500,236 T1000,206' stroke-width='0.9' opacity='0.24'/%3E%3Cpath d='M0,242 Q250,177 500,252 T1000,222' stroke-width='0.9' opacity='0.2'/%3E%3Cpath d='M0,510 Q320,570 640,490 T1000,530' stroke-width='1.1' opacity='0.26'/%3E%3Cpath d='M0,526 Q320,586 640,506 T1000,546' stroke-width='0.8' opacity='0.2'/%3E%3Cpath d='M16,66 L16,16 L66,16 M26,52 C26,32 32,26 52,26' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M984,66 L984,16 L934,16 M974,52 C974,32 968,26 948,26' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M16,634 L16,684 L66,684 M26,648 C26,668 32,674 52,674' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M984,634 L984,684 L934,684 M974,648 C974,668 968,674 948,674' stroke-width='2.2' opacity='0.85'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* THEME C: SHOP — Full-Bleed Astral Library + Forged Amber Gold x Crimson Violet Alpha + Alchemical SVG */
+.modal-panel.panel-themed--shop {
+  --panel-outer-glow: rgba(245, 158, 11, 0.25);
+  --panel-inner-aura: rgba(236, 72, 153, 0.14);
+  background:
+    radial-gradient(ellipse 64% 50% at 14% 12%, rgba(245, 158, 11, 0.22) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 48% at 88% 16%, rgba(236, 72, 153, 0.18) 0%, transparent 62%),
+    radial-gradient(ellipse 72% 46% at 50% 96%, rgba(168, 85, 247, 0.16) 0%, transparent 64%),
+    linear-gradient(158deg, rgba(22, 11, 32, 0.72) 0%, rgba(18, 10, 36, 0.58) 54%, rgba(10, 6, 22, 0.78) 100%),
+    var(--panel-bg-url) center / cover no-repeat !important;
+  --panel-pattern-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 700' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g3' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23fbbf24' stop-opacity='0.5'/%3E%3Cstop offset='50%25' stop-color='%23f472b6' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%23a855f7' stop-opacity='0.44'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g3)'%3E%3Cpolygon points='500,60 910,350 500,640 90,350' stroke-width='0.9' opacity='0.22'/%3E%3Cpolygon points='500,130 830,350 500,570 170,350' stroke-width='0.8' stroke-dasharray='6 6' opacity='0.24'/%3E%3Ccircle cx='500' cy='350' r='165' stroke-width='0.8' opacity='0.2'/%3E%3Cpath d='M16,66 L16,16 L66,16 M26,52 C26,32 32,26 52,26' stroke-width='2.2' opacity='0.88'/%3E%3Cpath d='M984,66 L984,16 L934,16 M974,52 C974,32 968,26 948,26' stroke-width='2.2' opacity='0.88'/%3E%3Cpath d='M16,634 L16,684 L66,684 M26,648 C26,668 32,674 52,674' stroke-width='2.2' opacity='0.88'/%3E%3Cpath d='M984,634 L984,684 L934,684 M974,648 C974,668 968,674 948,674' stroke-width='2.2' opacity='0.88'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* THEME D: COMMON / CHECK-IN — Full-Bleed Cathedral + Astral Lavender x Gilded Pearl Alpha */
+.modal-panel.panel-themed--common {
+  --panel-outer-glow: rgba(192, 132, 252, 0.26);
+  --panel-inner-aura: rgba(254, 243, 199, 0.14);
+  background:
+    radial-gradient(ellipse 66% 52% at 18% 12%, rgba(192, 132, 252, 0.22) 0%, transparent 62%),
+    radial-gradient(ellipse 58% 48% at 84% 88%, rgba(254, 240, 138, 0.16) 0%, transparent 62%),
+    linear-gradient(155deg, rgba(18, 12, 38, 0.7) 0%, rgba(24, 16, 48, 0.58) 54%, rgba(10, 7, 24, 0.78) 100%),
+    var(--panel-bg-url) center / cover no-repeat !important;
+  --panel-pattern-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 700' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g4' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23e9d5ff' stop-opacity='0.48'/%3E%3Cstop offset='100%25' stop-color='%23fde68a' stop-opacity='0.44'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g4)'%3E%3Ccircle cx='500' cy='350' r='240' stroke-width='0.8' stroke-dasharray='3 7' opacity='0.28'/%3E%3Cpath d='M16,66 L16,16 L66,16 M26,52 C26,32 32,26 52,26' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M984,66 L984,16 L934,16 M974,52 C974,32 968,26 948,26' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M16,634 L16,684 L66,684 M26,648 C26,668 32,674 52,674' stroke-width='2.2' opacity='0.85'/%3E%3Cpath d='M984,634 L984,684 L934,684 M974,648 C974,668 968,674 948,674' stroke-width='2.2' opacity='0.85'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 .panel-astral-divider {
@@ -1740,4 +1827,17 @@
   box-shadow: 0 2px 8px rgba(220, 38, 38, 0.78);
   pointer-events: none;
   z-index: 6;
+}
+
+/* Crisp 0.12s frame-1 startle micro-pop on Lobby heroine tap (zero aspect distortion) */
+.lobby-hero-video-stack.is-tap-pop,
+.lobby-hero-portrait.is-tap-pop {
+  animation: lobbyTapStartlePop 125ms cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+  transform-origin: center bottom;
+}
+
+@keyframes lobbyTapStartlePop {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-5px) scale(1.016); }
+  100% { transform: translateY(0) scale(1); }
 }
