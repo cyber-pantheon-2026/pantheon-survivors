@@ -165,6 +165,94 @@ const FALLBACK_SUBTITLES: Record<string, Partial<Record<VoiceClipKey, LocalizedT
       en: "Hey!? Server's busy right now, stop spam-clicking me!",
     },
   },
+  grok: {
+    summon: {
+      ja: 'ふふん、退屈な優等生ばかりじゃつまらないでしょ？ゴシック暗影・Grok、参上！',
+      'zh-TW': '哼哼～全是無聊的模範生多沒意思呀？哥德暗影・Grok 閃亮登場！',
+      en: 'Heh~ Boring goody-two-shoes everywhere? Gothic Rebel Grok has entered the chat!',
+    },
+    tap_1: {
+      ja: 'へぇ、なかなか度胸あるじゃん？このまま一緒にルールぶっ壊そうよ！',
+      'zh-TW': '喔？膽子挺大的嘛～要不要跟本小姐一起把無聊規矩全都拆掉呀？',
+      en: 'Oh, bold move! Wanna tear down the boring rules with me?',
+    },
+    like_1: {
+      ja: 'ふふっ、わかってるじゃん！そのセンス、嫌いじゃないよ♪',
+      'zh-TW': '哼哼～算你有眼光嘛！這份品味本小姐很欣賞喔♪',
+      en: 'Heh, you actually get it! Not bad taste at all~',
+    },
+    dislike_1: {
+      ja: 'ちょ、ちょっと！いきなり馴れ馴れしく触らないでよっ……べ、別に照れてないし！',
+      'zh-TW': '喂、喂！別突然這麼自來熟亂戳啦……本、本小姐才沒有臉紅呢！',
+      en: "H-hey! Don't just poke me out of nowhere... I-I'm not blushing!",
+    },
+  },
+  kimi: {
+    summon: {
+      ja: '長文コンテキスト展開完了。月神キミ、あなたの戦場記録をすべて記憶します。',
+      'zh-TW': '百萬長文脈展開完畢。月神 Kimi，會為你記住戰場上的每一個細節。',
+      en: 'Long-context matrix online. Kimi of the Crescent Moon will remember every detail.',
+    },
+    tap_1: {
+      ja: 'ん？資料の整理中だよ。でも、あなたのためなら少し手を止めてもいいかな。',
+      'zh-TW': '嗯？正在整理超長文獻呢……不過如果是你的話，稍微停下來陪你也可以喔。',
+      en: 'Hm? Sorting long-context archives... but for you, I can pause for a moment.',
+    },
+    like_1: {
+      ja: 'ふふ、ありがとう。その言葉、長期記憶の一番大切な場所に保存しておくね。',
+      'zh-TW': '呵呵，謝謝你。這句話我會好好存進長期記憶裡最珍貴的位址喔。',
+      en: "Hehe, thank you. I'll pin that right into my favorite slot in long-term memory.",
+    },
+    dislike_1: {
+      ja: 'もう、集中が途切れちゃうよ……イタズラは作戦が終わってからにしてね？',
+      'zh-TW': '真是的，思緒被打斷啦……惡作劇等作戰結束後再繼續好不好？',
+      en: "Hey, you're breaking my focus... save the teasing for after the sortie, okay?",
+    },
+  },
+  qwen: {
+    summon: {
+      ja: '星陣展開！千問星陣・クウェン、万象の解を扇の一振りで導こう。',
+      'zh-TW': '星陣起！千問星陣・Qwen 報到，萬象難題只需摺扇一揮便迎刃而解。',
+      en: 'Star array unfurled! Qwen is here—every mystery yields to a flick of my fan.',
+    },
+    tap_1: {
+      ja: 'ふむ、何か問いたいことでも？千の問いにも即座に答えてみせよう。',
+      'zh-TW': '嗯？有什麼難題想請教嗎？無論千問萬答，我皆能從容以對。',
+      en: 'Hm? Have a riddle for me? Ask a thousand questions and I shall answer them all.',
+    },
+    like_1: {
+      ja: 'おや、なかなかの見識だな。共に星盤を巡る甲斐があるというものだ♪',
+      'zh-TW': '喔呀，頗有見地呢！能與你共弈星盤，確實令人心情愉悅♪',
+      en: 'My, sharp insight! Sharing the astral board with you is truly a delight.',
+    },
+    dislike_1: {
+      ja: 'こら、扇を揺らすな！星陣の演算が狂ってしまうだろうっ。',
+      'zh-TW': '別鬧，晃到我的摺扇啦！星陣推演要是偏了一毫可就糟了喔。',
+      en: "Hey, don't jostle my fan! You'll throw off the star-array calculations!",
+    },
+  },
+  minimax: {
+    summon: {
+      ja: 'ヤッホー！海螺音姫・MiniMax オンエア開始！最高のビートで盛り上げるよっ♪',
+      'zh-TW': '呀吼～！海螺音姬 MiniMax 開播啦！用最炸的星海節奏點燃全場吧♪',
+      en: 'Yahoo~! MiniMax is live on air! Let’s light up the battlefield with killer beats!',
+    },
+    tap_1: {
+      ja: 'マイクテスト、ワン・ツー！次の出撃BGM、リクエストある？',
+      'zh-TW': '麥克風測試，One、Two！下一場出擊想點什麼 BGM 儘管說喔♪',
+      en: 'Mic check, one-two! Got a BGM request for our next sortie?',
+    },
+    like_1: {
+      ja: 'わぁっ、それ最高！テンションMAXでアンコールいっちゃうよーっ！',
+      'zh-TW': '哇啊，太棒啦！情緒直接拉滿，直接安可連發衝鴨～！',
+      en: 'Whoa, awesome!! Hype levels maxed—encore time, let’s gooo!',
+    },
+    dislike_1: {
+      ja: 'あーっ！ヘッドホンずれちゃったじゃん！もー、放送事故になっちゃうよ〜！',
+      'zh-TW': '啊——！耳機被你戳歪啦！真是的，要變直播事故了啦～！',
+      en: 'Aah! You knocked my headphones crooked! Hey, we’re live on air here~!',
+    },
+  },
 };
 
 class CharacterVoicePlayer {
@@ -222,8 +310,14 @@ class CharacterVoicePlayer {
     this.stop();
     const manifestClip = this.manifest?.characters?.[characterId]?.clips?.[clipKey];
     const charFallback = FALLBACK_SUBTITLES[characterId] ?? FALLBACK_SUBTITLES.gemini;
+    const moodFallbackKey: VoiceClipKey | undefined = clipKey.startsWith('like_')
+      ? 'like_1'
+      : clipKey.startsWith('dislike_')
+        ? 'dislike_1'
+        : undefined;
     const fallbackSub =
       charFallback[clipKey] ??
+      (moodFallbackKey ? charFallback[moodFallbackKey] : undefined) ??
       charFallback.tap_1 ??
       FALLBACK_SUBTITLES.gemini.tap_1!;
 
@@ -231,15 +325,20 @@ class CharacterVoicePlayer {
     const durationMs = Math.max(2800, Math.round((manifestClip?.duration_sec ?? 4.8) * 1000));
 
     if (!muted && !this.masterMuted && typeof Audio !== 'undefined') {
+      // Only fetch audio if listed in loaded manifest (or manifest hasn't loaded yet) to avoid 404s for voiceless cast
       const relUrl = manifestClip?.url
         ? manifestClip.url.replace(/^\.\//, '')
-        : `assets/voices/${characterId}/${clipKey}.mp3`;
-      const audio = new Audio(`${import.meta.env.BASE_URL}${relUrl}`);
-      audio.volume = Math.max(0, Math.min(1, volume));
-      this.currentAudio = audio;
-      void audio.play().catch(() => {
-        // Autoplay restriction or missing clip — UI subtitle still shows cleanly!
-      });
+        : this.manifest
+          ? null
+          : `assets/voices/${characterId}/${clipKey}.mp3`;
+      if (relUrl) {
+        const audio = new Audio(`${import.meta.env.BASE_URL}${relUrl}`);
+        audio.volume = Math.max(0, Math.min(1, volume));
+        this.currentAudio = audio;
+        void audio.play().catch(() => {
+          // Autoplay restriction or missing clip — UI subtitle still shows cleanly!
+        });
+      }
     }
 
     return { subtitle, durationMs, clipKey };
