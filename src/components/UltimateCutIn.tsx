@@ -1,12 +1,14 @@
 import React, { memo, useEffect, useState } from 'react';
-import type { CharacterDef } from '../types/game';
+import type { CharacterDef, SkinId } from '../types/game';
 import { getUltimateCutInSpritePath } from '../data/evolutions';
+import { getSkinById } from '../data/skins';
 import { useI18n } from '../i18n/I18nContext';
 import { useHudSelector, type HudStore } from './hud/hudStore';
 
 export interface UltimateCutInProps {
   store: HudStore;
   character: CharacterDef;
+  equippedSkinId?: SkinId | null;
 }
 
 const CUTIN_DURATION_MS = 1400;
@@ -20,7 +22,7 @@ const CUTIN_DURATION_MS = 1400;
  * - Typography keeps ONLY the bold stylized Ultimate Title positioned cleanly
  *   near the bottom-left of the right-side character portrait.
  */
-export const UltimateCutIn: React.FC<UltimateCutInProps> = memo(({ store, character }) => {
+export const UltimateCutIn: React.FC<UltimateCutInProps> = memo(({ store, character, equippedSkinId }) => {
   const { pick } = useI18n();
   const triggerSeq = useHudSelector(store, (s) => s.ultimate?.triggerSeq ?? 0);
   const [activeSeq, setActiveSeq] = useState(0);
@@ -40,6 +42,13 @@ export const UltimateCutIn: React.FC<UltimateCutInProps> = memo(({ store, charac
   const ult = snap.ultimate;
   const ultName = ult?.name ?? character.ultimate?.name;
   const baseUrl = import.meta.env.BASE_URL;
+  const activeSkin =
+    equippedSkinId && getSkinById(equippedSkinId)?.characterId === character.id
+      ? getSkinById(equippedSkinId)
+      : undefined;
+  const cutInPortraitSrc = activeSkin
+    ? activeSkin.portraitPath
+    : getUltimateCutInSpritePath(character.id, character.sprites.portrait);
 
   return (
     <div
@@ -102,7 +111,7 @@ export const UltimateCutIn: React.FC<UltimateCutInProps> = memo(({ store, charac
 
         <div className="ult-cutin__portrait-wrap">
           <img
-            src={`${baseUrl}${getUltimateCutInSpritePath(character.id, character.sprites.portrait)}`}
+            src={`${baseUrl}${cutInPortraitSrc}`}
             alt=""
             className="ult-cutin__portrait"
           />

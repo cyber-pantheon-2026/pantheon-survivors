@@ -542,6 +542,11 @@ export type LobbyBackgroundId =
   | 'bg_magic_classroom'
   | 'bg_mt_fuji'
   | 'bg_starlight_onsen'
+  | 'bg_astral_library'
+  | 'bg_cyber_rooftop'
+  | 'bg_aurora_snow_temple'
+  | 'bg_sakura_onsen_garden'
+  | 'bg_golden_sky_cathedral'
   | 'bg_sakura_live'
   | 'bg_astral_live';
 
@@ -931,6 +936,7 @@ export interface RemotePlayerRenderState {
   reviveProgress: number;
   connected: boolean;
   character: CharacterDef;
+  skinId?: SkinId | null;
   sprite: HTMLImageElement | null;
   spriteLoaded: boolean;
   /** 0 = Q-Chibi, 1 = Lv.20 Teen Evolution, 2 = Lv.40 Adult Evolution */
@@ -1563,6 +1569,7 @@ export interface PlayerRenderState {
   invulnTimer: number;
   walkPhase: number;
   character: CharacterDef;
+  skinId?: SkinId | null;
   sprite: HTMLImageElement | null;
   spriteLoaded: boolean;
   /** 0 = Q-Chibi, 1 = Lv.20 Teen Evolution, 2 = Lv.40 Adult Evolution */

@@ -303,6 +303,298 @@ export const CHARACTER_REGISTRY: CharacterDef[] = [
     unlockCost: 0,
     tags: ['aoe', 'magnet', 'abyss'],
   },
+  {
+    id: 'grok',
+    order: 5,
+    faction: 'us-ai',
+    name: {
+      'zh-TW': 'Grok (哥德暗影)',
+      en: 'Grok',
+      ja: 'グロック (ゴシック)',
+    },
+    epithet: {
+      'zh-TW': '金髮雙馬尾・暗夜毒舌姬',
+      en: 'Gothic Twin-Tail Rebel',
+      ja: '金髪ツインテ・闇夜の毒舌姫',
+    },
+    description: {
+      'zh-TW':
+        '身著黑絲絨蕾絲哥德洋裝與不對稱網襪的叛逆毒舌少女。揮舞高暴擊哥德暗影鞭高速鞭笞敵潮，以壓倒性的爆發收割全場！',
+      en: 'A sharp-tongued gothic twin-tail rebel clad in black velvet lace and asymmetric fishnets. Her razor-fast shadow whips shred swarms with relentless critical strikes.',
+      ja: '黒ベルベットのゴシックドレスを纏う毒舌ツインテ少女。高速の闇影ムチで敵の群れを容赦なく切り裂くクリティカル特化型。',
+    },
+    passiveTitle: {
+      'zh-TW': '暗影叛逆',
+      en: 'Unfiltered Edge',
+      ja: 'アンフィルタード・エッジ',
+    },
+    passiveDesc: {
+      'zh-TW': '攻擊威力 +18%，武器冷卻縮減 10%，移動速度 +8%。',
+      en: '+18% Might, -10% Cooldown & +8% Move Speed.',
+      ja: '攻撃威力 +18%、クールダウン -10%、移動速度 +8%。',
+    },
+    startingWeapon: 'grok_gothic_whip',
+    palette: {
+      primary: '#A855F7',
+      secondary: '#1E1B2E',
+      accent: '#F43F5E',
+      glow: '#FACC15',
+    },
+    sprites: {
+      portrait: 'sprites/grok-portrait.webp',
+      chibi: 'sprites/grok-portrait.webp',
+    },
+    stats: {
+      maxHp: 108,
+      moveSpeed: 212,
+      might: 1.18,
+      armor: 1,
+      cooldownMul: 0.9,
+      areaMul: 1.08,
+      pickupRadius: 118,
+      hpRegen: 0.35,
+      projectileBonus: 0,
+    },
+    ultimate: {
+      id: 'gothic_phantom_eclipse',
+      name: {
+        'zh-TW': '暗夜幻影日蝕',
+        en: 'Gothic Phantom Eclipse',
+        ja: 'ゴシック・ファントムエクリプス',
+      },
+      description: {
+        'zh-TW':
+          '釋放猩紅暗紫荊棘影域瞬間斬殺範圍內敵群，附加灼燒重創並進入 7 秒【暗影超頻】（攻速大幅提升）！',
+        en: 'Unleashes a crimson-violet eclipse lash that shreds all nearby foes with guaranteed crits, inflicts burn, and triggers 7s of Shadow Overdrive!',
+        ja: '深紅と漆黒の日蝕斬撃で周囲の敵を確定会心で薙ぎ払い、7秒間【シャドウ・オーバードライブ】へ突入する！',
+      },
+      icon: '🥀',
+      color: '#A855F7',
+      accentColor: '#F43F5E',
+      cooldownSec: 38,
+    },
+    unlockCost: 0,
+    tags: ['crit', 'burst', 'gothic'],
+  },
+  {
+    id: 'kimi',
+    order: 6,
+    faction: 'cn-ai',
+    name: {
+      'zh-TW': 'Kimi (月神長文)',
+      en: 'Kimi',
+      ja: 'Kimi (月神の長文姫)',
+    },
+    epithet: {
+      'zh-TW': '銀月星環・萬卷星姬',
+      en: 'Lunar Long-Context Oracle',
+      ja: '銀月星環・万巻の星姫',
+    },
+    description: {
+      'zh-TW':
+        '掌管百萬字長文星卷的月之少女。能展開遼闊的月神長文結界持續鎮壓敵軍，並藉由超廣域磁場與冷卻優勢主宰全圖節奏。',
+      en: 'Keeper of million-token lunar scrolls. She expands serene moonlight domains that continuously suppress swarms while her wide reach controls the entire arena.',
+      ja: '百万トークンの月光巻物を操る銀月の少女。広大な月神結界で敵を制圧し、優れた範囲と回転率で戦場全体を支配する。',
+    },
+    passiveTitle: {
+      'zh-TW': '百萬長文記憶',
+      en: 'Long-Context Memory',
+      ja: 'ロングコンテキスト記憶',
+    },
+    passiveDesc: {
+      'zh-TW': '攻擊範圍 +22%，武器冷卻縮減 12%，拾取半徑 +30%。',
+      en: '+22% Area, -12% Cooldown & +30% Pickup Radius.',
+      ja: '攻撃範囲 +22%、クールダウン -12%、回収範囲 +30%。',
+    },
+    startingWeapon: 'kimi_moon_domain',
+    palette: {
+      primary: '#38BDF8',
+      secondary: '#6366F1',
+      accent: '#E0F2FE',
+      glow: '#7DD3FC',
+    },
+    sprites: {
+      portrait: 'sprites/kimi-portrait.webp',
+      chibi: 'sprites/kimi-portrait.webp',
+    },
+    stats: {
+      maxHp: 118,
+      moveSpeed: 198,
+      might: 1.05,
+      armor: 2,
+      cooldownMul: 0.88,
+      areaMul: 1.22,
+      pickupRadius: 145,
+      hpRegen: 0.7,
+      projectileBonus: 0,
+    },
+    ultimate: {
+      id: 'lunar_context_cataclysm',
+      name: {
+        'zh-TW': '月穹萬卷天墜',
+        en: 'Lunar Context Cataclysm',
+        ja: '月穹万巻・星降りの儀',
+      },
+      description: {
+        'zh-TW':
+          '召喚銀月法陣凍結並緩速全場來敵，降下 10 道月華光柱轟擊並清除周遭敵方彈幕！',
+        en: 'Manifests a vast silver-moon sigil that freezes and slows nearby foes while firing 10 lunar bolts and erasing enemy bullets!',
+        ja: '銀月陣を展開して周囲の敵を凍結・減速させ、10条の月華光弾を放ちつつ敵弾幕を消去する！',
+      },
+      icon: '🌙',
+      color: '#38BDF8',
+      accentColor: '#E0F2FE',
+      cooldownSec: 40,
+    },
+    unlockCost: 0,
+    tags: ['domain', 'control', 'lunar'],
+  },
+  {
+    id: 'qwen',
+    order: 7,
+    faction: 'cn-ai',
+    name: {
+      'zh-TW': 'Qwen (千問星陣)',
+      en: 'Qwen',
+      ja: 'Qwen (千問スター陣)',
+    },
+    epithet: {
+      'zh-TW': '紫晶星盤・全能星算師',
+      en: 'Omni-Matrix Star Tactician',
+      ja: '紫晶星盤・万能星算師',
+    },
+    description: {
+      'zh-TW':
+        '駕馭紫金幾何星矩陣的均衡天才術師。以多道精準折躍的星陣光束覆蓋八方死角，各項屬性全面優秀且投射物火力密集。',
+      en: 'A balanced prodigy wielding geometric indigo-violet star matrices. Her interlocking astral beams lock down every angle with dense projectile volleys.',
+      ja: '紫金の幾何学星陣を操る万能戦術師。全方位をカバーする星陣光線と豊富な投射物で、隙のない火力網を築き上げる。',
+    },
+    passiveTitle: {
+      'zh-TW': '千問矩陣演算',
+      en: 'Matrix Convergence',
+      ja: 'マトリクス演算',
+    },
+    passiveDesc: {
+      'zh-TW': '所有武器投射物 +1，攻擊威力 +14%，護甲 +2。',
+      en: '+1 Projectile across all weapons, +14% Might & +2 Armor.',
+      ja: '全武器の弾数 +1、攻撃威力 +14%、防御 +2。',
+    },
+    startingWeapon: 'qwen_star_matrix',
+    palette: {
+      primary: '#6366F1',
+      secondary: '#8B5CF6',
+      accent: '#C4B5FD',
+      glow: '#818CF8',
+    },
+    sprites: {
+      portrait: 'sprites/qwen-portrait.webp',
+      chibi: 'sprites/qwen-portrait.webp',
+    },
+    stats: {
+      maxHp: 120,
+      moveSpeed: 202,
+      might: 1.14,
+      armor: 2,
+      cooldownMul: 0.92,
+      areaMul: 1.1,
+      pickupRadius: 125,
+      hpRegen: 0.5,
+      projectileBonus: 1,
+    },
+    ultimate: {
+      id: 'star_matrix_convergence',
+      name: {
+        'zh-TW': '千問星矩陣・萬象收束',
+        en: 'Star Matrix Convergence',
+        ja: '千問星陣・万象収束',
+      },
+      description: {
+        'zh-TW':
+          '展開十二芒紫金星盤對全場敵潮降下感電雷光轟擊，同時向 12 方向齊射高穿透星矩陣光矛！',
+        en: 'Opens a 12-point indigo star matrix that shocks and blasts all nearby foes while firing 12 piercing astral lances radially!',
+        ja: '十二芒星マトリクスを展開し、周囲の敵へ感電雷撃を叩き込みつつ12方向へ貫通星槍を一斉射出する！',
+      },
+      icon: '❖',
+      color: '#6366F1',
+      accentColor: '#C4B5FD',
+      cooldownSec: 39,
+    },
+    unlockCost: 0,
+    tags: ['balanced', 'projectile', 'matrix'],
+  },
+  {
+    id: 'minimax',
+    order: 8,
+    faction: 'cn-ai',
+    name: {
+      'zh-TW': 'MiniMax (海螺音姬)',
+      en: 'MiniMax',
+      ja: 'MiniMax (法螺の音姫)',
+    },
+    epithet: {
+      'zh-TW': '粉彩海螺・和聲共振歌姬',
+      en: 'Harmonic Conch Songstress',
+      ja: '彩貝の響き・和声共振歌姫',
+    },
+    description: {
+      'zh-TW':
+        '手執粉金星螺、能以高頻聲波震碎敵陣的元氣音律歌姬。海螺共振脈衝搭配超高移動與回復節奏，讓她在槍林彈雨中如魚得水。',
+      en: 'A vibrant songstress channeling radiant conch harmonics. Her resonant sonic pulses, brisk tempo, and restorative rhythm turn chaotic swarms into a grand concert.',
+      ja: '桃金の星法螺で高周波共鳴波を奏でる元気な歌姫。軽快な機動力と回復リズムを併せ持ち、激戦の弾幕を華麗に舞う。',
+    },
+    passiveTitle: {
+      'zh-TW': '海螺和聲共振',
+      en: 'Conch Resonance',
+      ja: '法螺の和声共振',
+    },
+    passiveDesc: {
+      'zh-TW': '攻擊範圍 +18%，移動速度 +10%，每秒回復 +1.0 生命。',
+      en: '+18% Area, +10% Move Speed & +1.0 HP/s Regeneration.',
+      ja: '攻撃範囲 +18%、移動速度 +10%、毎秒 HP +1.0 持続回復。',
+    },
+    startingWeapon: 'minimax_conch_pulse',
+    palette: {
+      primary: '#EC4899',
+      secondary: '#F472B6',
+      accent: '#FDE68A',
+      glow: '#F9A8D4',
+    },
+    sprites: {
+      portrait: 'sprites/minimax-portrait.webp',
+      chibi: 'sprites/minimax-portrait.webp',
+    },
+    stats: {
+      maxHp: 112,
+      moveSpeed: 210,
+      might: 1.08,
+      armor: 1,
+      cooldownMul: 0.91,
+      areaMul: 1.18,
+      pickupRadius: 132,
+      hpRegen: 1.0,
+      projectileBonus: 0,
+    },
+    ultimate: {
+      id: 'conch_harmonic_tsunami',
+      name: {
+        'zh-TW': '海螺共振・粉彩音嘯',
+        en: 'Conch Harmonic Tsunami',
+        ja: '法螺共振・パステル音嘯',
+      },
+      description: {
+        'zh-TW':
+          '吹響星海魔螺掀起粉金共振巨浪重創全場並震碎敵方彈幕，同時回復 30% 最大生命並賦予 3 秒無敵音盾！',
+        en: 'Sounds the astral conch to unleash a sweeping harmonic shockwave that clears enemy bullets, blasts foes, heals 30% Max HP, and grants a 3s sonic shield!',
+        ja: '星海法螺を吹き鳴らして敵弾を吹き消す桃金の共振大波を放ち、最大HP30%回復＋3秒間の無敵音盾を展開する！',
+      },
+      icon: '🐚',
+      color: '#EC4899',
+      accentColor: '#FDE68A',
+      cooldownSec: 38,
+    },
+    unlockCost: 0,
+    tags: ['sonic', 'sustain', 'agile'],
+  },
 ];
 
 export function getCharacterById(id: CharacterId): CharacterDef {

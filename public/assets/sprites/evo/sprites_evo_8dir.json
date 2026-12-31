@@ -8,7 +8,16 @@
   "cols": 4,
   "rows": 8,
   "footBaselineY": 120,
-  "directions": ["S", "SW", "W", "NW", "N", "NE", "E", "SE"],
+  "directions": [
+    "S",
+    "SW",
+    "W",
+    "NW",
+    "N",
+    "NE",
+    "E",
+    "SE"
+  ],
   "rowIndex": {
     "S": 0,
     "SW": 1,
@@ -20,10 +29,26 @@
     "SE": 7
   },
   "frames": [
-    { "col": 0, "phase": "stride_a", "label": "Left stride" },
-    { "col": 1, "phase": "passing_a", "label": "Contact / idle high" },
-    { "col": 2, "phase": "stride_b", "label": "Right stride" },
-    { "col": 3, "phase": "passing_b", "label": "Contact / idle low" }
+    {
+      "col": 0,
+      "phase": "stride_a",
+      "label": "Left stride"
+    },
+    {
+      "col": 1,
+      "phase": "passing_a",
+      "label": "Contact / idle high"
+    },
+    {
+      "col": 2,
+      "phase": "stride_b",
+      "label": "Right stride"
+    },
+    {
+      "col": 3,
+      "phase": "passing_b",
+      "label": "Contact / idle low"
+    }
   ],
   "stageKeys": {
     "0": "stage0",
@@ -36,7 +61,13 @@
     "stage2": "Lv.40 Apex Sovereign Adult 7-head-tall form"
   },
   "mirroring": {
-    "native": ["S", "SW", "W", "NW", "N"],
+    "native": [
+      "S",
+      "SW",
+      "W",
+      "NW",
+      "N"
+    ],
     "mirroredFrom": {
       "NE": "NW",
       "E": "W",
@@ -69,6 +100,26 @@
       "stage0": "assets/sprites/evo/deepseek_stage0.png",
       "stage1": "assets/sprites/evo/deepseek_stage1.png",
       "stage2": "assets/sprites/evo/deepseek_stage2.png"
+    },
+    "grok": {
+      "stage0": "assets/sprites/evo/grok_stage0.png",
+      "stage1": "assets/sprites/evo/grok_stage1.png",
+      "stage2": "assets/sprites/evo/grok_stage2.png"
+    },
+    "kimi": {
+      "stage0": "assets/sprites/evo/kimi_stage0.png",
+      "stage1": "assets/sprites/evo/kimi_stage1.png",
+      "stage2": "assets/sprites/evo/kimi_stage2.png"
+    },
+    "qwen": {
+      "stage0": "assets/sprites/evo/qwen_stage0.png",
+      "stage1": "assets/sprites/evo/qwen_stage1.png",
+      "stage2": "assets/sprites/evo/qwen_stage2.png"
+    },
+    "minimax": {
+      "stage0": "assets/sprites/evo/minimax_stage0.png",
+      "stage1": "assets/sprites/evo/minimax_stage1.png",
+      "stage2": "assets/sprites/evo/minimax_stage2.png"
     }
   }
 }

@@ -478,12 +478,12 @@ export class PixiTextureBank {
     dir: Dir8,
     walkFrame = 0,
   ): BakedPlayerTexture | null {
-    // 3-Stage 8-Direction 4-Frame Animated Evolution Spritesheets (`assets/sprites/evo/<id>_stage{0,1,2}.png`)
+    // 3-Stage 8-Direction 4-Frame Animated Evolution Spritesheets (supports equipped Skin override!)
     const evoStage = p.evolutionStage ?? 0;
     const frameCol = ((Math.floor(walkFrame) % 4) + 4) % 4;
-    const evoSheet = getEvoSpriteSheetImage(p.character.id, evoStage);
+    const evoSheet = getEvoSpriteSheetImage(p.character.id, evoStage, p.skinId);
     if (isEvoSpriteSheetReady(evoSheet)) {
-      const evoKey = `evo8|${p.character.id}|${evoStage}|${dir}|${frameCol}`;
+      const evoKey = `evo8|${p.character.id}|${p.skinId ?? ''}|${evoStage}|${dir}|${frameCol}`;
       const evoHit = this.playerCache.get(evoKey);
       if (evoHit) return evoHit;
 

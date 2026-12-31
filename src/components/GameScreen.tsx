@@ -20,6 +20,7 @@ import type {
 import { CAMPAIGN_DURATION_SEC } from '../types/game';
 import { getUnlockedGameSpeeds } from '../data/shop';
 import { GameEngine, type GameEngineCallbacks } from '../engine/GameEngine';
+import { getEquippedSkin } from '../systems/saveManager';
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import type { ProgressUnlock } from '../systems/saveManager';
@@ -619,7 +620,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         hintKey={runIdentity}
       />
 
-      <UltimateCutIn store={store} character={character} />
+      <UltimateCutIn
+        store={store}
+        character={character}
+        equippedSkinId={getEquippedSkin(save, character.id)}
+      />
 
       {/* Overlays (chest first: it may arrive while a level-up is queued) */}
       {chest && !resultState && (

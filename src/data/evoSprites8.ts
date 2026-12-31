@@ -1,4 +1,5 @@
-import type { CharacterId, EvolutionStage } from '../types/game';
+import type { CharacterId, EvolutionStage, SkinId } from '../types/game';
+import { getSkinById } from './skins';
 import type { Dir8 } from './sprites8';
 
 /**
@@ -25,14 +26,17 @@ export const EVO_SHEET_DIR_ROW: Readonly<Record<Dir8, number>> = {
 
 /**
  * Available 3-stage 8-direction sheets currently shipped in `public/assets/sprites/evo/`.
- * Characters/stages not yet exported cleanly fall back to their existing 8-dir `sprites/<id>/<dir>.webp`
- * (NEVER freezing onto a non-turning static 1-direction portrait!).
+ * Characters with stage0 ready automatically fall back to stage0 for higher stages until stage1/2 land (0 404s!).
  */
 const AVAILABLE_EVO_SHEETS: Readonly<Record<string, readonly EvolutionStage[]>> = {
   gemini: [0, 1, 2],
   claude: [0, 1, 2],
   chatgpt: [0, 1, 2],
   deepseek: [0, 1, 2],
+  grok: [0, 1, 2],
+  kimi: [0, 1, 2],
+  qwen: [0, 1, 2],
+  minimax: [0, 1, 2],
 };
 
 const sheetCache = new Map<string, HTMLImageElement>();
@@ -43,22 +47,33 @@ export function hasEvoSpriteSheet8(
   stage: EvolutionStage,
 ): boolean {
   const list = AVAILABLE_EVO_SHEETS[characterId];
-  return !!list && list.includes(stage);
+  return !!list && list.length > 0 && (list.includes(stage) || list.includes(0));
 }
 
 export function getEvoSpriteSheetPath(
   characterId: CharacterId | string,
   stage: EvolutionStage,
+  skinId?: SkinId | null,
 ): string | null {
-  if (!hasEvoSpriteSheet8(characterId, stage)) return null;
-  return `assets/sprites/evo/${characterId}_stage${stage}.png`;
+  if (skinId) {
+    const skin = getSkinById(skinId);
+    if (skin && skin.characterId === characterId && skin.evoSheetPaths) {
+      const skinPath = skin.evoSheetPaths[stage] ?? skin.evoSheetPaths[0];
+      if (skinPath) return skinPath;
+    }
+  }
+  const list = AVAILABLE_EVO_SHEETS[characterId];
+  if (!list || list.length === 0) return null;
+  const resolvedStage: EvolutionStage = list.includes(stage) ? stage : list[list.length - 1];
+  return `assets/sprites/evo/${characterId}_stage${resolvedStage}.png`;
 }
 
 export function getEvoSpriteSheetImage(
   characterId: CharacterId | string,
   stage: EvolutionStage,
+  skinId?: SkinId | null,
 ): HTMLImageElement | null {
-  const rel = getEvoSpriteSheetPath(characterId, stage);
+  const rel = getEvoSpriteSheetPath(characterId, stage, skinId);
   if (!rel) return null;
   const url = `${import.meta.env.BASE_URL}${rel}`;
   if (failedSheets.has(url)) return null;

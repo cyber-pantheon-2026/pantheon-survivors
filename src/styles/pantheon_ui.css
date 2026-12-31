@@ -9799,6 +9799,22 @@ input[type='range']::-moz-range-thumb {
   flex-direction: column;
 }
 
+.gacha-bg-grid {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+  align-content: start;
+}
+
+.gacha-bg-card {
+  min-height: 178px;
+}
+
+.gacha-bg-card__thumb {
+  flex-shrink: 0;
+  height: 92px;
+}
+
 [data-testid="gacha-skin-banner"] .gacha-bg-card__thumb {
   height: 196px;
   background: radial-gradient(circle at 50% 35%, rgba(168, 85, 247, 0.3), rgba(14, 10, 28, 0.94));

@@ -19,6 +19,7 @@ import {
   WEAPONS,
   WEAPON_LIST,
 } from '../data/weapons';
+import { getEquippedSkin } from '../systems/saveManager';
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import {
@@ -928,6 +929,7 @@ export class GameEngine {
         invulnTimer: 0,
         walkPhase: 0,
         character: this.character,
+        skinId: getEquippedSkin(this.save, this.character.id),
         sprite: null,
         spriteLoaded: false,
       },
@@ -1842,6 +1844,167 @@ export class GameEngine {
           `〰 ${ult.name['zh-TW']}！深淵重力奇點坍縮中！`,
           `〰 ${ult.name.en}! Abyssal Singularity Collapsing!`,
           `〰 ${ult.name.ja}！深淵特異点が敵を飲み込む！`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'gothic_phantom_eclipse') {
+      const radius = 500;
+      const blastDmg = Math.max(48, Math.round((255 + stats.flatAttack * 4.2) * powerScale));
+      const burnDps = Math.max(18, Math.round((56 + stats.flatAttack * 1.4) * powerScale));
+      this.pushEffect('ult_supernova', this.playerX, this.playerY, 0, radius, Math.PI * 2, 0.95, ult.color, ult.accentColor);
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          this.applyBurn(e, 5.0, burnDps);
+          this.damageEnemy(e, blastDmg, 0, 0, ult.accentColor, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= 340 * 340) ep.life = 0;
+      }
+      this.overdriveTimer = Math.max(this.overdriveTimer, 7);
+      this.statsCache = null;
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.accentColor);
+      this.addCameraShake(12);
+      this.triggerScreenFlash('#F43F5E', 0.34);
+      this.showBanner(
+        L(
+          `🥀 ${ult.name['zh-TW']}！暗影超頻啟動（7秒）`,
+          `🥀 ${ult.name.en}! Shadow Overdrive Active (7s)`,
+          `🥀 ${ult.name.ja}！シャドウ・オーバードライブ発動（7秒）`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'lunar_context_cataclysm') {
+      const radius = 560;
+      const blastDmg = Math.max(44, Math.round((225 + stats.flatAttack * 3.8) * powerScale));
+      this.pushEffect('frost_nova', this.playerX, this.playerY, 0, radius, Math.PI * 2, 1.15, ult.color, ult.accentColor);
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          e.slowTimer = Math.max(e.slowTimer, 5.0);
+          this.damageEnemy(e, blastDmg, 0, 0, ult.color, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
+      const boltDmg = Math.max(25, Math.round((95 + stats.flatAttack * 2.2) * powerScale));
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI * 2) / 10;
+        this.pushProjectile('star_bolt', this.playerX + Math.cos(a) * 24, this.playerY + Math.sin(a) * 24, a, 540, 13, 22, boltDmg, 6, 2.2, '#38BDF8', '#E0F2FE', 120);
+      }
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= radius * radius) ep.life = 0;
+      }
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.color);
+      this.addCameraShake(11);
+      this.triggerScreenFlash('#7DD3FC', 0.34);
+      this.showBanner(
+        L(
+          `🌙 ${ult.name['zh-TW']}！銀月結界凍結全場！`,
+          `🌙 ${ult.name.en}! Silver-Moon Sigil Unleashed!`,
+          `🌙 ${ult.name.ja}！銀月結界が敵を凍りつかせる！`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'star_matrix_convergence') {
+      const radius = 530;
+      const blastDmg = Math.max(46, Math.round((235 + stats.flatAttack * 4.0) * powerScale));
+      this.pushEffect('ult_supernova', this.playerX, this.playerY, 0, radius, Math.PI * 2, 1.0, ult.color, ult.accentColor);
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          this.applyShock(e, 5.0);
+          this.damageEnemy(e, blastDmg, 0, 0, ult.accentColor, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
+      const lanceDmg = Math.max(30, Math.round((120 + stats.flatAttack * 2.4) * powerScale));
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12;
+        this.pushProjectile('dragon_wave', this.playerX + Math.cos(a) * 26, this.playerY + Math.sin(a) * 26, a, 580, 22, 30, lanceDmg, 99, 1.4, '#6366F1', '#C4B5FD', 200);
+      }
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= 360 * 360) ep.life = 0;
+      }
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.color);
+      this.addCameraShake(12);
+      this.triggerScreenFlash('#818CF8', 0.34);
+      this.showBanner(
+        L(
+          `❖ ${ult.name['zh-TW']}！十二芒星陣萬象齊發！`,
+          `❖ ${ult.name.en}! 12-Point Astral Matrix Firing!`,
+          `❖ ${ult.name.ja}！十二芒星マトリクス全門斉射！`
+        ),
+        2.8
+      );
+    } else if (ult.id === 'conch_harmonic_tsunami') {
+      const radius = 520;
+      const blastDmg = Math.max(42, Math.round((215 + stats.flatAttack * 3.6) * powerScale));
+      this.pushEffect('ult_codex_sanctuary', this.playerX, this.playerY, 0, radius, Math.PI * 2, 1.15, ult.color, ult.accentColor);
+      const healAmt = Math.max(1, Math.round(this.maxHp * 0.3));
+      this.hp = Math.min(this.maxHp, this.hp + healAmt);
+      this.invulnTimer = Math.max(this.invulnTimer, 3.0);
+      this.fx.damage.spawn(this.playerX, this.playerY - 28, healAmt, {
+        tier: 'heal',
+        prefix: '+',
+        suffix: ' HP',
+        scale: 1.2,
+      });
+      const out = this.scratchB;
+      const n = this.hash.query(this.playerX, this.playerY, radius, out);
+      for (let i = 0; i < n; i++) {
+        const e = out[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= radius + e.radius) {
+          this.damageEnemy(e, blastDmg, 0, 0, ult.color, { forceCrit: true });
+        }
+      }
+      this.damagePropsInCircle(this.playerX, this.playerY, radius, blastDmg);
+      for (const ep of this.enemyProjectiles) {
+        const dx = ep.x - this.playerX;
+        const dy = ep.y - this.playerY;
+        if (dx * dx + dy * dy <= radius * radius) ep.life = 0;
+      }
+      soundEngine.playLevelUp();
+      this.fx.onShockwave(this.playerX, this.playerY, radius, ult.color);
+      this.addCameraShake(10);
+      this.triggerScreenFlash('#F472B6', 0.34);
+      this.showBanner(
+        L(
+          `🐚 ${ult.name['zh-TW']}！回復 30% 生命・音盾無敵 3 秒！`,
+          `🐚 ${ult.name.en}! +30% HP & 3s Sonic Shield!`,
+          `🐚 ${ult.name.ja}！HP 30%回復・3秒無敵音盾展開！`
         ),
         2.8
       );

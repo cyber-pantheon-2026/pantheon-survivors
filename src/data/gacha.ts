@@ -98,40 +98,8 @@ export interface UpcomingHeroineSilhouette {
   icon: string;
 }
 
-/** Future Cyber Pantheon AI heroines shown as locked black silhouettes in the Ponkbonk Roster Wall. */
+/** Future Cyber Pantheon AI heroines shown as locked silhouettes in the Roster Wall. */
 export const UPCOMING_HEROINE_SILHOUETTES: readonly UpcomingHeroineSilhouette[] = [
-  {
-    id: 'upcoming_grok',
-    codename: 'Grok',
-    silhouetteLabel: { 'zh-TW': '??? (即將登場)', en: '??? (Coming Soon)', ja: '??? (近日登場)' },
-    teaseWeapon: { 'zh-TW': '哥德暗影鞭', en: 'Gothic Shadow Whip', ja: 'ゴシック・シャドウウィップ' },
-    accentColor: '#a855f7',
-    icon: '🥀',
-  },
-  {
-    id: 'upcoming_kimi',
-    codename: 'Kimi',
-    silhouetteLabel: { 'zh-TW': '??? (即將登場)', en: '??? (Coming Soon)', ja: '??? (近日登場)' },
-    teaseWeapon: { 'zh-TW': '月神長文結界', en: 'Lunar Long-Context Domain', ja: '月神の長文結界' },
-    accentColor: '#38bdf8',
-    icon: '🌙',
-  },
-  {
-    id: 'upcoming_qwen',
-    codename: 'Qwen',
-    silhouetteLabel: { 'zh-TW': '??? (即將登場)', en: '??? (Coming Soon)', ja: '??? (近日登場)' },
-    teaseWeapon: { 'zh-TW': '千問星矩陣', en: 'Qwen Star Matrix', ja: '千問スターマトリクス' },
-    accentColor: '#6366f1',
-    icon: '❖',
-  },
-  {
-    id: 'upcoming_minimax',
-    codename: 'MiniMax',
-    silhouetteLabel: { 'zh-TW': '??? (即將登場)', en: '??? (Coming Soon)', ja: '??? (近日登場)' },
-    teaseWeapon: { 'zh-TW': '海螺共振波', en: 'Conch Resonance Pulse', ja: '法螺共鳴波' },
-    accentColor: '#ec4899',
-    icon: '🐚',
-  },
   {
     id: 'upcoming_doubao',
     codename: 'Doubao',
@@ -155,4 +123,8 @@ export const PLAYABLE_GACHA_POOL: readonly CharacterId[] = [
   'chatgpt',
   'claude',
   'deepseek',
+  'grok',
+  'kimi',
+  'qwen',
+  'minimax',
 ];

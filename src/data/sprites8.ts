@@ -32,6 +32,10 @@ export const SPRITE8_MANIFEST: Readonly<Record<CharacterId, readonly Dir8[]>> = 
   chatgpt: DIR8_ORDER,
   claude: DIR8_ORDER,
   deepseek: DIR8_ORDER,
+  grok: DIR8_ORDER,
+  kimi: DIR8_ORDER,
+  qwen: DIR8_ORDER,
+  minimax: DIR8_ORDER,
 };
 
 export function hasSprite8(characterId: CharacterId, dir: Dir8): boolean {
