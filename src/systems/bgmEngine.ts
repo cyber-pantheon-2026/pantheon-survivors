@@ -178,6 +178,7 @@ export class BgmEngine {
   private manifestFilesByKey = new Map<string, string>();
 
   // Playback & mixer state
+  private userUnlocked = false;
   private volume = DEFAULT_BGM_VOLUME;
   private muted = false;
   private activeStageId: StageId | null = null;
@@ -203,6 +204,7 @@ export class BgmEngine {
   /** Safely unlocks Web Audio / Tone.js on user gesture. Never throws. */
   public unlock(): void {
     if (typeof window === 'undefined') return;
+    this.userUnlocked = true;
     try {
       const startPromise = Tone.start();
       if (startPromise && typeof startPromise.then === 'function') {
@@ -211,7 +213,14 @@ export class BgmEngine {
             if (!this.ensureAudioGraph()) return;
             this.applyMasterGain(0.05);
             if (this.isPlaying && !this.paused && this.currentTrack) {
-              this.resumeActiveAudio(0.45);
+              if (!this.usingFilePlayer && !this.activeSynthScore) {
+                this.startFreshTrack(
+                  this.currentTrack,
+                  this.activeStageId === null ? LOBBY_FADE_IN_SEC : INITIAL_FADE_IN_SEC,
+                );
+              } else {
+                this.resumeActiveAudio(0.45);
+              }
             }
           })
           .catch(() => {
@@ -553,7 +562,7 @@ export class BgmEngine {
 
   private ensureAudioGraph(): boolean {
     if (this.graphReady) return true;
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || !this.userUnlocked) return false;
 
     try {
       // Master output with -3 dB brickwall limiter to prevent clipping

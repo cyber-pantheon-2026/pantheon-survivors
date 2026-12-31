@@ -174,7 +174,7 @@
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8);
   /* frame art sits in the border box; pull content back over it slightly */
   padding: 0;
-  animation: pantheonPanelIn 260ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  animation: pantheonPanelIn 120ms cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 @keyframes pantheonPanelIn {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
@@ -10214,22 +10214,41 @@ input[type='range']::-moz-range-thumb {
   padding: 6px;
 }
 
+@media (min-width: 1024px) {
+  .hud-right__row {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .hud-right__row > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .hud-right__row .hud-metric-pill {
+    padding: 5px 8px;
+  }
+}
+
 @media (max-width: 720px) {
   .hud-bottom-abilities {
     bottom: 12px;
     gap: 8px;
+    align-items: center;
     max-width: calc(100vw - 120px);
   }
   .hud-dash-dock {
     min-width: 58px;
+    height: 48px;
     padding: 5px 6px;
     gap: 4px;
   }
   .hud-dash-dock__label {
     display: none;
   }
-  .hud-ult-dock {
+  .hud-bottom-abilities .hud-ult-dock {
+    bottom: auto !important;
+    margin-bottom: 0 !important;
     min-width: 136px;
+    height: 48px;
     max-width: calc(100vw - 208px);
     padding: 5px 8px 5px 6px;
     gap: 5px;

@@ -1869,3 +1869,92 @@
     var(--panel-bg-url) center / cover no-repeat !important;
   --panel-pattern-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 700' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g7' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2322d3ee' stop-opacity='0.52'/%3E%3Cstop offset='50%25' stop-color='%23a5b4fc' stop-opacity='0.44'/%3E%3Cstop offset='100%25' stop-color='%23f472b6' stop-opacity='0.48'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g7)'%3E%3Cellipse cx='500' cy='350' rx='360' ry='140' transform='rotate(-16 500 350)' stroke-width='1' opacity='0.26'/%3E%3Cellipse cx='500' cy='350' rx='360' ry='140' transform='rotate(16 500 350)' stroke-width='1' stroke-dasharray='6 6' opacity='0.26'/%3E%3Ccircle cx='500' cy='350' r='135' stroke-width='0.9' opacity='0.24'/%3E%3Cpath d='M16,66 L16,16 L66,16 M26,52 C26,32 32,26 52,26' stroke-width='2.2' opacity='0.88'/%3E%3Cpath d='M984,66 L984,16 L934,16 M974,52 C974,32 968,26 948,26' stroke-width='2.2' opacity='0.88'/%3E%3Cpath d='M16,634 L16,684 L66,684 M26,648 C26,668 32,674 52,674' stroke-width='2.2' opacity='0.88'/%3E%3Cpath d='M984,634 L984,684 L934,684 M974,648 C974,668 968,674 948,674' stroke-width='2.2' opacity='0.88'/%3E%3C/g%3E%3C/svg%3E");
 }
+
+/* ==========================================================================
+   MOBILE PLAYTEST POLISH (390x844 — Zero Card Clipping, Clean Tabs & Badges)
+   ========================================================================== */
+@media (max-width: 720px) {
+  .modal-panel.panel-themed {
+    padding: 16px 14px 14px !important;
+  }
+
+  /* Fix 1: Mobile Shop Tabs wrap cleanly in 2 rows (zero 700px container blowout / zero EN card clipping!) */
+  .shop-tabs--compact {
+    flex-wrap: wrap !important;
+    gap: 10px 6px !important;
+    padding: 10px 2px 6px !important;
+    width: 100%;
+    max-width: 100%;
+  }
+  .modal-panel .shop-tabs--compact .shop-tab--compact {
+    padding: 6px 10px !important;
+    font-size: 11.5px !important;
+  }
+  .shop-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .shop-card,
+  .shop-card__meta,
+  .shop-card__head-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .shop-card__head-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  /* Fix 2: Mobile Daily Check-In Calendar — keep '今日' pill compact & never covering Day 31 date/gold */
+  .cal-grid {
+    gap: 8px 4px !important;
+  }
+  .cal-cell {
+    overflow: visible !important;
+    padding: 4px 2px !important;
+  }
+  .cal-today-tag {
+    top: -7px !important;
+    right: -3px !important;
+    padding: 1px 4px !important;
+    font-size: 8px !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+    z-index: 4;
+  }
+
+  /* Fix 3: Mobile Jukebox & Gacha Header/Tabs — keep close button top-right & clean tab text */
+  .jb-header,
+  .modal-panel.panel-themed--jukebox .modal-header {
+    flex-wrap: nowrap !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  .jb-header > div,
+  .modal-panel.panel-themed--jukebox .modal-header > div {
+    min-width: 0;
+    flex: 1;
+  }
+  .jb-header .modal-close,
+  .modal-panel.panel-themed--jukebox .modal-close {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .jb-tabs {
+    gap: 6px !important;
+  }
+  .jb-tab {
+    flex: 1 1 0;
+    padding: 7px 6px !important;
+    font-size: 11px !important;
+    line-height: 1.25 !important;
+    text-align: center;
+  }
+  .gacha-tabs {
+    gap: 5px !important;
+  }
+  .gacha-tab {
+    padding: 7px 4px !important;
+    font-size: 11px !important;
+    line-height: 1.25 !important;
+  }
+}
