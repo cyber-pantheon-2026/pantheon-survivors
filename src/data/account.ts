@@ -6,7 +6,7 @@ import type {
 } from '../types/game';
 import { getStageById } from './stages';
 
-export const ACCOUNT_MAX_LEVEL = 30;
+export const ACCOUNT_MAX_LEVEL = 90;
 
 export interface AccountUnlockMilestone {
   level: number;
@@ -35,7 +35,7 @@ export function createDefaultAccount(): AccountProgress {
  */
 export function getXpForAccountLevel(level: number): number {
   const safeLevel = Math.max(1, Math.min(ACCOUNT_MAX_LEVEL, Math.floor(level)));
-  return Math.round(180 * Math.pow(safeLevel, 1.48));
+  return Math.round(180 * Math.pow(safeLevel, 1.38));
 }
 
 /**
@@ -359,5 +359,101 @@ export const ACCOUNT_UNLOCK_MILESTONES: AccountUnlockMilestone[] = [
     shopItemIds: ['ultra_aegis_mirrors'],
     accentColor: '#fde047',
     icon: '◈',
+  },
+  {
+    level: 15,
+    title: {
+      'zh-TW': '星界天賦階梯 I・不朽壁壘',
+      en: 'Astral Mastery Tier I · Vital Bastion',
+      ja: '星界天賦階梯 I・不朽の防壁',
+    },
+    summary: {
+      'zh-TW': '解鎖 Lv.15 進階等級天賦【不朽星辰壁壘】（最大生命＋護甲大幅強化）。',
+      en: 'Unlocks the Lv.15 Level Talent [Vital Star Bastion] for heavy Max HP & Armor scaling.',
+      ja: 'Lv.15 上級天賦【不朽の星辰防壁】を解放（最大HP＆防御力を大幅強化）。',
+    },
+    shopItemIds: [],
+    accentColor: '#60a5fa',
+    icon: '🛡',
+  },
+  {
+    level: 25,
+    title: {
+      'zh-TW': '星界天賦階梯 II・瞬影疾風',
+      en: 'Astral Mastery Tier II · Swift Reflex',
+      ja: '星界天賦階梯 II・瞬影疾風',
+    },
+    summary: {
+      'zh-TW': '解鎖 Lv.25 進階等級天賦【瞬影神經反射】（移速＋武器冷卻雙向縮減）。',
+      en: 'Unlocks the Lv.25 Level Talent [Swift Neural Reflex] boosting Move Speed & Cooldown Reduction.',
+      ja: 'Lv.25 上級天賦【瞬影神経反射】を解放（移動速度＆クールダウン短縮）。',
+    },
+    shopItemIds: [],
+    accentColor: '#38bdf8',
+    icon: '💨',
+  },
+  {
+    level: 40,
+    title: {
+      'zh-TW': '星界天賦階梯 III・緋紅狂潮',
+      en: 'Astral Mastery Tier III · Crimson Frenzy',
+      ja: '星界天賦階梯 III・緋紅の狂潮',
+    },
+    summary: {
+      'zh-TW': '解鎖 Lv.40 高階等級天賦【緋紅超頻狂潮】（暴擊率＋全武器威力爆發成長）。',
+      en: 'Unlocks the Lv.40 Level Talent [Crimson Overclock Frenzy] for Crit Chance & Might surge.',
+      ja: 'Lv.40 高位天賦【緋紅オーバークロック】を解放（クリ率＆全武器威力強化）。',
+    },
+    shopItemIds: [],
+    accentColor: '#fb7185',
+    icon: '🔥',
+  },
+  {
+    level: 55,
+    title: {
+      'zh-TW': '星界天賦階梯 IV・星河擴張',
+      en: 'Astral Mastery Tier IV · Starlight Surge',
+      ja: '星界天賦階梯 IV・星河の奔流',
+    },
+    summary: {
+      'zh-TW': '解鎖 Lv.55 高階等級天賦【星河超維奔流】（固定攻擊力＋全技能範圍擴張）。',
+      en: 'Unlocks the Lv.55 Level Talent [Starlight Dimensional Surge] boosting Flat Attack & Area.',
+      ja: 'Lv.55 高位天賦【星河超次元奔流】を解放（固定攻撃力＆攻撃範囲拡大）。',
+    },
+    shopItemIds: [],
+    accentColor: '#c084fc',
+    icon: '☄',
+  },
+  {
+    level: 75,
+    title: {
+      'zh-TW': '星界天賦階梯 V・神域聖盾',
+      en: 'Astral Mastery Tier V · Celestial Aegis',
+      ja: '星界天賦階梯 V・神域の聖盾',
+    },
+    summary: {
+      'zh-TW': '解鎖 Lv.75 傳說等級天賦【神域黃金聖盾】（生命、護甲與金幣收益全面昇華）。',
+      en: 'Unlocks the Lv.75 Legendary Talent [Golden Celestial Aegis] elevating HP, Armor & Gold.',
+      ja: 'Lv.75 伝説天賦【神域の黄金聖盾】を解放（HP・防御力・ゴールド獲得量を昇華）。',
+    },
+    shopItemIds: [],
+    accentColor: '#fbbf24',
+    icon: '⚜',
+  },
+  {
+    level: 90,
+    title: {
+      'zh-TW': 'Lv.90 滿級巔峰・永恆萬神之主',
+      en: 'Lv.90 Apex · Eternal Pantheon Sovereign',
+      ja: 'Lv.90 極致・永遠なる万神の主',
+    },
+    summary: {
+      'zh-TW': '解鎖終極 Lv.90 天賦【永恆萬神之主】！全武器威力激增、必殺急速冷卻，滿級額外 +1 全投射物！',
+      en: 'Unlocks the ultimate Lv.90 Talent [Eternal Pantheon Sovereign]: massive Might, Ultimate Haste & +1 Projectile at Max Rank!',
+      ja: '究極のLv.90天賦【永遠なる万神の主】を解放！圧倒的威力・必殺加速・最大で弾数+1！',
+    },
+    shopItemIds: [],
+    accentColor: '#fef08a',
+    icon: '👑',
   },
 ];

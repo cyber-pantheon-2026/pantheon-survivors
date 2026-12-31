@@ -1280,6 +1280,62 @@ const HudUltimateDock = memo(function HudUltimateDock({
   );
 });
 
+const HudDashDock = memo(function HudDashDock({
+  store,
+  onTriggerDash,
+}: {
+  store: HudStore;
+  onTriggerDash?: () => void;
+}) {
+  const { pick } = useI18n();
+  const dash = useHudSelector(store, (s) => s.dash ?? null);
+  const cd = Math.max(1, dash?.cooldownSec ?? 12);
+  const remaining = Math.max(0, dash?.remainingSec ?? 0);
+  const ready = dash ? dash.ready : true;
+  const chargeRatio = ready ? 1 : Math.max(0, Math.min(1, 1 - remaining / cd));
+  const remCeil = Math.ceil(remaining);
+
+  return (
+    <button
+      type="button"
+      className={`hud-dash-dock ${ready ? 'hud-dash-dock--ready' : 'hud-dash-dock--cooling'}`}
+      data-testid="hud-dash-dock"
+      disabled={!ready || !onTriggerDash}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => {
+        if (!ready || !onTriggerDash) return;
+        soundEngine.unlock();
+        onTriggerDash();
+      }}
+      title={
+        ready
+          ? pick({
+              'zh-TW': '按 [F] 鍵或點擊施放無敵衝刺閃避（Dash）！',
+              en: 'Press [F] or click to perform an invulnerable Astral Dash!',
+              ja: '[F]キーまたはクリックで無敵ダッシュ回避！',
+            })
+          : `DASH (${remCeil}s)`
+      }
+    >
+      <div className="hud-dash-dock__top">
+        <span className="hud-dash-dock__key">F</span>
+        <span className="hud-dash-dock__label">
+          {pick({ 'zh-TW': '衝刺', en: 'DASH', ja: 'ダッシュ' })}
+        </span>
+        <span className="hud-dash-dock__status">
+          {ready ? '⚡' : `${remCeil}s`}
+        </span>
+      </div>
+      <div className="hud-dash-dock__track" aria-hidden="true">
+        <div
+          className="hud-dash-dock__fill hud-scale-fill"
+          style={{ transform: `scaleX(${chargeRatio})` }}
+        />
+      </div>
+    </button>
+  );
+});
+
 /* ------------------------------------------------------------------------ */
 /* Root HUD                                                                 */
 /* ------------------------------------------------------------------------ */
@@ -1294,6 +1350,7 @@ export interface GameHudProps {
   onCycleSpeed: () => void;
   speedLockedHintSeq?: number;
   onTriggerUltimate?: () => void;
+  onTriggerDash?: () => void;
   onOpenBattlefieldShop?: () => void;
   hintKey: string;
 }
@@ -1308,6 +1365,7 @@ export const GameHud = memo(function GameHud({
   onCycleSpeed,
   speedLockedHintSeq = 0,
   onTriggerUltimate,
+  onTriggerDash,
   onOpenBattlefieldShop,
   hintKey,
 }: GameHudProps) {
@@ -1385,9 +1443,9 @@ export const GameHud = memo(function GameHud({
       <div className={`hud-controls-hint ${showHint ? '' : 'hud-controls-hint--hidden'}`}>
         <span className="hud-controls-hint__desktop">
           {pick({
-            'zh-TW': 'WASD / 方向鍵 / 拖曳移動 · Space 必殺技 · Tab 屬性/配方 · V 倍速 · 祭壇旁按 B 開啟商店 · Esc 暫停',
-            en: 'WASD / Arrows / Drag to Move · Space Ultimate · Tab Stats · V Speed · B at Shrine for Shop · Esc Pause',
-            ja: 'WASD / 矢印 / ドラッグ移動 · Space 必殺技 · Tab ステータス · V 倍速 · 祭壇で B 戦地商店 · Esc ポーズ',
+            'zh-TW': 'WASD / 方向鍵移動 · F 無敵衝刺 · Space 必殺技 · Tab 屬性 · V 倍速 · 祭壇旁 B 商店 · Esc 暫停',
+            en: 'WASD / Arrows Move · F Dash · Space Ultimate · Tab Stats · V Speed · B at Shrine Shop · Esc Pause',
+            ja: 'WASD移動 · F 無敵ダッシュ · Space 必殺技 · Tab ステータス · V 倍速 · 祭壇で B 商店 · Esc ポーズ',
           })}
         </span>
         <span className="hud-controls-hint__mobile">
@@ -1403,11 +1461,14 @@ export const GameHud = memo(function GameHud({
       <HudCoopDownedBanner store={store} />
       <HudShrinePrompt store={store} onOpenBattlefieldShop={onOpenBattlefieldShop} />
 
-      <HudUltimateDock
-        store={store}
-        character={character}
-        onTriggerUltimate={onTriggerUltimate}
-      />
+      <div className="hud-bottom-abilities">
+        <HudDashDock store={store} onTriggerDash={onTriggerDash} />
+        <HudUltimateDock
+          store={store}
+          character={character}
+          onTriggerUltimate={onTriggerUltimate}
+        />
+      </div>
     </div>
   );
 });

@@ -1,6 +1,8 @@
 import * as Tone from 'tone';
 import type { BgmTrackInfo, StageId } from '../types/game';
 import {
+  getBgmScoreById,
+  getJukeboxTrackById,
   getStageBgmTrack,
   type BgmLeadSynth,
   type BgmScoreDef,
@@ -179,6 +181,7 @@ export class BgmEngine {
   private volume = DEFAULT_BGM_VOLUME;
   private muted = false;
   private activeStageId: StageId | null = null;
+  private preferredLobbyTrackId: string | null = null;
   private currentTrack: BgmScoreDef | null = null;
   private activeSynthScore: BgmScoreDef | null = null;
   private isPlaying = false;
@@ -220,21 +223,44 @@ export class BgmEngine {
     }
   }
 
+  /** Sets the user-chosen Jukebox / Gacha BGM for Main Menu & Lobby screens. */
+  public setPreferredLobbyTrack(trackId: string | null): void {
+    this.preferredLobbyTrackId = trackId && trackId !== LOBBY_TRACK_ID ? trackId : null;
+    if (this.activeStageId === null && this.isPlaying) {
+      this.playLobby();
+    }
+  }
+
+  public getPreferredLobbyTrack(): string {
+    return this.preferredLobbyTrackId ?? LOBBY_TRACK_ID;
+  }
+
+  private resolveLobbyScore(): BgmScoreDef {
+    if (this.preferredLobbyTrackId) {
+      const jb = getJukeboxTrackById(this.preferredLobbyTrackId);
+      if (jb.playbackScoreId && jb.playbackScoreId !== LOBBY_TRACK_ID) {
+        const sc = getBgmScoreById(jb.playbackScoreId);
+        if (sc) return sc;
+      }
+    }
+    return LOBBY_SCORE;
+  }
+
   /**
    * Starts atmospheric Lobby BGM (Main Menu / Setup screens).
-   * - Checks `manifest.json` for a `"lobby"` track key (Lyria 3.5 / Flow Music).
-   * - Falls back cleanly to a dreamy 90 BPM D-minor celestial harp & warm pad synth.
-   * - Idempotent: calling while lobby BGM is already active is a safe no-op.
+   * - Respects user-selected Jukebox BGM (`preferredLobbyTrackId`), falling back to `LOBBY_SCORE`.
+   * - Idempotent: calling while the target lobby track is already active is a safe no-op.
    */
   public playLobby(): void {
     // Trigger optional non-blocking manifest check once
     this.checkManifestOnce();
 
+    const targetScore = this.resolveLobbyScore();
     const alreadyPlayingLobby =
       this.isPlaying &&
       !this.paused &&
       this.activeStageId === null &&
-      this.currentTrack?.id === LOBBY_TRACK_ID;
+      this.currentTrack?.id === targetScore.id;
 
     if (alreadyPlayingLobby) {
       if (typeof window !== 'undefined' && this.ensureAudioGraph()) {
@@ -252,10 +278,10 @@ export class BgmEngine {
     }
 
     const wasPlaying = this.isPlaying;
-    const trackChanged = !this.currentTrack || this.currentTrack.id !== LOBBY_TRACK_ID;
+    const trackChanged = !this.currentTrack || this.currentTrack.id !== targetScore.id;
 
     this.activeStageId = null;
-    this.currentTrack = LOBBY_SCORE;
+    this.currentTrack = targetScore;
     this.isPlaying = true;
     this.paused = false;
 
@@ -267,12 +293,57 @@ export class BgmEngine {
     if (!this.ensureAudioGraph()) return;
 
     if (wasPlaying && trackChanged) {
-      this.crossfadeTo(LOBBY_SCORE);
-    } else if (wasPlaying && !trackChanged && this.activeSynthScore?.id === LOBBY_TRACK_ID) {
+      this.crossfadeTo(targetScore);
+    } else if (wasPlaying && !trackChanged && this.activeSynthScore?.id === targetScore.id) {
       this.resumeActiveAudio(0.45);
     } else {
-      this.startFreshTrack(LOBBY_SCORE, LOBBY_FADE_IN_SEC);
+      this.startFreshTrack(targetScore, LOBBY_FADE_IN_SEC);
     }
+  }
+
+  /** Plays any Jukebox track by its Jukebox ID or score ID (used in Music Jukebox preview). */
+  public playTrackById(trackId: string): void {
+    this.checkManifestOnce();
+    const jb = getJukeboxTrackById(trackId);
+    const targetScore =
+      jb.playbackScoreId === LOBBY_TRACK_ID
+        ? LOBBY_SCORE
+        : (getBgmScoreById(jb.playbackScoreId) ?? LOBBY_SCORE);
+
+    const wasPlaying = this.isPlaying;
+    const trackChanged = !this.currentTrack || this.currentTrack.id !== targetScore.id;
+    this.activeStageId = null;
+    this.currentTrack = targetScore;
+    this.isPlaying = true;
+    this.paused = false;
+    this.notifySubscribers();
+
+    if (typeof window === 'undefined') return;
+    if (!this.ensureAudioGraph()) return;
+
+    if (wasPlaying && trackChanged) {
+      this.crossfadeTo(targetScore);
+    } else if (wasPlaying && !trackChanged) {
+      this.resumeActiveAudio(0.35);
+    } else {
+      this.startFreshTrack(targetScore, INITIAL_FADE_IN_SEC);
+    }
+  }
+
+  /**
+   * Unified elapsed-time hook for stage BGM (including Stage 1's dedicated 0–10m opening track
+   * smoothly crossfading into the 10m+ escalation track).
+   */
+  public setStageElapsedSec(stageId: StageId, elapsedSec: number, isFinalBoss = false): void {
+    if (this.activeStageId !== stageId || !this.isPlaying) {
+      this.startStage(stageId, elapsedSec, isFinalBoss);
+    } else {
+      this.updateProgress(elapsedSec, isFinalBoss);
+    }
+  }
+
+  public isPaused(): boolean {
+    return this.paused || !this.isPlaying;
   }
 
   /** Starts BGM playback for a stage (initial or crossfade if already playing). */

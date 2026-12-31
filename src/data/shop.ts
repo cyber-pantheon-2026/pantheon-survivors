@@ -29,6 +29,10 @@ export interface ShopBonuses {
   goldRunMul: number;
   xpRunMul: number;
   enemyDensityMul: number;
+  /** [F] Dash cooldown reduction in seconds (base 12s -> min 5s at max rank 5) */
+  dashCooldownRedSec: number;
+  /** [F] Dash distance bonus in world px (base 185px -> up to 325px at max rank 5) */
+  dashDistanceBonus: number;
 }
 
 /**
@@ -241,6 +245,56 @@ export const SHOP_ITEMS: ShopItemDef[] = [
   },
 
   // --------------------------------------------------------- Armory Masteries
+  {
+    id: 'armory_dash_cooldown',
+    category: 'armory',
+    name: {
+      'zh-TW': '星躍推進器・冷卻縮減',
+      en: 'Astral Thruster · Dash Cooldown',
+      ja: '星躍スラスター・CD短縮',
+    },
+    description: {
+      'zh-TW': '升級 [F] 鍵星躍衝刺（Dash）的充能迴路，大幅縮減冷卻時間（最高可由 12 秒壓縮至 5 秒），從容閃避魔王範圍大招！',
+      en: 'Upgrades the [F] Astral Dash recharge circuit, slashing cooldown from 12s down to 5s at Max Rank to evade boss AoE patterns.',
+      ja: '[F]キーの星躍ダッシュ充電回路を強化し、CDを最大12秒→5秒まで短縮。ボスの範囲攻撃を華麗に回避！',
+    },
+    effectLabel: {
+      'zh-TW': '[F] Dash 冷卻 -1.4 秒 / 級（最高 5 級 → 5 秒冷卻）',
+      en: '[F] Dash Cooldown -1.4s / rank (Max 5 → 5s CD)',
+      ja: '[F] ダッシュCD -1.4秒 / ランク（最大5 → 5秒CD）',
+    },
+    icon: '⚡',
+    accentColor: '#38bdf8',
+    cost: 420,
+    costStep: 360,
+    maxQuantity: 5,
+    requiredAccountLevel: 1,
+  },
+  {
+    id: 'armory_dash_distance',
+    category: 'armory',
+    name: {
+      'zh-TW': '星躍推進器・衝刺距離',
+      en: 'Astral Thruster · Dash Distance',
+      ja: '星躍スラスター・距離延長',
+    },
+    description: {
+      'zh-TW': '強化 [F] 鍵星躍衝刺（Dash）的瞬時推進力，永久加長每次無敵衝刺的位移距離，瞬間脫離敵群包圍與 Boss 致命圈！',
+      en: 'Boosts [F] Astral Dash propulsion, permanently extending invulnerable dash distance to escape encirclements and boss AoEs.',
+      ja: '[F]キーの星躍ダッシュ推進力を強化し、無敵ダッシュの移動距離を恒久延長。包囲やボス範囲技から一瞬で脱出！',
+    },
+    effectLabel: {
+      'zh-TW': '[F] Dash 衝刺距離 +28 px / 級（最高 5 級 → +140 px）',
+      en: '[F] Dash Distance +28 px / rank (Max 5 → +140 px)',
+      ja: '[F] ダッシュ距離 +28 px / ランク（最大5 → +140 px）',
+    },
+    icon: '➤',
+    accentColor: '#a855f7',
+    cost: 380,
+    costStep: 320,
+    maxQuantity: 5,
+    requiredAccountLevel: 1,
+  },
   {
     id: 'armory_cryo_grimoire',
     category: 'armory',
@@ -1659,6 +1713,8 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
     goldRunMul: 1,
     xpRunMul: 1,
     enemyDensityMul: 1,
+    dashCooldownRedSec: 0,
+    dashDistanceBonus: 0,
   };
 
   if (!shop) return bonuses;
@@ -1684,6 +1740,8 @@ export function computeShopBonuses(shop?: ShopSaveState): ShopBonuses {
   bonuses.extraRerolls += getShopItemRank(shop, 'relic_fate_dice');
   bonuses.extraHolds += getShopItemRank(shop, 'relic_temporal_bookmark');
   bonuses.gearRarityLuck += +(getShopItemRank(shop, 'relic_fortune_lens') * 0.15).toFixed(4);
+  bonuses.dashCooldownRedSec += +(getShopItemRank(shop, 'armory_dash_cooldown') * 1.4).toFixed(2);
+  bonuses.dashDistanceBonus += getShopItemRank(shop, 'armory_dash_distance') * 28;
   const unlockedSpeeds = getUnlockedGameSpeeds(shop);
   bonuses.unlockedSpeeds = unlockedSpeeds;
   bonuses.maxGameSpeed = unlockedSpeeds[unlockedSpeeds.length - 1] ?? 1;

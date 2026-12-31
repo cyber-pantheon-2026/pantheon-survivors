@@ -225,8 +225,23 @@ const LANDMARK_PALETTES: Record<StageTheme['tileStyle'], LandmarkPalette> = {
   },
 };
 
+interface BossSheetEntry {
+  sheet: string;
+  cols?: number;
+  rows?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  fps?: number;
+}
+
 interface BossManifestShape {
-  sprites?: Record<string, string | boolean>;
+  bosses?: Record<string, BossSheetEntry>;
+}
+
+interface BossAnimSheetCache {
+  moveFrames: Texture[];
+  attackFrames: Texture[];
+  fps: number;
 }
 
 interface VfxManifestShape {
@@ -332,10 +347,11 @@ export class PixiTextureBank {
   private readonly glyphCache = new Map<string, BakedGlyphTexture>();
   private readonly nameTagCache = new Map<string, { texture: Texture; w: number; h: number }>();
 
-  // Optional custom boss sprite manifest + lazy GPU upload cache (0 failed network requests!)
+  // Humanoid 4x2 animated Boss sprite sheet manifest + GPU frame cache (0 failed network requests, ZERO circular badges!)
   private bossManifestState: 'idle' | 'loading' | 'ready' = 'idle';
-  private readonly bossManifestUrls = new Map<string, string>();
+  private readonly bossSheetConfigs = new Map<string, { url: string; cols: number; rows: number; fps: number }>();
   private readonly customBossImages = new Map<string, HTMLImageElement | 'missing'>();
+  private readonly customBossSheets = new Map<string, BossAnimSheetCache>();
   private readonly customBossTextures = new Map<string, Texture>();
   private readonly customBossFlashTextures = new Map<string, Texture>();
 
@@ -578,7 +594,7 @@ export class PixiTextureBank {
     return entry;
   }
 
-  // ------------------------------------------------------------------ Custom Boss Sprites & Named Fallbacks
+  // ------------------------------------------------------------------ Humanoid 4x2 Animated Boss Sheets
   private ensureBossManifest(): void {
     if (this.bossManifestState !== 'idle') return;
     this.bossManifestState = 'loading';
@@ -587,7 +603,7 @@ export class PixiTextureBank {
       return;
     }
 
-    const manifestUrl = `${this.baseUrl}sprites/bosses/manifest.json`;
+    const manifestUrl = `${this.baseUrl}assets/sprites/bosses/manifest.json`;
     try {
       void fetch(manifestUrl, { cache: 'no-cache' })
         .then(async (res) => {
@@ -597,27 +613,26 @@ export class PixiTextureBank {
           // Guard against SPA HTML fallbacks returning 200 OK
           if (!contentType.includes('json') && !text.trim().startsWith('{')) return;
           const parsed = JSON.parse(text) as BossManifestShape;
-          const sprites = parsed?.sprites;
-          if (sprites && typeof sprites === 'object') {
-            for (const [key, val] of Object.entries(sprites)) {
-              if (!key) continue;
-              if (val === true) {
-                this.bossManifestUrls.set(key, `${this.baseUrl}sprites/bosses/${key}.webp`);
-              } else if (typeof val === 'string' && val.trim().length > 0) {
-                const raw = val.trim();
-                const url =
-                  raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')
-                    ? raw
-                    : raw.startsWith('sprites/')
-                      ? `${this.baseUrl}${raw}`
-                      : `${this.baseUrl}sprites/bosses/${raw}`;
-                this.bossManifestUrls.set(key, url);
-              }
+          const bosses = parsed?.bosses;
+          if (bosses && typeof bosses === 'object') {
+            for (const [key, cfg] of Object.entries(bosses)) {
+              if (!key || !cfg || typeof cfg.sheet !== 'string') continue;
+              const raw = cfg.sheet.trim().replace(/^\.\//, '');
+              const url =
+                raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')
+                  ? raw
+                  : `${this.baseUrl}${raw}`;
+              this.bossSheetConfigs.set(key, {
+                url,
+                cols: Math.max(1, Math.floor(cfg.cols ?? 4)),
+                rows: Math.max(1, Math.floor(cfg.rows ?? 2)),
+                fps: Math.max(2, Math.min(24, Number(cfg.fps ?? 8))),
+              });
             }
           }
         })
         .catch(() => {
-          // Silently ignore network/parse errors; fallback procedural bosses remain active
+          // Silently ignore network/parse errors; animated humanoid fallback remains active
         })
         .finally(() => {
           this.bossManifestState = 'ready';
@@ -628,46 +643,87 @@ export class PixiTextureBank {
   }
 
   /**
-   * Lazily returns a GPU Texture for a custom boss sprite listed in
-   * `public/sprites/bosses/manifest.json`. Never fires a network request for
-   * unlisted keys (0 failed 404s) and silently falls back if an image fails.
+   * Lazily slices a 4x2 humanoid animated Boss sprite sheet into Row 0 (move/idle)
+   * and Row 1 (attack) PixiJS sub-textures. Zero 404s for unlisted bosses.
    */
-  getCustomBossTexture(spriteKey: string): Texture | null {
+  getCustomBossAnimFrame(
+    spriteKey: string,
+    attacking: boolean,
+    timeSec: number,
+    phaseOffset = 0,
+  ): Texture | null {
     if (!spriteKey || this.destroyed) return null;
     this.ensureBossManifest();
 
-    const cached = this.customBossTextures.get(spriteKey);
-    if (cached) {
-      if (!cached.destroyed) return cached;
-      this.customBossTextures.delete(spriteKey);
-    }
+    let sheet = this.customBossSheets.get(spriteKey);
+    if (!sheet) {
+      const cfg = this.bossSheetConfigs.get(spriteKey);
+      if (!cfg) return null;
 
-    const url = this.bossManifestUrls.get(spriteKey);
-    if (!url) return null;
+      const existing = this.customBossImages.get(spriteKey);
+      if (existing === 'missing') return null;
 
-    const existing = this.customBossImages.get(spriteKey);
-    if (existing === 'missing') return null;
+      if (!existing) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onerror = () => {
+          this.customBossImages.set(spriteKey, 'missing');
+        };
+        img.src = cfg.url;
+        this.customBossImages.set(spriteKey, img);
+        return null;
+      }
 
-    if (!existing) {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onerror = () => {
-        this.customBossImages.set(spriteKey, 'missing');
+      if (!existing.complete || existing.naturalWidth === 0 || existing.naturalHeight === 0) {
+        return null;
+      }
+
+      const source = new ImageSource({
+        resource: existing,
+        scaleMode: 'linear',
+        autoGenerateMipmaps: false,
+      });
+      this.ownedSources.add(source);
+
+      const cols = cfg.cols;
+      const rows = cfg.rows;
+      const fw = Math.floor(existing.naturalWidth / cols);
+      const fh = Math.floor(existing.naturalHeight / rows);
+      if (fw <= 0 || fh <= 0) return null;
+
+      const moveFrames: Texture[] = [];
+      const attackFrames: Texture[] = [];
+      for (let c = 0; c < cols; c += 1) {
+        const mt = new Texture({ source, frame: new Rectangle(c * fw, 0, fw, fh) });
+        this.ownedTextures.add(mt);
+        moveFrames.push(mt);
+      }
+      if (rows >= 2) {
+        for (let c = 0; c < cols; c += 1) {
+          const at = new Texture({ source, frame: new Rectangle(c * fw, fh, fw, fh) });
+          this.ownedTextures.add(at);
+          attackFrames.push(at);
+        }
+      }
+      sheet = {
+        moveFrames,
+        attackFrames: attackFrames.length > 0 ? attackFrames : moveFrames,
+        fps: cfg.fps,
       };
-      img.src = url;
-      this.customBossImages.set(spriteKey, img);
-      return null;
+      this.customBossSheets.set(spriteKey, sheet);
+      if (moveFrames[0]) this.customBossTextures.set(spriteKey, moveFrames[0]);
     }
 
-    if (!existing.complete) return null;
-    if (existing.naturalWidth === 0 || existing.naturalHeight === 0) {
-      this.customBossImages.set(spriteKey, 'missing');
-      return null;
-    }
+    const frames = attacking ? sheet.attackFrames : sheet.moveFrames;
+    if (frames.length === 0) return null;
+    const idx = Math.floor(Math.max(0, timeSec * sheet.fps + phaseOffset)) % frames.length;
+    const tex = frames[idx];
+    return tex && !tex.destroyed ? tex : null;
+  }
 
-    const tex = this.fromImage(existing, false);
-    this.customBossTextures.set(spriteKey, tex);
-    return tex;
+  /** Backward-compatible accessor returning frame 0 of the loaded humanoid boss sheet. */
+  getCustomBossTexture(spriteKey: string): Texture | null {
+    return this.getCustomBossAnimFrame(spriteKey, false, 0, 0);
   }
 
   /** Optional pure-white silhouette flash texture for loaded custom boss sprites. */
@@ -703,7 +759,7 @@ export class PixiTextureBank {
           const contentType = res.headers.get('content-type') ?? '';
           const text = await res.text();
           if (!contentType.includes('json') && !text.trim().startsWith('{')) return;
-          const parsed = JSON.parse(text) as BossManifestShape;
+          const parsed = JSON.parse(text) as { sprites?: Record<string, boolean | string> };
           const sprites = parsed?.sprites;
           if (sprites && typeof sprites === 'object') {
             for (const [rawKey, val] of Object.entries(sprites)) {
@@ -968,6 +1024,111 @@ export class PixiTextureBank {
   ): void {
     const pulse = 1 + 0.04 * Math.sin(ph);
     const wobble = Math.sin(ph);
+
+    // Animated full-body humanoid boss fallback (ZERO circular badges!) while any new 4x2 PNG sheet is pending
+    if (
+      spriteKey === 'nux' ||
+      spriteKey === 'harambe' ||
+      spriteKey === 'alana' ||
+      spriteKey === 'leaflit' ||
+      spriteKey === 'nero' ||
+      spriteKey === 'dokibird' ||
+      spriteKey === 'caseoh' ||
+      spriteKey === 'ohnepixel' ||
+      spriteKey === 'xqc'
+    ) {
+      const isTitan = spriteKey === 'caseoh' || spriteKey === 'ohnepixel' || spriteKey === 'xqc';
+      const stride = Math.sin(ph) * r * 0.22;
+      const armSwing = Math.cos(ph) * r * 0.24;
+      const bob = Math.abs(Math.sin(ph)) * r * 0.08;
+      g.save();
+      g.translate(0, -bob);
+
+      // Flowing mantle / cape behind humanoid body
+      g.fillStyle = mainCol;
+      g.beginPath();
+      g.moveTo(-r * 0.42, -r * 0.25);
+      g.lineTo(r * 0.42, -r * 0.25);
+      g.lineTo(r * (0.68 + wobble * 0.08), r * 0.92);
+      g.lineTo(-r * (0.68 - wobble * 0.08), r * 0.92);
+      g.closePath();
+      g.fill();
+
+      // Striding boots / legs
+      g.strokeStyle = '#181426';
+      g.lineWidth = Math.max(3, r * 0.22);
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(-r * 0.22, r * 0.42);
+      g.lineTo(-r * 0.28 + stride, r * 0.98);
+      g.moveTo(r * 0.22, r * 0.42);
+      g.lineTo(r * 0.28 - stride, r * 0.98);
+      g.stroke();
+
+      // Armored torso / hoodie
+      const torsoW = isTitan && spriteKey === 'caseoh' ? r * 1.15 : r * 0.78;
+      g.fillStyle = '#1e1b2e';
+      g.strokeStyle = coreCol;
+      g.lineWidth = Math.max(1.8, r * 0.07);
+      g.beginPath();
+      g.roundRect(-torsoW * 0.5, -r * 0.34, torsoW, r * 0.84, r * 0.2);
+      g.fill();
+      g.stroke();
+
+      // Core crest emblem on chest
+      g.fillStyle = coreCol;
+      g.beginPath();
+      g.moveTo(0, -r * 0.14);
+      g.lineTo(r * 0.16, r * 0.08);
+      g.lineTo(0, r * 0.28);
+      g.lineTo(-r * 0.16, r * 0.08);
+      g.closePath();
+      g.fill();
+
+      // Left & right arms + signature weapon silhouette
+      g.strokeStyle = mainCol;
+      g.lineWidth = Math.max(2.6, r * 0.16);
+      g.beginPath();
+      g.moveTo(-torsoW * 0.48, -r * 0.18);
+      g.lineTo(-torsoW * 0.78, r * 0.22 + armSwing);
+      g.moveTo(torsoW * 0.48, -r * 0.18);
+      g.lineTo(torsoW * 0.82, r * 0.14 - armSwing);
+      g.stroke();
+
+      // Head + anime hair / crown (no circular portrait ring!)
+      g.fillStyle = '#fde4cf';
+      g.beginPath();
+      g.arc(0, -r * 0.64, r * 0.34, 0, TAU);
+      g.fill();
+
+      g.fillStyle = mainCol;
+      g.beginPath();
+      g.arc(0, -r * 0.72, r * 0.38, Math.PI * 0.92, Math.PI * 2.08);
+      g.closePath();
+      g.fill();
+
+      // Glowing eyes
+      g.fillStyle = coreCol;
+      g.beginPath();
+      g.arc(-r * 0.11, -r * 0.62, r * 0.055, 0, TAU);
+      g.arc(r * 0.11, -r * 0.62, r * 0.055, 0, TAU);
+      g.fill();
+
+      if (isTitan) {
+        // Crown / halo spikes for Final Bosses (CaseOh / ohnePixel / xQc)
+        g.strokeStyle = '#fde047';
+        g.lineWidth = Math.max(2, r * 0.08);
+        g.beginPath();
+        g.moveTo(-r * 0.28, -r * 0.98);
+        g.lineTo(-r * 0.18, -r * 1.24);
+        g.lineTo(0, -r * 1.06);
+        g.lineTo(r * 0.18, -r * 1.28);
+        g.lineTo(r * 0.28, -r * 0.98);
+        g.stroke();
+      }
+      g.restore();
+      return;
+    }
 
     if (spriteKey === 'giant_cockroach') {
       g.save();
@@ -3645,7 +3806,8 @@ export class PixiTextureBank {
     this.orbitalCache.clear();
     this.glyphCache.clear();
     this.nameTagCache.clear();
-    this.bossManifestUrls.clear();
+    this.bossSheetConfigs.clear();
+    this.customBossSheets.clear();
     this.customBossImages.clear();
     this.customBossTextures.clear();
     this.customBossFlashTextures.clear();

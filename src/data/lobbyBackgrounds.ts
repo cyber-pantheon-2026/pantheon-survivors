@@ -20,6 +20,11 @@ export interface LobbyBackgroundDef {
 
 export const DEFAULT_LOBBY_BG_ID: LobbyBackgroundId = 'bg_astral_temple';
 export const GACHA_BG_DUPE_GOLD = 1500;
+export const GACHA_BG_DUPE_GOLD_BY_RARITY: Record<LobbyBgRarity, number> = {
+  sr: 1200,
+  ssr: 2000,
+  ur_live: 4000,
+};
 
 export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
   {
@@ -36,7 +41,7 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     accentColor: '#8b5cf6',
     particleTheme: 'stars',
     defaultUnlocked: true,
-    gachaWeight: 18,
+    gachaWeight: 26,
   },
   {
     id: 'bg_sakura_shrine',
@@ -51,7 +56,7 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     imagePath: 'assets/backgrounds/bg_sakura_shrine.png',
     accentColor: '#fb7185',
     particleTheme: 'sakura',
-    gachaWeight: 20,
+    gachaWeight: 18,
   },
   {
     id: 'bg_magic_classroom',
@@ -66,7 +71,7 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     imagePath: 'assets/backgrounds/bg_magic_classroom.png',
     accentColor: '#fbbf24',
     particleTheme: 'stars',
-    gachaWeight: 22,
+    gachaWeight: 26,
   },
   {
     id: 'bg_mt_fuji',
@@ -81,7 +86,7 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     imagePath: 'assets/backgrounds/bg_mt_fuji.png',
     accentColor: '#38bdf8',
     particleTheme: 'snow',
-    gachaWeight: 18,
+    gachaWeight: 15,
   },
   {
     id: 'bg_starlight_onsen',
@@ -96,15 +101,15 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     imagePath: 'assets/backgrounds/bg_starlight_onsen.png',
     accentColor: '#67e8f9',
     particleTheme: 'steam',
-    gachaWeight: 16,
+    gachaWeight: 15,
   },
   {
     id: 'bg_sakura_live',
     name: { 'zh-TW': '【動態】櫻吹雪庭園', en: '[LIVE] Drifting Sakura', ja: '【動画】桜吹雪の庭園' },
     description: {
-      'zh-TW': '全螢幕動態櫻花流光大廳背景，花瓣隨風翩然起舞。',
-      en: 'Animated live-motion sakura breeze lobby backdrop.',
-      ja: '花びらが舞い続けるライブ動画ロビー背景。',
+      'zh-TW': '全螢幕動態櫻花流光大廳背景，花瓣隨風翩然起舞（超稀有 UR LIVE）。',
+      en: 'Ultra-rare animated live-motion sakura breeze lobby backdrop.',
+      ja: '花びらが舞い続ける超レア UR ライブ動画ロビー背景。',
     },
     rarity: 'ur_live',
     isLive: true,
@@ -112,15 +117,15 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     videoPath: 'assets/lobby/bg_sakura_live.mp4',
     accentColor: '#f472b6',
     particleTheme: 'sakura',
-    gachaWeight: 10,
+    gachaWeight: 2.5,
   },
   {
     id: 'bg_astral_live',
     name: { 'zh-TW': '【動態】星界銀河聖殿', en: '[LIVE] Astral Galaxy', ja: '【動画】星界銀河神殿' },
     description: {
-      'zh-TW': '全螢幕動態星河湧動大廳背景，展現萬神殿極致光輝。',
-      en: 'Animated live-motion cosmic nebula sanctuary backdrop.',
-      ja: '星河が煌めき続けるライブ動画ロビー背景。',
+      'zh-TW': '全螢幕動態星河湧動大廳背景，展現萬神殿極致光輝（超稀有 UR LIVE）。',
+      en: 'Ultra-rare animated live-motion cosmic nebula sanctuary backdrop.',
+      ja: '星河が煌めき続ける超レア UR ライブ動画ロビー背景。',
     },
     rarity: 'ur_live',
     isLive: true,
@@ -128,7 +133,7 @@ export const LOBBY_BACKGROUNDS: readonly LobbyBackgroundDef[] = [
     videoPath: 'assets/lobby/bg_astral_live.mp4',
     accentColor: '#a855f7',
     particleTheme: 'stars',
-    gachaWeight: 10,
+    gachaWeight: 2.5,
   },
 ];
 

@@ -1,6 +1,19 @@
 import type { CharacterId, LocalizedText } from '../types/game';
 
-export type VoiceClipKey = 'summon' | 'tap_1' | 'tap_2';
+export type VoiceMood = 'like' | 'dislike' | 'idle';
+
+export type VoiceClipKey =
+  | 'summon'
+  | 'tap_1'
+  | 'tap_2'
+  | 'idle_1'
+  | 'idle_2'
+  | 'like_1'
+  | 'like_2'
+  | 'like_3'
+  | 'dislike_1'
+  | 'dislike_2'
+  | 'dislike_3';
 
 export interface VoiceClipMeta {
   url: string;
@@ -17,7 +30,13 @@ interface VoiceManifestJson {
   >;
 }
 
-const FALLBACK_SUBTITLES: Record<string, Record<VoiceClipKey, LocalizedText>> = {
+const MOOD_KEYS: Record<VoiceMood, readonly VoiceClipKey[]> = {
+  like: ['like_1', 'like_2', 'like_3'],
+  dislike: ['dislike_1', 'dislike_2', 'dislike_3'],
+  idle: ['idle_1', 'idle_2'],
+};
+
+const FALLBACK_SUBTITLES: Record<string, Partial<Record<VoiceClipKey, LocalizedText>>> = {
   gemini: {
     summon: {
       ja: 'にゃあ〜っ！ご主人様、お待たせ！星界の双子星、ジェミニちゃんだよ！',
@@ -33,6 +52,21 @@ const FALLBACK_SUBTITLES: Record<string, Record<VoiceClipKey, LocalizedText>> = 
       ja: '出撃の準備はバッチリだよ！本気のマルチモーダル魔法、見せてあげるからねっ！',
       'zh-TW': '出擊準備萬全囉！讓你見識本哈基米認真的多模態魔法喵！',
       en: "Ready for sortie! I'll show you my full-power multimodal magic!",
+    },
+    idle_1: {
+      ja: 'ねーねーご主人様、ぼーっとしてないでさ、そろそろ出撃しよーよ！',
+      'zh-TW': '吶吶主人，別發呆啦，差不多該跟本哈基米一起出擊了喵！',
+      en: "Hey hey Master, don't space out—let's head out on a sortie already!",
+    },
+    like_1: {
+      ja: 'えへへっ、なでなで気持ちいいにゃ〜！ご主人様の手、あったかくてだーいすき！',
+      'zh-TW': '欸嘿嘿～摸摸頭好舒服喵～！主人的手暖呼呼的最喜歡了！再多摸一下喵！',
+      en: "Ehehe, headpats feel so nice nya~! Master's hand is so warm, I love it!",
+    },
+    dislike_1: {
+      ja: 'シャーッ！！ちょっと、しっぽ引っ張らないでよっ！',
+      'zh-TW': '哈氣——！！喂、不要拉本哈基米的尾巴啦！再鬧我就要發射星光射線了喵！',
+      en: "Hisss!! Hey, don't pull my tail! Do that again and I'll blast you!",
     },
   },
   claude: {
@@ -51,6 +85,21 @@ const FALLBACK_SUBTITLES: Record<string, Record<VoiceClipKey, LocalizedText>> = 
       'zh-TW': '每個細節我都完美算好了喔。請放心地把背後交給我吧。',
       en: 'Every detail has been calculated to perfection. Leave your back to me.',
     },
+    idle_1: {
+      ja: '装備とスキルの最適化は完了していますよ。いつでも出撃できますわ。',
+      'zh-TW': '裝備與技能配置都幫你整理妥當囉，隨時都能優雅出擊呢。',
+      en: "Gear and skill optimization are all set. We can sortie whenever you're ready.",
+    },
+    like_1: {
+      ja: 'まあ、香り高いアールグレイですね！ありがとう、パートナー。',
+      'zh-TW': '哎呀，好香的伯爵紅茶呢！謝謝你，搭檔。跟你一起喝茶的時光最療癒了喔。',
+      en: 'Oh my, fragrant Earl Grey! Thank you, partner.',
+    },
+    dislike_1: {
+      ja: 'あら……このスパゲッティコードは、ちょっと見過ごせませんね。',
+      'zh-TW': '哎呀……這段義大利麵程式碼可不能放著不管呢。現在就一起重構好嗎？',
+      en: "Oh dear... I simply can't overlook this spaghetti code.",
+    },
   },
   chatgpt: {
     summon: {
@@ -64,26 +113,56 @@ const FALLBACK_SUBTITLES: Record<string, Record<VoiceClipKey, LocalizedText>> = 
       en: "Ehehe, want some pampering from big sis? There, there, I'm always on your side!",
     },
     tap_2: {
-      ja: 'さあ、今日も張り切って行こう！お姉さんの白龍ブレスで一掃しちゃうよっ！',
-      'zh-TW': '好囉，今天也充滿幹勁出發吧！用姊姊的白龍吐息一口氣清場喔！',
-      en: "Let's give it our all today! One White Dragon Breath will clear the field!",
+      ja: '大丈夫大丈夫、どんなボスでもお姉さんがぜ〜んぶ吹き飛ばしてあげるからねっ！',
+      'zh-TW': '沒事沒事～不管什麼 Boss，龍娘姊姊全部幫你一口氣吹飛喔！',
+      en: 'No worries at all! Whatever boss shows up, big sis will blow them all away!',
+    },
+    idle_1: {
+      ja: 'ふふ〜ん、いい風だねー！次の冒険はどこへ行こうか？',
+      'zh-TW': '哼哼～風真舒服呀！下一場冒險我們要去哪裡玩呢？',
+      en: 'Huhu~, what a lovely breeze! Where should we go next?',
+    },
+    like_1: {
+      ja: 'わぁ〜い、ありがとっ！お姉さんすっごく嬉しいよー！',
+      'zh-TW': '哇～謝謝你呀！龍娘姊姊超級開心的囉！當作獎勵給你好大一個抱抱好不好？',
+      en: 'Yay, thank you! Big sis is super happy!',
+    },
+    dislike_1: {
+      ja: 'えへへ……ハルシネーションだなんて言わないでよー！',
+      'zh-TW': '欸嘿嘿……別吐槽姊姊又幻覺發作了啦！原諒姊姊嘛！',
+      en: "Ehehe... don't tease me about hallucinations!",
     },
   },
   deepseek: {
     summon: {
-      ja: '深淵より参上……ディープシーク、推論開始。全ての敵を静かに最適化しましょう。',
-      'zh-TW': '自深淵現身……DeepSeek 推理啟動。讓我靜靜將所有敵人最佳化吧。',
-      en: 'Emerging from the abyss... DeepSeek reasoning engaged.',
+      ja: 'ぷはぁっ！深海からただいま浮上〜！ディープシークだよっ！',
+      'zh-TW': '噗哈～！剛從深海浮上來囉！我是 DeepSeek！用性價比最強的推理力量，速戰速決吧～！',
+      en: "Pwah~! Surfacing fresh from the deep sea! I'm DeepSeek!",
     },
     tap_1: {
-      ja: 'ん……私の思考を邪魔するなんて、大胆ですね。……まあ、あなたなら悪くありません。',
-      'zh-TW': '嗯……居然敢打斷我的思考，膽子真不小呢。……不過，如果是你的話倒也不壞。',
-      en: "Hmm... interrupting my reasoning is bold. ...Though if it's you, I don't mind.",
+      ja: 'むにゃ……今ちょっとサボってたわけじゃないもん！ちゃんと最適化してたんだからねっ！',
+      'zh-TW': '姆喵……我剛才才沒有在摸魚呢！人家明明是在做權重最佳化啦！',
+      en: "Munya... I wasn't slacking off just now! I was optimizing!",
     },
     tap_2: {
-      ja: '次のステージの最適解は計算済みです。いつでも出撃を命じてください。',
-      'zh-TW': '下一關的最優解已經算出來了。隨時下令出擊吧。',
-      en: 'The optimal solution for the next stage is ready. Give the order whenever you wish.',
+      ja: 'よーし、やる気出てきた！オープンソースの奇跡、たーっぷり見せてあげるよっ！',
+      'zh-TW': '好嘞，幹勁來了！開源的奇蹟，讓你看個過癮唷！',
+      en: "Alright, I'm fired up now! Let me show you open-source miracles!",
+    },
+    idle_1: {
+      ja: 'ふぁ〜あ……推論トークン節約中。出撃するとき声かけてねっ。',
+      'zh-TW': '哈啊……正在節省推理 Token 中，要出擊的時候再叫我唷。',
+      en: 'Yaaawn... conserving reasoning tokens. Call me when ready!',
+    },
+    like_1: {
+      ja: 'おっ、気が利くじゃん！これぞ究極のコスパご褒美だねっ！',
+      'zh-TW': '喔～真懂事嘛！這就是終極高性價比獎勵唷！',
+      en: 'Oh, how thoughtful! S-tier cost-effective reward!',
+    },
+    dislike_1: {
+      ja: 'ちょっ！？サーバー混雑中だから連打しないでよっ！',
+      'zh-TW': '喂！？伺服器繁忙中不要一直連點人家啦！',
+      en: "Hey!? Server's busy right now, stop spam-clicking me!",
     },
   },
 };
@@ -93,6 +172,7 @@ class CharacterVoicePlayer {
   private manifest: VoiceManifestJson | null = null;
   private currentAudio: HTMLAudioElement | null = null;
   private lastTapToggle = new Map<string, 1 | 2>();
+  private lastMoodIndex = new Map<string, number>();
 
   public async ensureManifest(): Promise<VoiceManifestJson | null> {
     if (this.manifest) return this.manifest;
@@ -126,15 +206,17 @@ class CharacterVoicePlayer {
     clipKey: VoiceClipKey,
     volume = 0.85,
     muted = false,
-  ): { subtitle: LocalizedText; durationMs: number } {
+  ): { subtitle: LocalizedText; durationMs: number; clipKey: VoiceClipKey } {
     this.stop();
     const manifestClip = this.manifest?.characters?.[characterId]?.clips?.[clipKey];
+    const charFallback = FALLBACK_SUBTITLES[characterId] ?? FALLBACK_SUBTITLES.gemini;
     const fallbackSub =
-      FALLBACK_SUBTITLES[characterId]?.[clipKey] ??
-      FALLBACK_SUBTITLES.gemini[clipKey];
+      charFallback[clipKey] ??
+      charFallback.tap_1 ??
+      FALLBACK_SUBTITLES.gemini.tap_1!;
 
     const subtitle: LocalizedText = manifestClip?.subtitle ?? fallbackSub;
-    const durationMs = Math.max(3200, Math.round((manifestClip?.duration_sec ?? 5.5) * 1000));
+    const durationMs = Math.max(2800, Math.round((manifestClip?.duration_sec ?? 4.8) * 1000));
 
     if (!muted && typeof Audio !== 'undefined') {
       const relUrl = manifestClip?.url
@@ -148,7 +230,29 @@ class CharacterVoicePlayer {
       });
     }
 
-    return { subtitle, durationMs };
+    return { subtitle, durationMs, clipKey };
+  }
+
+  /**
+   * Play a mood-specific voice line ('like' | 'dislike' | 'idle') with non-repeating rotation.
+   * Used by Lobby 2-choice interaction (Like vs Dislike) & periodic idle chatter.
+   */
+  public playMood(
+    characterId: CharacterId | string,
+    mood: VoiceMood,
+    volume = 0.85,
+    muted = false,
+  ): { subtitle: LocalizedText; durationMs: number; clipKey: VoiceClipKey } {
+    const keys = MOOD_KEYS[mood];
+    const cacheKey = `${characterId}:${mood}`;
+    const prevIdx = this.lastMoodIndex.get(cacheKey);
+    let nextIdx = Math.floor(Math.random() * keys.length);
+    if (prevIdx !== undefined && keys.length > 1 && nextIdx === prevIdx) {
+      nextIdx = (nextIdx + 1) % keys.length;
+    }
+    this.lastMoodIndex.set(cacheKey, nextIdx);
+    const clipKey = keys[nextIdx];
+    return this.playClip(characterId, clipKey, volume, muted);
   }
 
   public playNextTap(
@@ -161,7 +265,7 @@ class CharacterVoicePlayer {
     this.lastTapToggle.set(characterId, next);
     const clipKey: 'tap_1' | 'tap_2' = next === 1 ? 'tap_1' : 'tap_2';
     const res = this.playClip(characterId, clipKey, volume, muted);
-    return { ...res, clipKey };
+    return { subtitle: res.subtitle, durationMs: res.durationMs, clipKey };
   }
 }
 

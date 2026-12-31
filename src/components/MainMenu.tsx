@@ -16,6 +16,7 @@ export interface MainMenuProps {
   onOpenShop: () => void;
   onOpenTalents: () => void;
   onOpenGuide: () => void;
+  onOpenJukebox?: () => void;
   onOpenOption: () => void;
 }
 
@@ -29,6 +30,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenShop,
   onOpenTalents,
   onOpenGuide,
+  onOpenJukebox,
   onOpenOption,
 }) => {
   const { pick } = useI18n();
@@ -248,6 +250,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               })}
             </span>
           </button>
+
+          {/* 6.5 Music Jukebox */}
+          {onOpenJukebox && (
+            <button
+              type="button"
+              className="title-menu__btn"
+              data-testid="menu-jukebox-btn"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiClick();
+                onOpenJukebox();
+              }}
+            >
+              <span className="title-menu__icon" aria-hidden="true">
+                🎵
+              </span>
+              <span className="title-menu__label">
+                {pick({
+                  'zh-TW': '星界音樂盒',
+                  en: 'Music Jukebox',
+                  ja: '音楽ボックス',
+                })}
+              </span>
+            </button>
+          )}
 
           {/* 7. Option */}
           <button

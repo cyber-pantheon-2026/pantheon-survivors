@@ -615,6 +615,12 @@ export class GameEngine {
   private ultimateCd = 0;
   private ultimateTriggerSeq = 0;
   private overdriveTimer = 0;
+  private dashCd = 0;
+  private dashTimer = 0;
+  private dashDirX = 1;
+  private dashDirY = 0;
+  private dashSpeed = 0;
+  private dashTrailAccum = 0;
   private rerollsMax = 1;
   private rerollsLeft = 1;
   private holdsMax = 1;
@@ -1498,6 +1504,81 @@ export class GameEngine {
     return true;
   }
 
+  public getDashCooldownSec(): number {
+    const baseCd = 12.0;
+    const red = this.shopBonuses.dashCooldownRedSec ?? 0;
+    return clamp(+(baseCd - red).toFixed(2), 5.0, 15.0);
+  }
+
+  public getDashDistancePx(): number {
+    const baseDist = 185;
+    const bonus = this.shopBonuses.dashDistanceBonus ?? 0;
+    return Math.round(clamp(baseDist + bonus, 140, 360));
+  }
+
+  /**
+   * [F] Astral Dash: high-speed directional burst with invulnerability i-frames
+   * designed to dodge Boss AoE telegraphs & escape encirclement.
+   */
+  public triggerDash(): boolean {
+    if (this.ended || this.isPaused() || this.localDowned || this.playerStunTimer > 0) return false;
+    if (this.dashCd > 0 || this.dashTimer > 0) return false;
+
+    const cdSec = this.getDashCooldownSec();
+    const distPx = this.getDashDistancePx();
+    const dashDur = 0.18;
+
+    let dx = 0;
+    let dy = 0;
+    if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) dy -= 1;
+    if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) dy += 1;
+    if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) dx -= 1;
+    if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) dx += 1;
+    if (dx === 0 && dy === 0 && this.joystick.active) {
+      dx = this.joystick.currX - this.joystick.originX;
+      dy = this.joystick.currY - this.joystick.originY;
+    }
+    const len = Math.hypot(dx, dy);
+    if (len > 0.05) {
+      this.dashDirX = dx / len;
+      this.dashDirY = dy / len;
+    } else {
+      const fl = Math.hypot(this.faceX, this.faceY) || 1;
+      this.dashDirX = this.faceX / fl;
+      this.dashDirY = this.faceY / fl;
+    }
+
+    this.dashCd = cdSec;
+    this.dashTimer = dashDur;
+    this.dashSpeed = distPx / dashDur;
+    this.dashTrailAccum = 0;
+    this.invulnTimer = Math.max(this.invulnTimer, 0.36);
+
+    if (Math.abs(this.dashDirX) > 0.1) {
+      this.facingX = this.dashDirX > 0 ? 1 : -1;
+    }
+    this.faceX = this.dashDirX;
+    this.faceY = this.dashDirY;
+
+    this.pushEffect(
+      'sanctuary_pulse',
+      this.playerX,
+      this.playerY,
+      Math.atan2(this.dashDirY, this.dashDirX),
+      72,
+      Math.PI * 2,
+      0.26,
+      '#38bdf8',
+      '#fde68a',
+    );
+    if (!this.reduceEffects) {
+      emitLegacy(this.fx.particles, this.playerX, this.playerY, '#7dd3fc', 10, 'star');
+    }
+    soundEngine.playDash();
+    this.emitHud();
+    return true;
+  }
+
   public triggerUltimate(): boolean {
     if (this.ended || this.isPaused() || this.ultimateCd > 0 || this.localDowned) return false;
     const ult = this.character.ultimate;
@@ -2113,6 +2194,16 @@ export class GameEngine {
         soundEngine.unlock();
         bgmEngine.unlock();
         this.triggerUltimate();
+      }
+      return;
+    }
+
+    if (code === 'KeyF') {
+      if (!this.isPaused() && !this.ended) {
+        e.preventDefault();
+        soundEngine.unlock();
+        bgmEngine.unlock();
+        this.triggerDash();
       }
       return;
     }
@@ -3041,7 +3132,10 @@ export class GameEngine {
     this.hitFxBudget = this.reduceEffects ? HIT_FX_BUDGET_PER_STEP >> 1 : HIT_FX_BUDGET_PER_STEP;
     this.dmgNumBudget = this.reduceEffects ? DAMAGE_NUMBER_BUDGET_PER_STEP >> 1 : DAMAGE_NUMBER_BUDGET_PER_STEP;
 
-    // Temporary buff & Ultimate timers (invalidate stats cache on expiry)
+    // Temporary buff, Dash & Ultimate timers (invalidate stats cache on expiry)
+    if (this.dashCd > 0) {
+      this.dashCd = Math.max(0, this.dashCd - dt);
+    }
     if (this.ultimateCd > 0) {
       this.ultimateCd = Math.max(0, this.ultimateCd - dt);
     }
@@ -3208,17 +3302,28 @@ export class GameEngine {
       this.faceY = iy / imag;
     }
 
-    const desiredVx = ix * stats.moveSpeed;
-    const desiredVy = iy * stats.moveSpeed;
-    const friction = this.hazardDirector.driftFriction;
-    if (friction > 0) {
-      // low gravity: inertial drift
-      const k = 1 - Math.exp(-friction * dt);
-      this.playerVx += (desiredVx - this.playerVx) * k;
-      this.playerVy += (desiredVy - this.playerVy) * k;
+    if (this.dashTimer > 0) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      this.playerVx = this.dashDirX * this.dashSpeed;
+      this.playerVy = this.dashDirY * this.dashSpeed;
+      this.dashTrailAccum += dt;
+      if (!this.reduceEffects && this.dashTrailAccum >= 0.032) {
+        this.dashTrailAccum = 0;
+        emitLegacy(this.fx.particles, this.playerX, this.playerY, '#7dd3fc', 3, 'star');
+      }
     } else {
-      this.playerVx = desiredVx;
-      this.playerVy = desiredVy;
+      const desiredVx = ix * stats.moveSpeed;
+      const desiredVy = iy * stats.moveSpeed;
+      const friction = this.hazardDirector.driftFriction;
+      if (friction > 0) {
+        // low gravity: inertial drift
+        const k = 1 - Math.exp(-friction * dt);
+        this.playerVx += (desiredVx - this.playerVx) * k;
+        this.playerVy += (desiredVy - this.playerVy) * k;
+      } else {
+        this.playerVx = desiredVx;
+        this.playerVy = desiredVy;
+      }
     }
     this.playerX += (this.playerVx + this.extVx) * dt;
     this.playerY += (this.playerVy + this.extVy) * dt;
@@ -3548,7 +3653,11 @@ export class GameEngine {
     if (!arch) return null;
     const hardCap = this.stress ? STRESS_MAX_ENEMIES : HARD_MAX_ENEMIES;
     if (this.enemies.length >= (force ? hardCap : hardCap - 40)) return null;
-    const maxHp = Math.max(1, Math.round(arch.hp * hpScale));
+    // Progressive Stage 1-6 enemy HP & Attack scaling (makes higher stages meaningfully tougher!)
+    const stageIdx = clamp((this.stage.index || 1) - 1, 0, 5);
+    const stageHpScale = arch.isBoss ? 1.0 : [1.0, 1.32, 1.72, 2.22, 2.85, 3.65][stageIdx];
+    const stageDmgScale = arch.isBoss ? 1.0 : [1.0, 1.22, 1.48, 1.78, 2.15, 2.6][stageIdx];
+    const maxHp = Math.max(1, Math.round(arch.hp * hpScale * stageHpScale));
     const e = this.acquireEnemy();
     e.id = this.nextEntityId++;
     e.archetype = arch;
@@ -3564,7 +3673,7 @@ export class GameEngine {
     e.maxHp = maxHp;
     e.speed = arch.speed * speedScale;
     e.baseSpeed = e.speed;
-    e.damage = Math.max(1, Math.round(arch.damage * damageMul));
+    e.damage = Math.max(1, Math.round(arch.damage * damageMul * stageDmgScale));
     e.animPhase = this.rng() * Math.PI * 2;
     e.facingX = x < this.playerX ? 1 : -1;
     e.shootTimer = arch.firesProjectiles ? (arch.projectileCooldown ?? 3.2) * (0.6 + this.rng() * 0.5) : 999;
@@ -3981,12 +4090,12 @@ export class GameEngine {
   private spawnPropLoot(x: number, y: number): void {
     const r = this.rng();
     const stageGoldScale = this.getStageGoldScale();
-    if (r < 0.55) {
+    if (r < 0.62) {
       const goldVal = Math.max(2, Math.round((5 + this.rng() * 7) * stageGoldScale));
       this.spawnPickup('gold', x, y, goldVal);
-    } else if (r < 0.75) {
+    } else if (r < 0.70) {
       this.spawnPickup('heal', x, y, 0.25);
-    } else if (r < 0.85) {
+    } else if (r < 0.84) {
       this.spawnPickup('magnet', x, y, 1);
     } else if (r < 0.93) {
       soundEngine.playChest();
@@ -5454,23 +5563,9 @@ export class GameEngine {
       }
     }
 
-    if (knockX !== 0 || knockY !== 0) {
-      const kbResist = enemy.bossKind
-        ? enemy.bossKind === 'final'
-          ? 0.05
-          : 0.15
-        : enemy.role
-          ? enemy.role === 'treasure_runner'
-            ? 0.5
-            : 0
-          : this.eventDirector.isWallUnit(enemy.id)
-            ? 0.05
-            : enemy.elite
-              ? 0.4
-              : 1.0;
-      enemy.knockX += knockX * kbResist;
-      enemy.knockY += knockY * kbResist;
-    }
+    // Combat Overhaul: No Knockback on player attacks — enemies press forward relentlessly!
+    void knockX;
+    void knockY;
 
     const isBig = isCrit || dmg >= 45;
     if (this.dmgNumBudget > 0 || enemy.bossKind || isCrit) {
@@ -5533,9 +5628,10 @@ export class GameEngine {
 
     if (!enemy.bossKind && !enemy.role) {
       const roll = this.rng();
-      if (roll < (enemy.elite ? 0.12 : 0.011)) {
+      // Lowered healing drop rate for tighter survival tension (use [F] Dash & positioning!)
+      if (roll < (enemy.elite ? 0.045 : 0.0045)) {
         this.spawnPickup('heal', enemy.x - 10, enemy.y, 0.25);
-      } else if (roll < (enemy.elite ? 0.16 : 0.0145)) {
+      } else if (roll < (enemy.elite ? 0.085 : 0.008)) {
         this.spawnPickup('magnet', enemy.x + 10, enemy.y, 1);
       }
     }
@@ -6406,6 +6502,13 @@ export class GameEngine {
       bgmTrack: bgmEngine.getCurrentTrack(),
       activeBuffs,
       ultimate: ultimateHud,
+      dash: {
+        cooldownSec: this.getDashCooldownSec(),
+        remainingSec: this.dashCd,
+        ready: this.dashCd <= 0 && this.dashTimer <= 0,
+        active: this.dashTimer > 0,
+        distancePx: this.getDashDistancePx(),
+      },
       merchantNearby: this.isPlayerNearMerchant(),
       battlefieldShopAvailable: true,
       gameSpeed: this.speedMultiplier,

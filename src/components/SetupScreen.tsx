@@ -6,6 +6,7 @@ import type {
   LocalizedText,
   RunMode,
   SaveData,
+  SkinId,
   StageId,
 } from '../types/game';
 import { CHARACTER_REGISTRY, getCharacterById } from '../data/characters';
@@ -20,6 +21,7 @@ import {
   LOBBY_BACKGROUNDS,
   getLobbyBackgroundById,
 } from '../data/lobbyBackgrounds';
+import { getSkinById, getSkinsForCharacter } from '../data/skins';
 import { getStageById } from '../data/stages';
 import { WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
@@ -28,9 +30,11 @@ import {
   getCampaignOrder,
   getCharacterStars,
   getEquippedLobbyBackground,
+  getEquippedSkin,
   getGachaKeys,
   getStageProgress,
   getUnlockedLobbyBackgrounds,
+  getUnlockedSkins,
   isCampaignUnlocked,
   isEndlessUnlocked,
   isModeUnlocked,
@@ -49,9 +53,11 @@ export interface SetupScreenProps {
   onSelectCharacter: (id: CharacterId) => void;
   onSelectStage: (id: StageId, mode: RunMode) => void;
   onEquipLobbyBackground: (bgId: LobbyBackgroundId) => void;
+  onEquipSkin?: (characterId: CharacterId, skinId: SkinId | null) => void;
   onOpenCoop: () => void;
   onOpenGacha: () => void;
   onOpenGuide: () => void;
+  onOpenJukebox?: () => void;
   onOpenShop: () => void;
   onOpenTalents: () => void;
   onLaunch: () => void;
@@ -69,32 +75,50 @@ const STAGE_BANNER_IMAGES: Record<StageId, string> = {
   endless_astral_rift: 'assets/stages/endless_astral_rift.webp',
 };
 
-interface HeroVideoManifest {
-  available?: string[];
-  heroes?: Record<string, { idle?: string; click?: string }>;
+interface HeroVideoEntry {
+  idle?: string;
+  click?: string;
+  click_like?: string;
+  click_dislike?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
 }
 
-interface HeroVideoPair {
+interface HeroVideoManifest {
+  available?: string[];
+  heroes?: Record<string, HeroVideoEntry>;
+}
+
+interface HeroVideoSet {
   idle: string;
-  click: string;
+  clickLike: string;
+  clickDislike: string | null;
+  wideCanvas: boolean;
 }
 
 function resolveHeroVideos(
   manifest: HeroVideoManifest | null,
-  charId: CharacterId,
-): HeroVideoPair | null {
+  heroKey: string,
+): HeroVideoSet | null {
   if (!manifest) return null;
-  const entry = manifest.heroes?.[charId];
-  if (entry?.idle && entry?.click) {
+  const entry = manifest.heroes?.[heroKey];
+  if (entry?.idle && (entry.click_like || entry.click)) {
+    const clickLike = (entry.click_like ?? entry.click)!.replace(/^\.\//, '');
+    const clickDislike = entry.click_dislike ? entry.click_dislike.replace(/^\.\//, '') : null;
     return {
       idle: entry.idle.replace(/^\.\//, ''),
-      click: entry.click.replace(/^\.\//, ''),
+      clickLike,
+      clickDislike,
+      wideCanvas: Boolean((entry.width && entry.width > 600) || heroKey === 'chatgpt'),
     };
   }
-  if (Array.isArray(manifest.available) && manifest.available.includes(charId)) {
+  if (Array.isArray(manifest.available) && manifest.available.includes(heroKey)) {
     return {
-      idle: `assets/lobby/heroes/${charId}_idle.webm`,
-      click: `assets/lobby/heroes/${charId}_click.webm`,
+      idle: `assets/lobby/heroes/${heroKey}_idle.webm`,
+      clickLike: `assets/lobby/heroes/${heroKey}_click.webm`,
+      clickDislike: null,
+      wideCanvas: heroKey === 'chatgpt',
     };
   }
   return null;
@@ -210,9 +234,11 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   onSelectCharacter,
   onSelectStage,
   onEquipLobbyBackground,
+  onEquipSkin,
   onOpenCoop,
   onOpenGacha,
   onOpenGuide,
+  onOpenJukebox,
   onOpenShop,
   onOpenTalents,
   onLaunch,
@@ -230,11 +256,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const [showRadar, setShowRadar] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
-  // Interactive center heroine transparent VP9 Alpha video state + tap sparkles + cinematic subtitle + auto-idle JP voice
+  // Interactive center heroine transparent VP9 Alpha video state (idle + click_like + click_dislike)
   const [heroVideoManifest, setHeroVideoManifest] = useState<HeroVideoManifest | null>(null);
-  const [heroAnimMode, setHeroAnimMode] = useState<'idle' | 'click'>('idle');
+  const [heroAnimMode, setHeroAnimMode] = useState<'idle' | 'click_like' | 'click_dislike'>('idle');
   const [heroVideoError, setHeroVideoError] = useState(false);
   const [tapFxSeq, setTapFxSeq] = useState(0);
+  const [lastTapMood, setLastTapMood] = useState<'like' | 'dislike'>('like');
   const [lastInteractionSeq, setLastInteractionSeq] = useState(0);
   const [cinemaSubtitle, setCinemaSubtitle] = useState<{
     subtitle: LocalizedText;
@@ -242,7 +269,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     leaving: boolean;
   } | null>(null);
   const idleVideoRef = useRef<HTMLVideoElement | null>(null);
-  const clickVideoRef = useRef<HTMLVideoElement | null>(null);
+  const clickLikeVideoRef = useRef<HTMLVideoElement | null>(null);
+  const clickDislikeVideoRef = useRef<HTMLVideoElement | null>(null);
   const subtitleFadeTimerRef = useRef<number | null>(null);
   const subtitleClearTimerRef = useRef<number | null>(null);
 
@@ -354,8 +382,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       const delayMs = 10000 + Math.floor(Math.random() * 10000);
       timerId = window.setTimeout(() => {
         if (cancelled) return;
-        const { subtitle, durationMs } = voicePlayer.playNextTap(
+        const { subtitle, durationMs } = voicePlayer.playMood(
           inspectedChar.id,
+          'idle',
           save.settings.volume ?? 0.85,
           save.settings.muted ?? false,
         );
@@ -450,13 +479,33 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     ? inspectedUpcoming.accentColor
     : inspectedChar.palette.glow;
 
+  const unlockedSkinSet = useMemo(() => new Set<SkinId>(getUnlockedSkins(save)), [save]);
+  const charSkins = useMemo(() => getSkinsForCharacter(inspectedChar.id), [inspectedChar.id]);
+  const ownedCharSkins = useMemo(
+    () => charSkins.filter((s) => unlockedSkinSet.has(s.id)),
+    [charSkins, unlockedSkinSet],
+  );
+  const equippedSkinId = getEquippedSkin(save, inspectedChar.id);
+  const activeSkinDef = useMemo(
+    () => (equippedSkinId && unlockedSkinSet.has(equippedSkinId) ? getSkinById(equippedSkinId) : undefined),
+    [equippedSkinId, unlockedSkinSet],
+  );
+  const activeHeroVideoKey: string = activeSkinDef?.lobbyHeroKey ?? inspectedChar.id;
+  const activePortraitSrc = activeSkinDef ? activeSkinDef.portraitPath : inspectedChar.sprites.portrait;
+
+  // Reset hero VP9 Alpha animation state whenever character or equipped skin changes
+  useEffect(() => {
+    setHeroAnimMode('idle');
+    setHeroVideoError(false);
+  }, [activeHeroVideoKey]);
+
   const heroVideos = useMemo(
-    () => resolveHeroVideos(heroVideoManifest, inspectedChar.id),
-    [heroVideoManifest, inspectedChar.id],
+    () => resolveHeroVideos(heroVideoManifest, activeHeroVideoKey),
+    [heroVideoManifest, activeHeroVideoKey],
   );
   const useHeroVideo = Boolean(heroVideos && !heroVideoError && isInspectedUnlocked);
 
-  // Explicitly ensure muted autoplay starts reliably across React/Chromium quirks
+  // Explicitly ensure muted autoplay & pre-decoded buffers start reliably across Chromium/React
   useEffect(() => {
     if (!useHeroVideo) return;
     const idleVid = idleVideoRef.current;
@@ -465,41 +514,60 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       idleVid.defaultMuted = true;
       void idleVid.play().catch(() => {});
     }
-    const clickVid = clickVideoRef.current;
-    if (clickVid) {
-      clickVid.muted = true;
-      clickVid.defaultMuted = true;
+    const likeVid = clickLikeVideoRef.current;
+    if (likeVid) {
+      likeVid.muted = true;
+      likeVid.defaultMuted = true;
     }
-  }, [useHeroVideo, inspectedChar.id]);
+    const dislikeVid = clickDislikeVideoRef.current;
+    if (dislikeVid) {
+      dislikeVid.muted = true;
+      dislikeVid.defaultMuted = true;
+    }
+  }, [useHeroVideo, activeHeroVideoKey]);
 
   const handleTapHeroine = useCallback(() => {
     if (!isInspectedUnlocked) return;
     soundEngine.unlock();
     soundEngine.playUiClick();
+    const mood: 'like' | 'dislike' = Math.random() < 0.55 ? 'like' : 'dislike';
+    setLastTapMood(mood);
     setTapFxSeq((n) => n + 1);
     setLastInteractionSeq((n) => n + 1);
-    const { subtitle, durationMs } = voicePlayer.playNextTap(
+    const { subtitle, durationMs } = voicePlayer.playMood(
       inspectedChar.id,
+      mood,
       save.settings.volume ?? 0.85,
       save.settings.muted ?? false,
     );
     showCinemaSubtitle(subtitle, durationMs);
-    if (useHeroVideo && clickVideoRef.current) {
-      const vid = clickVideoRef.current;
-      try {
-        vid.currentTime = 0;
-        const playPromise = vid.play();
-        setHeroAnimMode('click');
-        if (playPromise) {
-          void playPromise.catch(() => {
-            setHeroAnimMode('idle');
-          });
+    if (useHeroVideo) {
+      const targetMode: 'click_like' | 'click_dislike' =
+        mood === 'dislike' && heroVideos?.clickDislike ? 'click_dislike' : 'click_like';
+      const activeVid =
+        targetMode === 'click_dislike' ? clickDislikeVideoRef.current : clickLikeVideoRef.current;
+      const otherVid =
+        targetMode === 'click_dislike' ? clickLikeVideoRef.current : clickDislikeVideoRef.current;
+      if (otherVid && !otherVid.paused) {
+        otherVid.pause();
+      }
+      if (activeVid) {
+        try {
+          activeVid.currentTime = 0;
+          const playPromise = activeVid.play();
+          setHeroAnimMode(targetMode);
+          if (playPromise) {
+            void playPromise.catch(() => {
+              setHeroAnimMode('idle');
+            });
+          }
+        } catch {
+          setHeroAnimMode('idle');
         }
-      } catch {
-        setHeroAnimMode('idle');
       }
     }
   }, [
+    heroVideos?.clickDislike,
     inspectedChar.id,
     isInspectedUnlocked,
     save.settings.muted,
@@ -598,16 +666,21 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             })}
           >
             {useHeroVideo && heroVideos ? (
-              <div className="lobby-hero-video-stack" data-testid="lobby-hero-video-stack">
+              <div
+                className={`lobby-hero-video-stack ${heroVideos.wideCanvas ? 'lobby-hero-video-stack--wide' : ''}`}
+                data-testid="lobby-hero-video-stack"
+                data-last-mood={lastTapMood}
+              >
                 <video
                   ref={idleVideoRef}
-                  key={`${inspectedChar.id}-idle`}
+                  key={`${activeHeroVideoKey}-idle`}
                   className={`lobby-hero-video ${heroAnimMode === 'idle' ? 'is-visible' : 'is-hidden'}`}
                   src={`${baseUrl}${heroVideos.idle}`}
                   autoPlay
                   loop
                   muted
                   playsInline
+                  preload="auto"
                   onCanPlay={(e) => {
                     e.currentTarget.muted = true;
                     if (e.currentTarget.paused) {
@@ -617,10 +690,10 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   onError={() => setHeroVideoError(true)}
                 />
                 <video
-                  ref={clickVideoRef}
-                  key={`${inspectedChar.id}-click`}
-                  className={`lobby-hero-video lobby-hero-video--overlay ${heroAnimMode === 'click' ? 'is-visible' : 'is-hidden'}`}
-                  src={`${baseUrl}${heroVideos.click}`}
+                  ref={clickLikeVideoRef}
+                  key={`${activeHeroVideoKey}-click-like`}
+                  className={`lobby-hero-video lobby-hero-video--overlay ${heroAnimMode === 'click_like' ? 'is-visible' : 'is-hidden'}`}
+                  src={`${baseUrl}${heroVideos.clickLike}`}
                   muted
                   playsInline
                   preload="auto"
@@ -634,22 +707,57 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   }}
                   onError={() => setHeroAnimMode('idle')}
                 />
+                {heroVideos.clickDislike && (
+                  <video
+                    ref={clickDislikeVideoRef}
+                    key={`${activeHeroVideoKey}-click-dislike`}
+                    className={`lobby-hero-video lobby-hero-video--overlay ${heroAnimMode === 'click_dislike' ? 'is-visible' : 'is-hidden'}`}
+                    src={`${baseUrl}${heroVideos.clickDislike}`}
+                    muted
+                    playsInline
+                    preload="auto"
+                    onEnded={() => {
+                      setHeroAnimMode('idle');
+                      const idleVid = idleVideoRef.current;
+                      if (idleVid && idleVid.paused) {
+                        idleVid.muted = true;
+                        void idleVid.play().catch(() => {});
+                      }
+                    }}
+                    onError={() => setHeroAnimMode('idle')}
+                  />
+                )}
               </div>
             ) : (
               <img
-                key={inspectedChar.id}
-                src={`${baseUrl}${inspectedChar.sprites.portrait}`}
+                key={activeHeroVideoKey}
+                src={`${baseUrl}${activePortraitSrc}`}
                 alt={isInspectedUnlocked ? pick(inspectedChar.name) : 'Locked Heroine'}
                 className={`lobby-hero-portrait ${tapFxSeq > 0 ? 'lobby-hero-portrait--glow' : ''}`}
                 draggable={false}
               />
             )}
             {tapFxSeq > 0 && (
-              <div key={`fx-${tapFxSeq}`} className="lobby-tap-sparkles" aria-hidden="true">
-                <span>✦</span>
-                <span>♡</span>
-                <span>✧</span>
-                <span>★</span>
+              <div
+                key={`fx-${tapFxSeq}`}
+                className={`lobby-tap-sparkles lobby-tap-sparkles--${lastTapMood}`}
+                aria-hidden="true"
+              >
+                {lastTapMood === 'like' ? (
+                  <>
+                    <span>✦</span>
+                    <span>♡</span>
+                    <span>✧</span>
+                    <span>★</span>
+                  </>
+                ) : (
+                  <>
+                    <span>💢</span>
+                    <span>⚡</span>
+                    <span>✧</span>
+                    <span>!</span>
+                  </>
+                )}
               </div>
             )}
           </button>
@@ -732,6 +840,22 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             </span>
             {hasClaimableDaily && <span className="quest-red-dot" aria-hidden="true" />}
           </button>
+
+          {onOpenJukebox && (
+            <button
+              type="button"
+              className="btn-velvet ponk-top-btn"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playUiClick();
+                onOpenJukebox();
+              }}
+              data-testid="lobby-jukebox-btn"
+            >
+              <span>🎵</span>
+              <span>{pick({ 'zh-TW': '音樂盒', en: 'Jukebox', ja: '音楽' })}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1008,6 +1132,35 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 color={accentPrimary}
                 dimmed={!isInspectedUnlocked}
               />
+            </div>
+          )}
+
+          {!isInspectedUpcoming && isInspectedUnlocked && ownedCharSkins.length > 0 && onEquipSkin && (
+            <div className="lobby-skin-strip" data-testid="lobby-skin-strip">
+              <button
+                type="button"
+                className={`lobby-skin-pill ${!equippedSkinId ? 'active' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onEquipSkin(inspectedChar.id, null);
+                }}
+              >
+                {pick({ 'zh-TW': '原版造型', en: 'Default', ja: '通常' })}
+              </button>
+              {ownedCharSkins.map((sk) => (
+                <button
+                  key={sk.id}
+                  type="button"
+                  className={`lobby-skin-pill ${equippedSkinId === sk.id ? 'active' : ''}`}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onEquipSkin(inspectedChar.id, sk.id);
+                  }}
+                  data-testid={`lobby-skin-btn-${sk.id}`}
+                >
+                  👗 {pick(sk.name)}
+                </button>
+              ))}
             </div>
           )}
 

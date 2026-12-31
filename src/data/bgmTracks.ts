@@ -43,11 +43,11 @@ export const BGM_TRACKS: Record<StageId, StageBgmTuple> = {
       slot: 1,
       isBoss: false,
       title: {
-        'zh-TW': '暮色鐘樓的守夜人',
-        en: 'Vespers of the Twilight Bell',
-        ja: '黄昏の鐘楼、夜警の祈り',
+        'zh-TW': '暮色鐘樓的守夜人（前10分專屬）',
+        en: 'Vespers of the Twilight Bell (0–10m)',
+        ja: '黄昏の鐘楼、夜警の祈り（序盤10分）',
       },
-      audioFile: 'audio/bgm/stage1_track1.ogg',
+      audioFile: 'audio/bgm/s1_opening_10m.mp3',
       scale: ['D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5'],
       bpm: 98,
       chordProg: [
@@ -998,9 +998,9 @@ export const BGM_TRACKS: Record<StageId, StageBgmTuple> = {
       slot: 4,
       isBoss: true,
       title: {
-        'zh-TW': '奇點彼方・裂隙之主',
-        en: 'Singularity, Lord of the Astral Rift',
-        ja: '特異点の彼方・裂隙の主',
+        'zh-TW': '奇點彼方・xQc 裂隙之主',
+        en: 'Singularity xQc, Lord of the Astral Rift',
+        ja: '特異点の彼方・xQc 裂隙の主',
       },
       audioFile: 'audio/bgm/stage6_track4.ogg',
       scale: ['G4', 'Ab4', 'B4', 'C5', 'D5', 'Eb5', 'F5', 'G5'],
@@ -1054,4 +1054,147 @@ export function getStageBgmTrack(
   const safeSec = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
   const slotIndex = Math.floor(safeSec / 600) % 3;
   return tracks[slotIndex];
+}
+
+// =========================================================================
+// MUSIC JUKEBOX & MUSIC GACHA POOL CATALOG
+// =========================================================================
+export type JukeboxUnlockSource = 'default' | 'stage_clear' | 'gacha';
+export type MusicGachaRarity = 'sr' | 'ssr' | 'ur';
+
+export interface JukeboxTrackDef {
+  id: string;
+  title: { 'zh-TW': string; en: string; ja: string };
+  subtitle: { 'zh-TW': string; en: string; ja: string };
+  bpm: number;
+  source: JukeboxUnlockSource;
+  /** Required cleared stageId when source === 'stage_clear' */
+  unlockStageId?: StageId;
+  /** Stage index 1..6 for UI badge */
+  stageNumber?: number;
+  /** Gacha rarity & weight when source === 'gacha' */
+  rarity?: MusicGachaRarity;
+  gachaWeight?: number;
+  accentColor: string;
+  /** Score ID in BGM_TRACKS or 'lobby' to play via bgmEngine */
+  playbackScoreId: string;
+}
+
+export const MUSIC_GACHA_DUPE_GOLD_BY_RARITY: Record<MusicGachaRarity, number> = {
+  sr: 1200,
+  ssr: 2200,
+  ur: 3800,
+};
+
+const STAGE_ORDER_FOR_JUKEBOX: readonly { id: StageId; num: number; label: { 'zh-TW': string; en: string; ja: string }; color: string }[] = [
+  { id: 'stage_1_twilight_cathedral', num: 1, label: { 'zh-TW': 'Stage 1 暮色大聖堂', en: 'Stage 1 Twilight Cathedral', ja: 'Stage 1 黄昏の大聖堂' }, color: '#a855f7' },
+  { id: 'stage_2_neon_arcade', num: 2, label: { 'zh-TW': 'Stage 2 霓虹電玩街', en: 'Stage 2 Neon Arcade', ja: 'Stage 2 ネオンアーケード' }, color: '#38bdf8' },
+  { id: 'stage_3_abyssal_trench', num: 3, label: { 'zh-TW': 'Stage 3 深淵海溝', en: 'Stage 3 Abyssal Trench', ja: 'Stage 3 深淵海溝' }, color: '#06b6d4' },
+  { id: 'stage_4_lunar_ark', num: 4, label: { 'zh-TW': 'Stage 4 月球方舟', en: 'Stage 4 Lunar Ark', ja: 'Stage 4 月面方舟' }, color: '#818cf8' },
+  { id: 'stage_5_pantheon_throne', num: 5, label: { 'zh-TW': 'Stage 5 萬神殿王座', en: 'Stage 5 Pantheon Throne', ja: 'Stage 5 万神殿の玉座' }, color: '#fbbf24' },
+  { id: 'endless_astral_rift', num: 6, label: { 'zh-TW': 'Stage 6 星界裂隙 (xQc)', en: 'Stage 6 Astral Rift (xQc)', ja: 'Stage 6 星界裂隙 (xQc)' }, color: '#f43f5e' },
+];
+
+export const MUSIC_GACHA_TRACKS: readonly JukeboxTrackDef[] = [
+  {
+    id: 'bgm_gacha_violet_waltz',
+    title: { 'zh-TW': '紫羅蘭星穹圓舞曲', en: 'Violet Astral Waltz', ja: 'ヴァイオレット星穹ワルツ' },
+    subtitle: { 'zh-TW': '轉蛋限定大廳曲 · 優雅管弦', en: 'Gacha Exclusive · Elegant Orchestral', ja: 'ガチャ限定ロビー曲・優雅な管弦楽' },
+    bpm: 118,
+    source: 'gacha',
+    rarity: 'sr',
+    gachaWeight: 38,
+    accentColor: '#c084fc',
+    playbackScoreId: 'bgm_s1_2',
+  },
+  {
+    id: 'bgm_gacha_starlight_cafe',
+    title: { 'zh-TW': '星光下午茶・霓虹爵士', en: 'Starlight Tea · Neon Lounge', ja: '星光ティータイム・ネオンラウンジ' },
+    subtitle: { 'zh-TW': '轉蛋限定大廳曲 · 輕快合成器', en: 'Gacha Exclusive · Breezy Synth Lounge', ja: 'ガチャ限定ロビー曲・軽快シンセ' },
+    bpm: 132,
+    source: 'gacha',
+    rarity: 'sr',
+    gachaWeight: 34,
+    accentColor: '#38bdf8',
+    playbackScoreId: 'bgm_s2_1',
+  },
+  {
+    id: 'bgm_gacha_sakura_nocturne',
+    title: { 'zh-TW': '落櫻夜想曲・月下神殿', en: 'Sakura Nocturne · Lunar Shrine', ja: '落桜ノクターン・月下神殿' },
+    subtitle: { 'zh-TW': '轉蛋限定大廳曲 · 夢幻夜曲 (SSR)', en: 'Gacha Exclusive · Dreamy Nocturne (SSR)', ja: 'ガチャ限定ロビー曲・幻想夜想曲 (SSR)' },
+    bpm: 134,
+    source: 'gacha',
+    rarity: 'ssr',
+    gachaWeight: 20,
+    accentColor: '#fb7185',
+    playbackScoreId: 'bgm_s4_1',
+  },
+  {
+    id: 'bgm_gacha_cyber_overture',
+    title: { 'zh-TW': '萬神殿終章序曲・黃金星海', en: 'Pantheon Grand Overture · Golden Sea', ja: '万神殿グランド序曲・黄金星海' },
+    subtitle: { 'zh-TW': '轉蛋超稀有大廳曲 · 史詩交響 (UR)', en: 'Gacha Ultra-Rare · Epic Symphony (UR)', ja: 'ガチャ超レアロビー曲・壮大交響曲 (UR)' },
+    bpm: 150,
+    source: 'gacha',
+    rarity: 'ur',
+    gachaWeight: 8,
+    accentColor: '#fbbf24',
+    playbackScoreId: 'bgm_s5_1',
+  },
+];
+
+export const JUKEBOX_TRACKS: readonly JukeboxTrackDef[] = [
+  {
+    id: 'lobby',
+    title: { 'zh-TW': '萬神殿星穹前廳（預設）', en: 'Celestial Cathedral Vestibule (Default)', ja: '星穹パンテオンの前庭（標準）' },
+    subtitle: { 'zh-TW': '預設主選單與大廳主題曲', en: 'Default Main Menu & Lobby Theme', ja: 'デフォルトのメイン＆ロビー曲' },
+    bpm: 118,
+    source: 'default',
+    accentColor: '#fbbf24',
+    playbackScoreId: 'lobby',
+  },
+  ...MUSIC_GACHA_TRACKS,
+  ...STAGE_ORDER_FOR_JUKEBOX.flatMap((st) => {
+    const tuple = BGM_TRACKS[st.id];
+    return [tuple[0], tuple[1], tuple[3]].map((sc) => ({
+      id: sc.id,
+      title: sc.title,
+      subtitle: {
+        'zh-TW': `${st.label['zh-TW']}${sc.isBoss ? ' · BOSS 決戰曲' : sc.slot === 1 ? ' · 前半場曲' : ' · 後半高潮曲'}`,
+        en: `${st.label.en}${sc.isBoss ? ' · Boss Theme' : sc.slot === 1 ? ' · Opening Phase' : ' · Escalation Phase'}`,
+        ja: `${st.label.ja}${sc.isBoss ? '・ボス決戦曲' : sc.slot === 1 ? '・序盤曲' : '・後半クライマックス'}`,
+      },
+      bpm: sc.bpm,
+      source: 'stage_clear' as const,
+      unlockStageId: st.id,
+      stageNumber: st.num,
+      accentColor: st.color,
+      playbackScoreId: sc.id,
+    }));
+  }),
+];
+
+export function getBgmScoreById(scoreId: string): BgmScoreDef | null {
+  for (const tuple of Object.values(BGM_TRACKS)) {
+    for (const sc of tuple) {
+      if (sc.id === scoreId) return sc;
+    }
+  }
+  return null;
+}
+
+export function getJukeboxTrackById(id: string | null | undefined): JukeboxTrackDef {
+  return JUKEBOX_TRACKS.find((t) => t.id === id) ?? JUKEBOX_TRACKS[0];
+}
+
+export function isJukeboxTrackUnlocked(
+  track: JukeboxTrackDef,
+  clearedStages: readonly string[] | undefined,
+  unlockedBgms: readonly string[] | undefined,
+): boolean {
+  if (track.source === 'default') return true;
+  if (unlockedBgms?.includes(track.id)) return true;
+  if (track.source === 'stage_clear' && track.unlockStageId) {
+    return Boolean(clearedStages?.includes(track.unlockStageId));
+  }
+  return false;
 }

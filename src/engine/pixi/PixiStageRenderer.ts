@@ -2879,7 +2879,10 @@ export class PixiGameRenderer {
       } else {
         const final = isFinalUnit;
         const bossSpriteKey = (e as EnemyEntity & { bossSpriteKey?: string }).bossSpriteKey;
-        const customTex = bossSpriteKey ? textures.getCustomBossTexture(bossSpriteKey) : null;
+        const bossAttacking = Boolean((e as EnemyEntity & { bossAttacking?: boolean }).bossAttacking);
+        const customTex = bossSpriteKey
+          ? textures.getCustomBossAnimFrame(bossSpriteKey, bossAttacking, time, e.animPhase)
+          : null;
 
         // Titanic boss presence: single crisp arcane magic circle under the boss (no multi-layer glare)
         const ring = nextGlow();

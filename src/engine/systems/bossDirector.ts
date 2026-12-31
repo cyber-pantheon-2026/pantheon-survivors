@@ -241,6 +241,9 @@ export class BossDirector {
       if (Math.abs(dx) > 4) e.facingX = dx > 0 ? 1 : -1;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      (e as EnemyEntity & { bossAttacking?: boolean }).bossAttacking = Boolean(
+        rt.busy > 0 || rt.dash !== null || rt.spiral !== null || rt.pull !== null,
+      );
 
       // ---- ongoing patterns ----
       if (rt.spiral) {

@@ -5,15 +5,19 @@ import type {
   GachaPullResult,
   LobbyBackgroundId,
   Locale,
+  MusicGachaPullResult,
   RunMode,
   RunResult,
   SaveData,
   ScreenMode,
   ShopItemId,
+  SkinGachaPullResult,
+  SkinId,
   StageId,
   TalentId,
 } from './types/game';
 import { CHARACTER_REGISTRY, getCharacterById } from './data/characters';
+import { MUSIC_GACHA_TRACKS } from './data/bgmTracks';
 import { getStageById } from './data/stages';
 import { I18nProvider } from './i18n/I18nContext';
 import {
@@ -22,18 +26,24 @@ import {
   consumeArmedConsumables,
   getAccountProgress,
   getCampaignOrder,
+  getEquippedMenuBgm,
   getGachaKeys,
+  getUnlockedBgms,
   isCampaignUnlocked,
   isModeUnlocked,
   loadSave,
   performBackgroundGachaPull,
   performGachaPull,
+  performMusicGachaPull,
+  performSkinGachaPull,
   persistSave,
   purchaseShopItem,
   purchaseTalent,
   recordRunResult,
   refundAllTalents,
   setEquippedLobbyBackground,
+  setEquippedMenuBgm,
+  setEquippedSkin,
   syncDailyQuests,
   toggleShopItemEnabled,
 } from './systems/saveManager';
@@ -48,6 +58,7 @@ import { SetupScreen } from './components/SetupScreen';
 import { GameScreen, type RunCompleteOutcome } from './components/GameScreen';
 import { GachaModal } from './components/GachaModal';
 import { GuideModal } from './components/GuideModal';
+import { JukeboxModal } from './components/JukeboxModal';
 import { OptionModal } from './components/OptionModal';
 import { ShopModal } from './components/ShopModal';
 import { TalentShopModal } from './components/TalentShopModal';
@@ -115,6 +126,7 @@ export const App: React.FC = () => {
   const [activeCoopRun, setActiveCoopRun] = useState<{ seed: number } | null>(null);
   const [gachaOpen, setGachaOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [optionOpen, setOptionOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [showTalentsModal, setShowTalentsModal] = useState(false);
@@ -154,10 +166,18 @@ export const App: React.FC = () => {
     coopOpen ||
     gachaOpen ||
     guideOpen ||
+    jukeboxOpen ||
     optionOpen ||
     shopOpen ||
     showTalentsModal ||
     showSaveModal;
+
+  const equippedMenuBgm = useMemo(() => getEquippedMenuBgm(save), [save]);
+  const unlockedBgms = useMemo(() => getUnlockedBgms(save), [save]);
+
+  useEffect(() => {
+    bgmEngine.setPreferredLobbyTrack(equippedMenuBgm);
+  }, [equippedMenuBgm]);
 
   // Always ensure selectedCharacterId falls back to an unlocked character ('gemini') if locked
   useEffect(() => {
@@ -495,6 +515,58 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const handleSkinGachaPull = useCallback(
+    (
+      count: 1 | 10,
+    ): { results: SkinGachaPullResult[]; totalGoldConverted: number } | null => {
+      const res = performSkinGachaPull(saveRef.current, count);
+      if (!res) return null;
+      saveRef.current = res.save;
+      setSave(res.save);
+      return {
+        results: res.results,
+        totalGoldConverted: res.totalGoldConverted,
+      };
+    },
+    [],
+  );
+
+  const handleMusicGachaPull = useCallback(
+    (
+      count: 1 | 10,
+    ): { results: MusicGachaPullResult[]; totalGoldConverted: number } | null => {
+      const res = performMusicGachaPull(saveRef.current, count, MUSIC_GACHA_TRACKS);
+      if (!res) return null;
+      saveRef.current = res.save;
+      setSave(res.save);
+      return {
+        results: res.results,
+        totalGoldConverted: res.totalGoldConverted,
+      };
+    },
+    [],
+  );
+
+  const handleEquipSkin = useCallback(
+    (characterId: CharacterId, skinId: SkinId | null) => {
+      setSave((prev) => {
+        const next = setEquippedSkin(prev, characterId, skinId);
+        saveRef.current = next;
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleEquipMenuBgm = useCallback((trackId: string) => {
+    bgmEngine.setPreferredLobbyTrack(trackId);
+    setSave((prev) => {
+      const next = setEquippedMenuBgm(prev, trackId);
+      saveRef.current = next;
+      return next;
+    });
+  }, []);
+
   const handleClaimDailyQuest = useCallback((questId: string) => {
     setSave((prev) => claimDailyQuest(prev, questId).save);
   }, []);
@@ -707,6 +779,7 @@ export const App: React.FC = () => {
               onOpenShop={() => setShopOpen(true)}
               onOpenTalents={() => setShowTalentsModal(true)}
               onOpenGuide={() => setGuideOpen(true)}
+              onOpenJukebox={() => setJukeboxOpen(true)}
               onOpenOption={() => setOptionOpen(true)}
             />
           )}
@@ -722,9 +795,11 @@ export const App: React.FC = () => {
               onSelectCharacter={handleSelectCharacter}
               onSelectStage={handleSelectStage}
               onEquipLobbyBackground={handleEquipLobbyBackground}
+              onEquipSkin={handleEquipSkin}
               onOpenCoop={() => setCoopOpen(true)}
               onOpenGacha={() => setGachaOpen(true)}
               onOpenGuide={() => setGuideOpen(true)}
+              onOpenJukebox={() => setJukeboxOpen(true)}
               onOpenShop={() => setShopOpen(true)}
               onOpenTalents={() => setShowTalentsModal(true)}
               onLaunch={handleLaunchRun}
@@ -800,10 +875,24 @@ export const App: React.FC = () => {
             save={save}
             onPull={handleGachaPull}
             onPullBackground={handleBackgroundGachaPull}
+            onPullSkin={handleSkinGachaPull}
+            onPullMusic={handleMusicGachaPull}
             onEquipLobbyBackground={handleEquipLobbyBackground}
+            onEquipSkin={handleEquipSkin}
+            onEquipMenuBgm={handleEquipMenuBgm}
             onClaimDailyQuest={handleClaimDailyQuest}
             onClaimAllDailyQuests={handleClaimAllDailyQuests}
             onClose={() => setGachaOpen(false)}
+          />
+        )}
+
+        {jukeboxOpen && (
+          <JukeboxModal
+            save={save}
+            equippedMenuBgm={equippedMenuBgm}
+            unlockedBgms={unlockedBgms}
+            onEquipMenuBgm={handleEquipMenuBgm}
+            onClose={() => setJukeboxOpen(false)}
           />
         )}
 

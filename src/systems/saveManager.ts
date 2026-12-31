@@ -33,6 +33,12 @@ import {
   GACHA_BG_DUPE_GOLD,
   LOBBY_BACKGROUNDS,
 } from '../data/lobbyBackgrounds';
+import {
+  GACHA_SKIN_DUPE_GOLD,
+  HERO_SKINS,
+  KNOWN_SKIN_IDS,
+  getSkinById,
+} from '../data/skins';
 import type {
   AccountProgress,
   BackgroundGachaPullResult,
@@ -42,10 +48,13 @@ import type {
   GachaSaveState,
   LobbyBackgroundId,
   Locale,
+  MusicGachaPullResult,
   RunResult,
   SaveData,
   ShopItemId,
   ShopSaveState,
+  SkinGachaPullResult,
+  SkinId,
   StageClearRecord,
   StageDef,
   StageId,
@@ -244,6 +253,12 @@ function createDefaultTalents(): Record<TalentId, number> {
     lv_xp_wisdom: 0,
     lv_overdrive_haste: 0,
     lv_pantheon_apex: 0,
+    lv_vital_bastion: 0,
+    lv_swift_reflex: 0,
+    lv_crimson_frenzy: 0,
+    lv_starlight_surge: 0,
+    lv_celestial_aegis: 0,
+    lv_eternal_sovereign: 0,
   };
 }
 
@@ -285,6 +300,10 @@ function createDefaultGachaState(dateKey = getLocalDateKey()): GachaSaveState {
     dailyQuests: createFreshDailyQuests(dateKey),
     unlockedBackgrounds: [DEFAULT_LOBBY_BG_ID],
     equippedBackgroundId: DEFAULT_LOBBY_BG_ID,
+    unlockedSkins: [],
+    equippedSkins: {},
+    unlockedBgms: [],
+    equippedMenuBgm: null,
   };
 }
 
@@ -379,6 +398,38 @@ function sanitizeGachaState(raw: unknown): GachaSaveState {
     ? (rawEqBg as LobbyBackgroundId)
     : DEFAULT_LOBBY_BG_ID;
 
+  const unlockedSkinSet = new Set<SkinId>();
+  if (Array.isArray(r.unlockedSkins)) {
+    for (const sk of r.unlockedSkins) {
+      if (typeof sk === 'string' && KNOWN_SKIN_IDS.has(sk)) {
+        unlockedSkinSet.add(sk);
+      }
+    }
+  }
+  const equippedSkins: Partial<Record<CharacterId, SkinId | null>> = {};
+  if (r.equippedSkins && typeof r.equippedSkins === 'object' && !Array.isArray(r.equippedSkins)) {
+    for (const [cid, sk] of Object.entries(r.equippedSkins as Record<string, unknown>)) {
+      if (!cid) continue;
+      if (typeof sk === 'string' && unlockedSkinSet.has(sk)) {
+        equippedSkins[cid] = sk;
+      } else {
+        equippedSkins[cid] = null;
+      }
+    }
+  }
+
+  const unlockedBgmSet = new Set<string>();
+  if (Array.isArray(r.unlockedBgms)) {
+    for (const tid of r.unlockedBgms) {
+      if (typeof tid === 'string' && tid.trim().length > 0) {
+        unlockedBgmSet.add(tid.trim());
+      }
+    }
+  }
+  const rawEqBgm = typeof r.equippedMenuBgm === 'string' && r.equippedMenuBgm.trim().length > 0
+    ? r.equippedMenuBgm.trim()
+    : null;
+
   return {
     keys: toSafeInt(r.keys, 0, 0),
     characterStars,
@@ -388,6 +439,10 @@ function sanitizeGachaState(raw: unknown): GachaSaveState {
     dailyQuests,
     unlockedBackgrounds: Array.from(unlockedBgSet),
     equippedBackgroundId,
+    unlockedSkins: Array.from(unlockedSkinSet),
+    equippedSkins,
+    unlockedBgms: Array.from(unlockedBgmSet),
+    equippedMenuBgm: rawEqBgm,
   };
 }
 
@@ -1445,6 +1500,204 @@ export function performBackgroundGachaPull(
     results,
     totalGoldConverted,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Skin System & Skin / Music Gacha Helpers (shared with Web Dev Gacha & Jukebox)
+// ---------------------------------------------------------------------------
+
+export const GACHA_MUSIC_DUPE_GOLD = 1200;
+
+export function getUnlockedSkins(save: SaveData): SkinId[] {
+  const list = save.gacha?.unlockedSkins;
+  const set = new Set<SkinId>();
+  if (Array.isArray(list)) {
+    for (const id of list) {
+      if (KNOWN_SKIN_IDS.has(id)) set.add(id);
+    }
+  }
+  return Array.from(set);
+}
+
+export function getEquippedSkin(save: SaveData, characterId: CharacterId): SkinId | null {
+  const unlocked = getUnlockedSkins(save);
+  const eq = save.gacha?.equippedSkins?.[characterId];
+  if (!eq || !unlocked.includes(eq)) return null;
+  const def = getSkinById(eq);
+  return def && def.characterId === characterId ? eq : null;
+}
+
+export function setEquippedSkin(
+  save: SaveData,
+  characterId: CharacterId,
+  skinId: SkinId | null,
+): SaveData {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  const unlocked = getUnlockedSkins(synced);
+  if (skinId !== null) {
+    const def = getSkinById(skinId);
+    if (!def || def.characterId !== characterId || !unlocked.includes(skinId)) {
+      return synced;
+    }
+  }
+  return {
+    ...synced,
+    updatedAt: Date.now(),
+    gacha: {
+      ...gacha,
+      unlockedSkins: unlocked,
+      equippedSkins: {
+        ...(gacha.equippedSkins ?? {}),
+        [characterId]: skinId,
+      },
+    },
+  };
+}
+
+export function performSkinGachaPull(
+  save: SaveData,
+  count: 1 | 10,
+): {
+  save: SaveData;
+  results: SkinGachaPullResult[];
+  totalGoldConverted: number;
+} | null {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  const pool = HERO_SKINS.filter((s) => s.obtainable);
+  if (gacha.keys < count || pool.length === 0) return null;
+
+  const unlockedSet = new Set<SkinId>(getUnlockedSkins(synced));
+  const results: SkinGachaPullResult[] = [];
+  let totalGoldConverted = 0;
+
+  for (let i = 0; i < count; i += 1) {
+    let totalWeight = 0;
+    const weights = pool.map((sk) => {
+      const w = sk.gachaWeight * (unlockedSet.has(sk.id) ? 1.0 : 1.5);
+      totalWeight += w;
+      return w;
+    });
+    let roll = Math.random() * totalWeight;
+    let picked = pool[pool.length - 1];
+    for (let j = 0; j < pool.length; j += 1) {
+      roll -= weights[j];
+      if (roll <= 0) {
+        picked = pool[j];
+        break;
+      }
+    }
+    if (!unlockedSet.has(picked.id)) {
+      unlockedSet.add(picked.id);
+      results.push({ skinId: picked.id, outcome: 'unlocked', goldConverted: 0 });
+    } else {
+      totalGoldConverted += GACHA_SKIN_DUPE_GOLD;
+      results.push({
+        skinId: picked.id,
+        outcome: 'duplicate_gold',
+        goldConverted: GACHA_SKIN_DUPE_GOLD,
+      });
+    }
+  }
+
+  const nextSave: SaveData = {
+    ...synced,
+    updatedAt: Date.now(),
+    gold: synced.gold + totalGoldConverted,
+    totalGoldEarned: synced.totalGoldEarned + totalGoldConverted,
+    gacha: {
+      ...gacha,
+      keys: gacha.keys - count,
+      totalPulls: gacha.totalPulls + count,
+      unlockedSkins: Array.from(unlockedSet),
+    },
+  };
+  return { save: nextSave, results, totalGoldConverted };
+}
+
+export function getUnlockedBgms(save: SaveData): string[] {
+  const list = save.gacha?.unlockedBgms;
+  if (!Array.isArray(list)) return [];
+  return Array.from(new Set(list.filter((id) => typeof id === 'string' && id.length > 0)));
+}
+
+export function getEquippedMenuBgm(save: SaveData): string | null {
+  return save.gacha?.equippedMenuBgm ?? null;
+}
+
+export function setEquippedMenuBgm(save: SaveData, trackId: string | null): SaveData {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  return {
+    ...synced,
+    updatedAt: Date.now(),
+    gacha: {
+      ...gacha,
+      equippedMenuBgm: trackId,
+    },
+  };
+}
+
+export function performMusicGachaPull(
+  save: SaveData,
+  count: 1 | 10,
+  trackPool: ReadonlyArray<{ id: string; weight?: number }>,
+): {
+  save: SaveData;
+  results: MusicGachaPullResult[];
+  totalGoldConverted: number;
+} | null {
+  const synced = syncDailyQuests(save);
+  const gacha = sanitizeGachaState(synced.gacha);
+  if (gacha.keys < count || trackPool.length === 0) return null;
+
+  const unlockedSet = new Set<string>(getUnlockedBgms(synced));
+  const results: MusicGachaPullResult[] = [];
+  let totalGoldConverted = 0;
+
+  for (let i = 0; i < count; i += 1) {
+    let totalWeight = 0;
+    const weights = trackPool.map((tr) => {
+      const w = (tr.weight ?? 10) * (unlockedSet.has(tr.id) ? 1.0 : 1.6);
+      totalWeight += w;
+      return w;
+    });
+    let roll = Math.random() * totalWeight;
+    let picked = trackPool[trackPool.length - 1];
+    for (let j = 0; j < trackPool.length; j += 1) {
+      roll -= weights[j];
+      if (roll <= 0) {
+        picked = trackPool[j];
+        break;
+      }
+    }
+    if (!unlockedSet.has(picked.id)) {
+      unlockedSet.add(picked.id);
+      results.push({ trackId: picked.id, outcome: 'unlocked', goldConverted: 0 });
+    } else {
+      totalGoldConverted += GACHA_MUSIC_DUPE_GOLD;
+      results.push({
+        trackId: picked.id,
+        outcome: 'duplicate_gold',
+        goldConverted: GACHA_MUSIC_DUPE_GOLD,
+      });
+    }
+  }
+
+  const nextSave: SaveData = {
+    ...synced,
+    updatedAt: Date.now(),
+    gold: synced.gold + totalGoldConverted,
+    totalGoldEarned: synced.totalGoldEarned + totalGoldConverted,
+    gacha: {
+      ...gacha,
+      keys: gacha.keys - count,
+      totalPulls: gacha.totalPulls + count,
+      unlockedBgms: Array.from(unlockedSet),
+    },
+  };
+  return { save: nextSave, results, totalGoldConverted };
 }
 
 export interface RecordRunOutcome {

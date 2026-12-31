@@ -363,6 +363,13 @@ export class SoundEngine {
     this.playTone(880, 620, 0.14, 'sine', 0.11);
     this.playTone(1174.66, 880, 0.16, 'triangle', 0.08, 0.08);
   }
+
+  public playDash(): void {
+    if (!this.canPlay('dash', 160)) return;
+    this.playNoiseBurst(0.14, 1850, 0.13, 'bandpass');
+    this.playTone(540, 1180, 0.12, 'triangle', 0.095);
+    this.playTone(820, 420, 0.14, 'sine', 0.06, 0.03);
+  }
 }
 
 export const soundEngine = new SoundEngine();

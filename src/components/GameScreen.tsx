@@ -514,6 +514,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     engineRef.current?.triggerUltimate();
   }, [blockingOverlay, paused, bshopOpen, inspectorOpen]);
 
+  const handleTriggerDash = useCallback(() => {
+    if (blockingOverlay || paused || bshopOpen || inspectorOpen) return;
+    engineRef.current?.triggerDash();
+  }, [blockingOverlay, paused, bshopOpen, inspectorOpen]);
+
   const handleBuyBattlefieldItem = useCallback(
     (id: BattlefieldShopItemId) => {
       const ok = engineRef.current?.buyBattlefieldShopItem(id);
@@ -609,6 +614,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         onCycleSpeed={handleCycleSpeed}
         speedLockedHintSeq={speedLockedHintSeq}
         onTriggerUltimate={handleTriggerUltimate}
+        onTriggerDash={handleTriggerDash}
         onOpenBattlefieldShop={toggleBattlefieldShop}
         hintKey={runIdentity}
       />

@@ -64,6 +64,8 @@ export type ShopItemId =
   | 'armory_reaper_blueprint'
   | 'armory_singularity_core'
   | 'armory_aegis_codex'
+  | 'armory_dash_cooldown'
+  | 'armory_dash_distance'
   | 'consumable_dawn_elixir'
   | 'consumable_magnet_scroll'
   | 'consumable_fortune_charm'
@@ -153,7 +155,19 @@ export type UltimateId =
   | 'twin_star_supernova'
   | 'white_dragon_judgment'
   | 'sacred_codex_sanctuary'
-  | 'abyssal_singularity';
+  | 'abyssal_singularity'
+  | 'gothic_phantom_eclipse'
+  | 'lunar_context_cataclysm'
+  | 'star_matrix_convergence'
+  | 'conch_harmonic_tsunami';
+
+export interface DashHudState {
+  cooldownSec: number;
+  remainingSec: number;
+  ready: boolean;
+  active: boolean;
+  distancePx: number;
+}
 
 export interface UltimateDef {
   id: UltimateId;
@@ -249,7 +263,13 @@ export type TalentId =
   | 'lv_area_domain'
   | 'lv_xp_wisdom'
   | 'lv_overdrive_haste'
-  | 'lv_pantheon_apex';
+  | 'lv_pantheon_apex'
+  | 'lv_vital_bastion'
+  | 'lv_swift_reflex'
+  | 'lv_crimson_frenzy'
+  | 'lv_starlight_surge'
+  | 'lv_celestial_aegis'
+  | 'lv_eternal_sovereign';
 
 export type StageId =
   | 'stage_1_twilight_cathedral'
@@ -531,6 +551,20 @@ export interface BackgroundGachaPullResult {
   goldConverted: number;
 }
 
+export type SkinId = string; // Extensible 8-AI-Heroine skin registry (debut: 'gemini_maid')
+
+export interface SkinGachaPullResult {
+  skinId: SkinId;
+  outcome: 'unlocked' | 'duplicate_gold';
+  goldConverted: number;
+}
+
+export interface MusicGachaPullResult {
+  trackId: string;
+  outcome: 'unlocked' | 'duplicate_gold';
+  goldConverted: number;
+}
+
 export interface GachaSaveState {
   keys: number;
   /** Duplicate star breakthroughs per character (0 = unlocked base, max 5 = ★★★★★) */
@@ -544,6 +578,14 @@ export interface GachaSaveState {
   unlockedBackgrounds?: LobbyBackgroundId[];
   /** Currently equipped lobby background */
   equippedBackgroundId?: LobbyBackgroundId;
+  /** Unlocked character skins (debut: 'gemini_maid') */
+  unlockedSkins?: SkinId[];
+  /** Currently equipped skin per character (null/undefined = base look) */
+  equippedSkins?: Partial<Record<CharacterId, SkinId | null>>;
+  /** Unlocked Jukebox / Menu BGM track IDs */
+  unlockedBgms?: string[];
+  /** Currently selected Main Menu BGM track ID */
+  equippedMenuBgm?: string | null;
 }
 
 export interface GachaPullResult {
@@ -810,6 +852,7 @@ export interface HudSnapshot {
   bgmTrack?: BgmTrackInfo | null;
   activeBuffs?: Array<{ id: string; icon: string; remainingSec: number; color: string }>;
   ultimate?: UltimateHudState | null;
+  dash?: DashHudState | null;
   merchantNearby?: boolean;
   battlefieldShopAvailable?: boolean;
   gameSpeed?: GameSpeedMultiplier;

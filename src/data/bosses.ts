@@ -229,13 +229,15 @@ interface PhaseSpec {
 }
 
 export type BossSpriteKey =
-  | 'giant_cockroach'
-  | 'asmongold'
-  | 'elon_musk'
-  | 'jensen_huang'
-  | 'mark_zuckerberg'
-  | 'sam_altman'
-  | 'dario_amodei';
+  | 'nux'
+  | 'harambe'
+  | 'alana'
+  | 'leaflit'
+  | 'nero'
+  | 'dokibird'
+  | 'caseoh'
+  | 'ohnepixel'
+  | 'xqc';
 
 interface BossSeed {
   id: BossId;
@@ -243,7 +245,7 @@ interface BossSeed {
   title: LocalizedText;
   /** Bespoke look key for render (falls back to baseArchetype/shape). */
   visual: string;
-  /** Custom sprite key under public/sprites/bosses/<key>.webp (auto-fallback if absent). */
+  /** Humanoid 4x2 animated sprite sheet key under public/assets/sprites/bosses/<key>_sheet.png. */
   spriteKey: BossSpriteKey;
   baseArchetype: EnemyArchetypeId;
   shape?: EnemyArchetypeDef['shape'];
@@ -447,14 +449,14 @@ function midPhases(p1: AttackSpec[], p2extra: AttackSpec[], summon?: PhaseSpec['
 const S1_MID: BossSeed[] = [
   {
     id: 'mb_s1_belfry_gargoyle',
-    name: { 'zh-TW': '巨型蟑螂・油光突襲者', en: 'Giant Cockroach, Glossy Raider', ja: '巨大ゴキブリ・油光襲撃者' },
-    title: { 'zh-TW': '第一守門蟲', en: 'First Gatekeeper Roach', ja: '第一の門番' },
+    name: { 'zh-TW': 'Nux Taku・混沌靈火術士', en: 'Nux Taku, Chaos Soulflame Mage', ja: 'Nux Taku・混沌霊火術士' },
+    title: { 'zh-TW': '第一混沌守門人', en: 'First Gatekeeper of Chaos', ja: '第一の混沌門番' },
     visual: 'gargoyle',
-    spriteKey: 'giant_cockroach',
+    spriteKey: 'nux',
     baseArchetype: 'shadow_bat',
-    color: '#6b6584',
-    coreColor: '#e9d9ff',
-    radius: 34,
+    color: '#22d3ee',
+    coreColor: '#e0f2fe',
+    radius: 36,
     speed: 74,
     phases: midPhases(
       [
@@ -466,14 +468,14 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_rosewindow_weaver',
-    name: { 'zh-TW': '阿斯蒙・禿頂審判者', en: 'Asmongold, Bald Arbiter', ja: 'アスモンゴールド・禿頭の審判者' },
-    title: { 'zh-TW': '實況垃圾山之王', en: 'King of the Stream Hoard', ja: '配信ゴミ山の王' },
+    name: { 'zh-TW': 'Harambe・永恆銀背守護者', en: 'Harambe, Eternal Silverback', ja: 'ハランベ・永遠の銀背守護者' },
+    title: { 'zh-TW': '永不被遺忘的震撼重拳', en: 'Never Forgotten Seismic Fist', ja: '忘れられぬ震地剛拳' },
     visual: 'glass_weaver',
-    spriteKey: 'asmongold',
+    spriteKey: 'harambe',
     baseArchetype: 'glitch_wisp',
-    color: '#b14d8c',
-    coreColor: '#ffe1f1',
-    radius: 32,
+    color: '#f59e0b',
+    coreColor: '#fef3c7',
+    radius: 38,
     speed: 68,
     phases: midPhases(
       [
@@ -485,15 +487,15 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_penitent_choir',
-    name: { 'zh-TW': '馬斯克分身・星鏈先鋒', en: 'Elon Musk Clone, Starlink Vanguard', ja: 'イーロン・マスク分身・スターリンク先鋒' },
-    title: { 'zh-TW': '第一性原理投影', en: 'First-Principles Projection', ja: '第一原理の投影' },
+    name: { 'zh-TW': 'SmugAlana・狐火冰焰舞姬', en: 'SmugAlana, Frostfire Kitsune', ja: 'SmugAlana・氷炎の妖狐舞姫' },
+    title: { 'zh-TW': '雙色狐火摺扇舞', en: 'Twin-Flame Folding Fan', ja: '双色狐火の扇舞' },
     visual: 'choir',
-    spriteKey: 'elon_musk',
+    spriteKey: 'alana',
     baseArchetype: 'void_seraph',
-    color: '#8d7ac2',
-    coreColor: '#f6efff',
+    color: '#fb923c',
+    coreColor: '#ffedd5',
     radius: 36,
-    speed: 60,
+    speed: 66,
     phases: midPhases(
       [
         { kind: 'ring_wave', cooldownSec: 5, telegraphSec: 0.8, radius: 420, speed: 220, count: 1 },
@@ -504,13 +506,13 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_reliquary_knight',
-    name: { 'zh-TW': '黃仁勳投影・顯卡騎士', en: 'Jensen Huang Hologram, GPU Knight', ja: 'ジェンスン・フアン投影・GPU騎士' },
-    title: { 'zh-TW': '買越多省越多', en: 'The More You Buy, The More You Save', ja: '買うほどお得' },
+    name: { 'zh-TW': 'Leaflit・花瓣妖精巡林使', en: 'Leaflit, Petal Fairy Ranger', ja: 'Leaflit・花弁妖精の巡林使' },
+    title: { 'zh-TW': '翠綠花瓣旋風', en: 'Emerald Petal Gale', ja: '翠緑花弁の旋風' },
     visual: 'reliquary_knight',
-    spriteKey: 'jensen_huang',
+    spriteKey: 'leaflit',
     baseArchetype: 'clockwork_knight',
-    color: '#b0802c',
-    coreColor: '#fff0c2',
+    color: '#34d399',
+    coreColor: '#d1fae5',
     radius: 36,
     speed: 82,
     phases: midPhases(
@@ -524,15 +526,15 @@ const S1_MID: BossSeed[] = [
   },
   {
     id: 'mb_s1_organ_colossus',
-    name: { 'zh-TW': '祖克柏投影・演算法門衛', en: 'Mark Zuckerberg Hologram, Feed Gatekeeper', ja: 'マーク・ザッカーバーグ投影・アルゴリズム門衛' },
-    title: { 'zh-TW': '烤肉醬與隱私條款', en: 'Sweet Baby Rays & ToS', ja: 'BBQソースと利用規約' },
+    name: { 'zh-TW': 'Neuro-sama・故障愛心歌姬', en: 'Neuro-sama, Glitch-Heart AI', ja: 'Neuro-sama・グリッチハートAI' },
+    title: { 'zh-TW': 'Filtered 失控共鳴波', en: 'Filtered Resonance Wave', ja: 'Filtered 暴走共鳴波' },
     visual: 'organ_colossus',
-    spriteKey: 'mark_zuckerberg',
+    spriteKey: 'nero',
     baseArchetype: 'lunar_golem',
-    color: '#9a6a34',
-    coreColor: '#ffe9b8',
-    radius: 42,
-    speed: 54,
+    color: '#38bdf8',
+    coreColor: '#e0f2fe',
+    radius: 40,
+    speed: 60,
     phases: midPhases(
       [
         { kind: 'spiral', cooldownSec: 6, telegraphSec: 0.6, count: 5, speed: 190, durationSec: 3.5, dmg: 0.55 },
@@ -545,14 +547,14 @@ const S1_MID: BossSeed[] = [
 
 const S1_FINAL: BossSeed = {
   id: 'fb_s1_arcana_bellkeeper',
-  name: { 'zh-TW': '巨型蟑螂王・喀拉克斯', en: 'Giant Cockroach King, Karax', ja: '巨大ゴキブリ王・カラックス' },
-  title: { 'zh-TW': '聖堂終焉油光霸主', en: 'Chitin Sovereign of the Cathedral', ja: '聖堂終焉の甲殻覇王' },
+  name: { 'zh-TW': 'CaseOh・聖堂震地巨神', en: 'CaseOh, Cathedral Seismic Titan', ja: 'CaseOh・聖堂震地タイタン' },
+  title: { 'zh-TW': '一腳震碎星界地板的霸主', en: 'The Sovereign Who Shakes the Floor', ja: '聖堂の床を砕く巨神' },
   visual: 'bellkeeper',
-  spriteKey: 'giant_cockroach',
+  spriteKey: 'caseoh',
   baseArchetype: 'boss_bellkeeper',
-  color: '#c98a2e',
-  coreColor: '#fffbeb',
-  radius: 52,
+  color: '#3b82f6',
+  coreColor: '#fef08a',
+  radius: 56,
   speed: 80,
   phases: [
     {
@@ -569,7 +571,7 @@ const S1_FINAL: BossSeed = {
       untilHpPct: 33,
       speedMul: 1.12,
       damageMul: 1.12,
-      banner: { 'zh-TW': '第二樂章・喪鐘齊鳴', en: 'Movement II · The Knell Tolls', ja: '第二楽章・弔鐘斉鳴' },
+      banner: { 'zh-TW': '第二樂章・重力崩塌重砸', en: 'Movement II · Seismic Body Slam', ja: '第二楽章・重力震地スラム' },
       attacks: [
         { kind: 'ring_wave', cooldownSec: 3.8, telegraphSec: 0.7, radius: 560, speed: 250, count: 2 },
         { kind: 'spiral', cooldownSec: 7, telegraphSec: 0.6, count: 6, speed: 200, durationSec: 4, dmg: 0.5 },
@@ -582,7 +584,7 @@ const S1_FINAL: BossSeed = {
       speedMul: 1.25,
       damageMul: 1.25,
       enrage: true,
-      banner: { 'zh-TW': '終樂章・黃昏崩落', en: 'Finale · Twilight Collapse', ja: '終楽章・黄昏崩落' },
+      banner: { 'zh-TW': '終樂章・YOU ARE BANNED!!', en: 'Finale · YOU ARE BANNED!!', ja: '終楽章・YOU ARE BANNED!!' },
       attacks: [
         { kind: 'ring_wave', cooldownSec: 3.2, telegraphSec: 0.6, radius: 600, speed: 270, count: 3 },
         { kind: 'beam_sweep', cooldownSec: 7, telegraphSec: 1.1, width: 40, radius: 620, durationSec: 3, spreadRad: 3.6 },
@@ -601,15 +603,15 @@ const S1_FINAL: BossSeed = {
 const S2_MID: BossSeed[] = [
   {
     id: 'mb_s2_claw_crusher',
-    name: { 'zh-TW': '機台蟑螂・電競油蟲', en: 'Arcade Roach, RGB Scuttler', ja: '筐体ゴキブリ・RGB這い虫' },
-    title: { 'zh-TW': '主機板寄生者', en: 'Motherboard Parasite', ja: '基板の寄生虫' },
+    name: { 'zh-TW': 'Dokibird・雙槍賞金獵手', en: 'Dokibird, Dual-Pistol Bounty Hunter', ja: 'Dokibird・二丁拳銃の賞金稼ぎ' },
+    title: { 'zh-TW': '霓虹街區快槍王', en: 'Neon Arcade Quickdraw Ace', ja: 'ネオン街の早撃ち王' },
     visual: 'claw_machine',
-    spriteKey: 'giant_cockroach',
+    spriteKey: 'dokibird',
     baseArchetype: 'neon_drone',
-    color: '#ec4899',
-    coreColor: '#fde7f3',
+    color: '#facc15',
+    coreColor: '#fef9c3',
     radius: 36,
-    speed: 70,
+    speed: 78,
     phases: midPhases(
       [
         { kind: 'pull', cooldownSec: 7, telegraphSec: 0.8, radius: 380, durationSec: 1.6, speed: 140 },
@@ -620,14 +622,14 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_pixel_phantom',
-    name: { 'zh-TW': '阿斯蒙・8 位元死靈法師', en: 'Asmongold, 8-Bit React Necromancer', ja: 'アスモンゴールド・8ビット反応死霊術師' },
-    title: { 'zh-TW': '零洗頭耐久實況', en: 'Unwashed Marathon Stream', ja: '不眠耐久配信' },
+    name: { 'zh-TW': 'Neuro-sama・8-Bit 電音分身', en: 'Neuro-sama, 8-Bit Synth Phantom', ja: 'Neuro-sama・8ビット電音幻影' },
+    title: { 'zh-TW': '聊天室失控指令集', en: 'Runaway Chat Command Loop', ja: '暴走チャット指令' },
     visual: 'pixel_ghost',
-    spriteKey: 'asmongold',
+    spriteKey: 'nero',
     baseArchetype: 'glitch_wisp',
     color: '#22d3ee',
     coreColor: '#ecfeff',
-    radius: 32,
+    radius: 34,
     speed: 92,
     phases: midPhases(
       [
@@ -639,15 +641,15 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_bullet_cabinet',
-    name: { 'zh-TW': '奧特曼分身・算力彈幕機', en: 'Sam Altman Proxy, Token Bullet Cabinet', ja: 'サム・アルトマン分身・トークン弾幕筐体' },
-    title: { 'zh-TW': '高階方案限速器', en: 'Pro-Tier Rate Limiter', ja: 'プロプラン制限機' },
+    name: { 'zh-TW': 'Nux Taku・賽博彈幕亂入王', en: 'Nux Taku, Cyber Danmaku Raider', ja: 'Nux Taku・電脳弾幕の乱入王' },
+    title: { 'zh-TW': '機台鬼火連射', en: 'Arcade Soulfire Volley', ja: '筐体霊火連射' },
     visual: 'arcade_cabinet',
-    spriteKey: 'sam_altman',
+    spriteKey: 'nux',
     baseArchetype: 'neon_drone',
     color: '#8b5cf6',
     coreColor: '#f3e8ff',
     radius: 38,
-    speed: 50,
+    speed: 58,
     phases: midPhases(
       [
         { kind: 'spiral', cooldownSec: 5, telegraphSec: 0.5, count: 6, speed: 180, durationSec: 3.5, dmg: 0.45 },
@@ -658,14 +660,14 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_rhythm_dj',
-    name: { 'zh-TW': '祖克柏・VR 節奏狂人', en: 'Mark Zuckerberg, VR Rhythm Phantom', ja: 'マーク・ザッカーバーグ・VRリズム狂' },
-    title: { 'zh-TW': '無腿虛擬化身', en: 'Legless Avatar Drop', ja: '脚なしアバター重低音' },
+    name: { 'zh-TW': 'SmugAlana・霓虹妖狐 DJ', en: 'SmugAlana, Neon Kitsune DJ', ja: 'SmugAlana・ネオン妖狐DJ' },
+    title: { 'zh-TW': '雙色狐焰節奏衝擊', en: 'Twin-Flame Beat Drop', ja: '双色狐焔ビートドロップ' },
     visual: 'dj_drone',
-    spriteKey: 'mark_zuckerberg',
+    spriteKey: 'alana',
     baseArchetype: 'neon_drone',
     color: '#f59e0b',
     coreColor: '#fff7d6',
-    radius: 34,
+    radius: 36,
     speed: 76,
     phases: midPhases(
       [
@@ -678,15 +680,15 @@ const S2_MID: BossSeed[] = [
   },
   {
     id: 'mb_s2_neon_racer',
-    name: { 'zh-TW': '馬斯克・賽博卡車漂移手', en: 'Elon Musk, Cybertruck Drift Racer', ja: 'イーロン・マスク・サイバートラック走者' },
-    title: { 'zh-TW': '不鏽鋼防彈衝刺', en: 'Bulletproof Steel Overdrive', ja: '防弾ステンレス突進' },
+    name: { 'zh-TW': 'Harambe・賽博重裝暴衝王', en: 'Harambe, Cyber Overdrive Brawler', ja: 'ハランベ・電脳重装突撃王' },
+    title: { 'zh-TW': '霓虹跑道無雙衝鋒', en: 'Unstoppable Arcade Charge', ja: 'ネオン走路の無双突進' },
     visual: 'neon_racer',
-    spriteKey: 'elon_musk',
+    spriteKey: 'harambe',
     baseArchetype: 'shadow_bat',
     color: '#10b981',
     coreColor: '#d1fae5',
-    radius: 34,
-    speed: 110,
+    radius: 38,
+    speed: 108,
     phases: midPhases(
       [
         { kind: 'charge', cooldownSec: 3.4, telegraphSec: 0.7, speed: 680, width: 58, durationSec: 0.6, count: 2 },
@@ -699,15 +701,15 @@ const S2_MID: BossSeed[] = [
 
 const S2_FINAL: BossSeed = {
   id: 'fb_s2_omega_sentinel',
-  name: { 'zh-TW': '黃仁勳・黑皮衣算力暴君', en: 'Jensen Huang, Leather-Jacket Tyrant', ja: 'ジェンスン・フアン・黒革の演算暴君' },
-  title: { 'zh-TW': '千億算力核心防火牆', en: 'Blackwell Compute Firewall', ja: '演算クラスタ中枢暴君' },
+  name: { 'zh-TW': 'ohnePixel・黃金開箱審判官', en: 'ohnePixel, Gold-Gold-Gold Arbiter', ja: 'ohnePixel・黄金開封の審判官' },
+  title: { 'zh-TW': '爪刀金光閃耀的極致收藏家', en: 'Karambit Gold Collector', ja: 'カランビット黄金の収集王' },
   visual: 'sentinel',
-  spriteKey: 'jensen_huang',
+  spriteKey: 'ohnepixel',
   baseArchetype: 'boss_sentinel',
-  color: '#3a9db0',
-  coreColor: '#ecfeff',
-  radius: 54,
-  speed: 86,
+  color: '#f59e0b',
+  coreColor: '#fef9c3',
+  radius: 56,
+  speed: 88,
   phases: [
     {
       untilHpPct: 66,
@@ -723,7 +725,7 @@ const S2_FINAL: BossSeed = {
       untilHpPct: 33,
       speedMul: 1.12,
       damageMul: 1.12,
-      banner: { 'zh-TW': '協定 Ω-2・超頻模式', en: 'Protocol Ω-2 · Overclock', ja: 'プロトコルΩ-2・オーバークロック' },
+      banner: { 'zh-TW': '第二階段・GOLD! GOLD! GOLD!', en: 'Phase II · GOLD! GOLD! GOLD!', ja: '第二段階・GOLD! GOLD! GOLD!' },
       attacks: [
         { kind: 'beam_sweep', cooldownSec: 5.2, telegraphSec: 0.9, width: 40, radius: 640, durationSec: 3, spreadRad: 4.0, count: 2 },
         { kind: 'spiral', cooldownSec: 6, telegraphSec: 0.5, count: 6, speed: 210, durationSec: 4, dmg: 0.45 },
@@ -735,7 +737,7 @@ const S2_FINAL: BossSeed = {
       speedMul: 1.25,
       damageMul: 1.25,
       enrage: true,
-      banner: { 'zh-TW': '協定 Ω-∞・系統崩潰', en: 'Protocol Ω-∞ · System Meltdown', ja: 'プロトコルΩ-∞・システム崩壊' },
+      banner: { 'zh-TW': '終極開箱・藍寶石爪刀亂舞', en: 'Finale · Blue-Gem Karambit Flurry', ja: '終極開封・ブルージェム乱舞' },
       attacks: [
         { kind: 'beam_sweep', cooldownSec: 4.6, telegraphSec: 0.8, width: 44, radius: 680, durationSec: 3.2, spreadRad: 6.28, count: 3 },
         { kind: 'radial_burst', cooldownSec: 2.6, telegraphSec: 0.35, count: 22, speed: 220, dmg: 0.45 },
@@ -754,15 +756,15 @@ const S2_FINAL: BossSeed = {
 const S3_MID: BossSeed[] = [
   {
     id: 'mb_s3_lantern_angler',
-    name: { 'zh-TW': '深海巨蟑・螢光觸鬚怪', en: 'Abyssal Giant Roach, Biolume Scuttler', ja: '深海巨大ゴキブリ・発光触角' },
-    title: { 'zh-TW': '高壓不滅甲殼', en: 'Crush-Proof Carapace', ja: '水圧不滅の甲殻' },
+    name: { 'zh-TW': 'Leaflit・深海螢光妖精', en: 'Leaflit, Biolume Trench Fairy', ja: 'Leaflit・深海発光の妖精' },
+    title: { 'zh-TW': '深海花瓣渦流', en: 'Abyssal Petal Current', ja: '深海花弁の渦潮' },
     visual: 'angler',
-    spriteKey: 'giant_cockroach',
+    spriteKey: 'leaflit',
     baseArchetype: 'abyssal_jelly',
     color: '#0ea5e9',
     coreColor: '#fef9c3',
     radius: 36,
-    speed: 70,
+    speed: 74,
     phases: midPhases(
       [
         { kind: 'pull', cooldownSec: 6.5, telegraphSec: 0.9, radius: 420, durationSec: 1.8, speed: 150 },
@@ -773,15 +775,15 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_coral_crab',
-    name: { 'zh-TW': '阿莫代伊投影・護欄重蟹', en: 'Dario Amodei Proxy, Guardrail Crab', ja: 'ダリオ・アモデイ投影・安全柵の巨蟹' },
-    title: { 'zh-TW': '紅隊測試堡壘', en: 'Red-Team Reef Fortress', ja: 'レッドチーム岩礁要塞' },
+    name: { 'zh-TW': 'Harambe・海溝破浪拳王', en: 'Harambe, Trench Breaker', ja: 'ハランベ・海溝破浪の拳王' },
+    title: { 'zh-TW': '高壓海底地震擊', en: 'Abyssal Tectonic Slam', ja: '深海高圧震地撃' },
     visual: 'coral_crab',
-    spriteKey: 'dario_amodei',
+    spriteKey: 'harambe',
     baseArchetype: 'syntax_slime',
     color: '#f97316',
     coreColor: '#ffedd5',
     radius: 40,
-    speed: 58,
+    speed: 62,
     phases: midPhases(
       [
         { kind: 'slam', cooldownSec: 4.5, telegraphSec: 0.9, radius: 135, dmg: 1.3 },
@@ -792,15 +794,15 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_kraken_sprawl',
-    name: { 'zh-TW': '阿斯蒙・深淵蟑螂召喚師', en: 'Asmongold, Abyssal Roach Summoner', ja: 'アスモンゴールド・深淵ゴキブリ召喚師' },
-    title: { 'zh-TW': '沉沒桌面的怨念巢穴', en: 'Lair of the Sunken Desk', ja: '沈没部屋の呪縛' },
+    name: { 'zh-TW': 'Nux Taku・深淵鬼火召喚師', en: 'Nux Taku, Abyssal Soul Summoner', ja: 'Nux Taku・深淵霊火の召喚師' },
+    title: { 'zh-TW': '水下靈炎結界', en: 'Submerged Soulflame Rite', ja: '深海霊炎の結界' },
     visual: 'kraken',
-    spriteKey: 'asmongold',
+    spriteKey: 'nux',
     baseArchetype: 'abyssal_jelly',
     color: '#7c3aed',
     coreColor: '#ede9fe',
-    radius: 42,
-    speed: 56,
+    radius: 40,
+    speed: 60,
     phases: midPhases(
       [
         { kind: 'beam_sweep', cooldownSec: 7, telegraphSec: 1.0, width: 38, radius: 480, durationSec: 2.6, spreadRad: 2.6 },
@@ -811,14 +813,14 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_voltaic_eel',
-    name: { 'zh-TW': '黃仁勳・液冷高壓超頻影', en: 'Jensen Huang, Liquid-Cooled Overclocker', ja: 'ジェンスン・フアン・液冷高圧オーバークロッカー' },
-    title: { 'zh-TW': '千瓦級深海散熱流', en: 'Megawatt Trench Coolant', ja: 'メガワット深海冷却流' },
+    name: { 'zh-TW': 'Dokibird・深海電漿神槍手', en: 'Dokibird, Abyssal Plasma Gunslinger', ja: 'Dokibird・深海プラズマガンナー' },
+    title: { 'zh-TW': '高速水下雙槍連射', en: 'High-Velocity Trench Volley', ja: '深海高速二丁連射' },
     visual: 'eel',
-    spriteKey: 'jensen_huang',
+    spriteKey: 'dokibird',
     baseArchetype: 'shadow_bat',
     color: '#facc15',
     coreColor: '#fefce8',
-    radius: 32,
+    radius: 36,
     speed: 104,
     phases: midPhases(
       [
@@ -830,15 +832,15 @@ const S3_MID: BossSeed[] = [
   },
   {
     id: 'mb_s3_sunken_mainframe',
-    name: { 'zh-TW': '奧特曼・沉沒資料中心核', en: 'Sam Altman, Sunken Datacenter Core', ja: 'サム・アルトマン・沈没データセンター核' },
-    title: { 'zh-TW': '海底七兆美元機房', en: 'Seven-Trillion Trench Server', ja: '海底七兆ドルサーバー' },
+    name: { 'zh-TW': 'SmugAlana・海溝雙焰審判狐', en: 'SmugAlana, Trench Dual-Flame Kitsune', ja: 'SmugAlana・海溝双焔の妖狐' },
+    title: { 'zh-TW': '冰海與熔岩的狂舞', en: 'Dance of Ice & Magma', ja: '氷海と溶岩の狂舞' },
     visual: 'mainframe',
-    spriteKey: 'sam_altman',
+    spriteKey: 'alana',
     baseArchetype: 'neon_drone',
     color: '#14b8a6',
     coreColor: '#ccfbf1',
-    radius: 44,
-    speed: 48,
+    radius: 42,
+    speed: 58,
     phases: midPhases(
       [
         { kind: 'spiral', cooldownSec: 5.5, telegraphSec: 0.5, count: 6, speed: 175, durationSec: 4, dmg: 0.5 },
@@ -852,10 +854,10 @@ const S3_MID: BossSeed[] = [
 
 const S3_FINAL: BossSeed = {
   id: 'fb_s3_leviathan_core',
-  name: { 'zh-TW': '祖克柏・蜥蜴元宇宙領主', en: 'Mark Zuckerberg, Metaverse Overlord', ja: 'マーク・ザッカーバーグ・メタバース爬虫類領主' },
-  title: { 'zh-TW': '深淵資料海的冷血統治者', en: 'Cold-Blooded Lord of the Data Sea', ja: 'データ深海の冷血支配者' },
+  name: { 'zh-TW': 'CaseOh・深淵海嘯重力霸主', en: 'CaseOh, Abyssal Tidal Colossus', ja: 'CaseOh・深淵津波の重力覇王' },
+  title: { 'zh-TW': '一躍掀起千丈海嘯的重力之王', en: 'Colossus of the Abyssal Tsunami', ja: '千丈の津波を起こす重力王' },
   visual: 'leviathan',
-  spriteKey: 'mark_zuckerberg',
+  spriteKey: 'caseoh',
   baseArchetype: 'boss_leviathan',
   color: '#4d78c4',
   coreColor: '#e0f2fe',
@@ -876,7 +878,7 @@ const S3_FINAL: BossSeed = {
       untilHpPct: 33,
       speedMul: 1.12,
       damageMul: 1.12,
-      banner: { 'zh-TW': '潮汐覺醒・深淵漩渦', en: 'Tidal Awakening · Abyssal Maelstrom', ja: '潮汐覚醒・深淵の渦' },
+      banner: { 'zh-TW': '潮汐覺醒・重力黑洞吸扯', en: 'Tidal Awakening · Gravity Maelstrom', ja: '潮汐覚醒・重力ブラックホール' },
       attacks: [
         { kind: 'spiral', cooldownSec: 6, telegraphSec: 0.5, count: 8, speed: 190, durationSec: 4, dmg: 0.45 },
         { kind: 'pull', cooldownSec: 7.5, telegraphSec: 0.8, radius: 520, durationSec: 2.2, speed: 180 },
@@ -889,7 +891,7 @@ const S3_FINAL: BossSeed = {
       speedMul: 1.25,
       damageMul: 1.25,
       enrage: true,
-      banner: { 'zh-TW': '終焉鯨歌・海溝崩壞', en: 'Final Whalesong · Trench Collapse', ja: '終焉の鯨歌・海溝崩壊' },
+      banner: { 'zh-TW': '終焉重砸・海溝崩壞', en: 'Final Slam · Trench Collapse', ja: '終焉スラム・海溝崩壊' },
       attacks: [
         { kind: 'charge', cooldownSec: 4.2, telegraphSec: 0.8, speed: 640, width: 104, durationSec: 0.9, count: 2, dmg: 1.2 },
         { kind: 'ring_wave', cooldownSec: 4, telegraphSec: 0.6, radius: 620, speed: 260, count: 2 },
@@ -908,15 +910,15 @@ const S3_FINAL: BossSeed = {
 const S4_MID: BossSeed[] = [
   {
     id: 'mb_s4_moon_rabbit_mech',
-    name: { 'zh-TW': '阿斯蒙・月面生鏽機甲', en: 'Asmongold, Lunar Scrap Mech', ja: 'アスモンゴールド・月面廃材メカ' },
-    title: { 'zh-TW': '低重力評論重錘', en: 'Low-Gravity Hot-Take Hammer', ja: '低重力ツッコミ重槌' },
+    name: { 'zh-TW': 'Neuro-sama・月面軌道 AI 艦長', en: 'Neuro-sama, Lunar Orbit AI', ja: 'Neuro-sama・月面軌道AI艦長' },
+    title: { 'zh-TW': '低重力神經網絡過載', en: 'Low-Gravity Neural Overload', ja: '低重力ニューラル過負荷' },
     visual: 'rabbit_mech',
-    spriteKey: 'asmongold',
+    spriteKey: 'nero',
     baseArchetype: 'clockwork_knight',
-    color: '#e5e7eb',
-    coreColor: '#fda4af',
+    color: '#38bdf8',
+    coreColor: '#e0f2fe',
     radius: 36,
-    speed: 78,
+    speed: 80,
     phases: midPhases(
       [
         { kind: 'slam', cooldownSec: 4, telegraphSec: 1.0, radius: 140, dmg: 1.3 },
@@ -927,15 +929,15 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_meteor_harvester',
-    name: { 'zh-TW': '黃仁勳・軌道晶圓收割機', en: 'Jensen Huang, Orbital Wafer Harvester', ja: 'ジェンスン・フアン・軌道ウェハー刈り手' },
-    title: { 'zh-TW': '滿天飛舞的算力晶片', en: 'Rain of Silicon Dies', ja: '降り注ぐシリコン隕石' },
+    name: { 'zh-TW': 'Dokibird・星際通緝犯獵手', en: 'Dokibird, Starlight Outlaw Hunter', ja: 'Dokibird・星際賞金ハンター' },
+    title: { 'zh-TW': '月面零重力彈雨', en: 'Zero-G Bullet Rain', ja: '無重力弾雨' },
     visual: 'meteor_harvester',
-    spriteKey: 'jensen_huang',
+    spriteKey: 'dokibird',
     baseArchetype: 'lunar_golem',
-    color: '#f97316',
-    coreColor: '#fff7ed',
+    color: '#facc15',
+    coreColor: '#fffbeb',
     radius: 38,
-    speed: 62,
+    speed: 74,
     phases: midPhases(
       [
         { kind: 'meteor_zones', cooldownSec: 4.5, telegraphSec: 1.2, count: 6, radius: 85, dmg: 1.1 },
@@ -946,15 +948,15 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_drift_satellite',
-    name: { 'zh-TW': '祖克柏・軌道社群衛星陣', en: 'Mark Zuckerberg, Orbital Social Array', ja: 'マーク・ザッカーバーグ・軌道SNS衛星陣' },
-    title: { 'zh-TW': '全軌道精準廣告雷射', en: 'Targeted Ad Spotlight', ja: '軌道ターゲティング集光' },
+    name: { 'zh-TW': 'Leaflit・銀月花冠妖精', en: 'Leaflit, Silver-Moon Fairy', ja: 'Leaflit・銀月花冠の妖精' },
+    title: { 'zh-TW': '星塵花瓣軌道陣', en: 'Stardust Petal Array', ja: '星屑花弁の軌道陣' },
     visual: 'satellite',
-    spriteKey: 'mark_zuckerberg',
+    spriteKey: 'leaflit',
     baseArchetype: 'neon_drone',
-    color: '#a5b4fc',
-    coreColor: '#eef2ff',
-    radius: 34,
-    speed: 66,
+    color: '#34d399',
+    coreColor: '#ecfdf5',
+    radius: 36,
+    speed: 72,
     phases: midPhases(
       [
         { kind: 'beam_sweep', cooldownSec: 6, telegraphSec: 1.0, width: 32, radius: 560, durationSec: 3, spreadRad: 3.4, count: 2 },
@@ -965,14 +967,14 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_regolith_phantom',
-    name: { 'zh-TW': '阿莫代伊・月塵對齊幽影', en: 'Dario Amodei, Regolith Alignment Shade', ja: 'ダリオ・アモデイ・月塵アライメント影' },
-    title: { 'zh-TW': '靜海安全邊界', en: 'Boundary of the Tranquil Sea', ja: '静かの海の安全境界' },
+    name: { 'zh-TW': 'Nux Taku・月背混沌幽影', en: 'Nux Taku, Dark-Side Chaos Shade', ja: 'Nux Taku・月裏の混沌幽影' },
+    title: { 'zh-TW': '靜海鬼火瞬移術', en: 'Blink of the Tranquil Sea', ja: '静かの海の霊火瞬移' },
     visual: 'regolith_phantom',
-    spriteKey: 'dario_amodei',
+    spriteKey: 'nux',
     baseArchetype: 'void_seraph',
-    color: '#94a3b8',
-    coreColor: '#f8fafc',
-    radius: 34,
+    color: '#22d3ee',
+    coreColor: '#f0f9ff',
+    radius: 36,
     speed: 88,
     phases: midPhases(
       [
@@ -984,15 +986,15 @@ const S4_MID: BossSeed[] = [
   },
   {
     id: 'mb_s4_silver_ring_colossus',
-    name: { 'zh-TW': '奧特曼・銀環星門巨像', en: 'Sam Altman, Silver Stargate Colossus', ja: 'サム・アルトマン・銀環スターゲート巨像' },
-    title: { 'zh-TW': '軌道方舟資金庫', en: 'Warden of the Stargate Ark', ja: 'スターゲート方舟の守衛' },
+    name: { 'zh-TW': 'Harambe・月環巨靈拳神', en: 'Harambe, Lunar-Ring Colossus', ja: 'ハランベ・月環の巨霊拳神' },
+    title: { 'zh-TW': '銀月方舟守護拳', en: 'Guardian Fist of the Lunar Ark', ja: '銀月方舟の守護拳' },
     visual: 'ring_colossus',
-    spriteKey: 'sam_altman',
+    spriteKey: 'harambe',
     baseArchetype: 'lunar_golem',
-    color: '#8a8aa3',
-    coreColor: '#f4f1ff',
-    radius: 46,
-    speed: 50,
+    color: '#f59e0b',
+    coreColor: '#fef3c7',
+    radius: 44,
+    speed: 58,
     phases: midPhases(
       [
         { kind: 'ring_wave', cooldownSec: 4, telegraphSec: 0.7, radius: 500, speed: 230, count: 2 },
@@ -1006,14 +1008,14 @@ const S4_MID: BossSeed[] = [
 
 const S4_FINAL: BossSeed = {
   id: 'fb_s4_selene_eclipse',
-  name: { 'zh-TW': '馬斯克・星艦火星統帥', en: 'Elon Musk, Starship Marshal', ja: 'イーロン・マスク・スターシップ火星統帥' },
-  title: { 'zh-TW': '銀月軌道星艦總指揮', en: 'Supreme Commander of Mars Orbit', ja: '銀月軌道スターシップ総司令' },
+  name: { 'zh-TW': 'ohnePixel・星海暗金收藏王', en: 'ohnePixel, Astral Blue-Gem King', ja: 'ohnePixel・星海ブルージェム王' },
+  title: { 'zh-TW': '軌道傳說級造型審判官', en: 'Orbital Factory-New Arbiter', ja: '軌道ファクトリーニュー審判官' },
   visual: 'eclipse',
-  spriteKey: 'elon_musk',
+  spriteKey: 'ohnepixel',
   baseArchetype: 'boss_eclipse',
-  color: '#9a6cc8',
-  coreColor: '#faf5ff',
-  radius: 54,
+  color: '#fbbf24',
+  coreColor: '#fef9c3',
+  radius: 56,
   speed: 90,
   phases: [
     {
@@ -1030,7 +1032,7 @@ const S4_FINAL: BossSeed = {
       untilHpPct: 33,
       speedMul: 1.12,
       damageMul: 1.12,
-      banner: { 'zh-TW': '半影・月相反轉', en: 'Penumbra · Phase Inversion', ja: '半影・月相反転' },
+      banner: { 'zh-TW': '第二階段・STILL NO KNIFE?!', en: 'Phase II · STILL NO KNIFE?!', ja: '第二段階・STILL NO KNIFE?!' },
       attacks: [
         { kind: 'beam_sweep', cooldownSec: 5.5, telegraphSec: 1.0, width: 40, radius: 640, durationSec: 3.2, spreadRad: 6.28, count: 2 },
         { kind: 'spiral', cooldownSec: 6, telegraphSec: 0.5, count: 6, speed: 200, durationSec: 4, dmg: 0.45 },
@@ -1043,7 +1045,7 @@ const S4_FINAL: BossSeed = {
       speedMul: 1.25,
       damageMul: 1.25,
       enrage: true,
-      banner: { 'zh-TW': '皆既月蝕・銀月墜落', en: 'Total Eclipse · Moonfall', ja: '皆既月蝕・月墜' },
+      banner: { 'zh-TW': '終焉開箱・VAS?! 傳說降臨！', en: 'Finale · VAS?! Legendary Drop!', ja: '終焉開封・VAS?! 伝説降臨！' },
       attacks: [
         { kind: 'meteor_zones', cooldownSec: 3.6, telegraphSec: 1.0, count: 10, radius: 95, dmg: 1.1 },
         { kind: 'ring_wave', cooldownSec: 4, telegraphSec: 0.6, radius: 640, speed: 270, count: 2 },
@@ -1062,15 +1064,15 @@ const S4_FINAL: BossSeed = {
 const S5_MID: BossSeed[] = [
   {
     id: 'mb_s5_twin_arbiter',
-    name: { 'zh-TW': '阿莫代伊・憲法雙生仲裁官', en: 'Dario Amodei, Constitutional Arbiter Proxy', ja: 'ダリオ・アモデイ・憲法双生仲裁官' },
-    title: { 'zh-TW': '萬神殿第一對齊審', en: 'First Alignment Hearing', ja: '万神殿の第一整合審' },
+    name: { 'zh-TW': 'SmugAlana・神座九尾妖狐', en: 'SmugAlana, Throne Kitsune Empress', ja: 'SmugAlana・神座の九尾妖狐' },
+    title: { 'zh-TW': '王座雙焰神火舞', en: 'Empress of Twin Flames', ja: '王座双焔の神火舞' },
     visual: 'arbiter',
-    spriteKey: 'dario_amodei',
+    spriteKey: 'alana',
     baseArchetype: 'clockwork_knight',
-    color: '#e2b553',
-    coreColor: '#fffbeb',
-    radius: 36,
-    speed: 80,
+    color: '#fb923c',
+    coreColor: '#fff7ed',
+    radius: 38,
+    speed: 82,
     phases: midPhases(
       [
         { kind: 'aimed_fan', cooldownSec: 2.8, telegraphSec: 0.35, count: 5, speed: 310, spreadRad: 0.6, dmg: 0.6 },
@@ -1081,15 +1083,15 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_scale_of_verdict',
-    name: { 'zh-TW': '黃仁勳・市值裁決天秤', en: 'Jensen Huang, Market-Cap Scales', ja: 'ジェンスン・フアン・時価総額の天秤' },
-    title: { 'zh-TW': '三兆美元的砝碼', en: 'Weight of Three Trillion', ja: '三兆ドルの分銅' },
+    name: { 'zh-TW': 'Neuro-sama・神域覺醒超智體', en: 'Neuro-sama, Ascended AI Sovereign', ja: 'Neuro-sama・神域覚醒AI' },
+    title: { 'zh-TW': '零過濾器完全解放', en: 'Filter Disabled · Full Override', ja: 'フィルター解除・完全解放' },
     visual: 'scales',
-    spriteKey: 'jensen_huang',
+    spriteKey: 'nero',
     baseArchetype: 'lunar_golem',
-    color: '#c9a14a',
-    coreColor: '#fef3c7',
+    color: '#38bdf8',
+    coreColor: '#e0f2fe',
     radius: 40,
-    speed: 56,
+    speed: 66,
     phases: midPhases(
       [
         { kind: 'slam', cooldownSec: 3.8, telegraphSec: 1.0, radius: 150, dmg: 1.3, count: 2 },
@@ -1100,15 +1102,15 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_seraphic_archangel',
-    name: { 'zh-TW': '馬斯克・X 熾翼先鋒官', en: 'Elon Musk, X-Winged Seraph', ja: 'イーロン・マスク・X熾翼の大天使' },
-    title: { 'zh-TW': '藍勾勾聖焰之劍', en: 'Blade of the Verified Flame', ja: '認証バッジの聖焔剣' },
+    name: { 'zh-TW': 'Dokibird・黃金翼熾天使槍姬', en: 'Dokibird, Golden-Wing Gunslinger', ja: 'Dokibird・黄金翼の銃姫' },
+    title: { 'zh-TW': '神座狙擊雙龍銃', en: 'Twin Dragon Sidearms', ja: '神座狙撃の双龍銃' },
     visual: 'archangel',
-    spriteKey: 'elon_musk',
+    spriteKey: 'dokibird',
     baseArchetype: 'void_seraph',
-    color: '#fb923c',
-    coreColor: '#fff7ed',
+    color: '#facc15',
+    coreColor: '#fef9c3',
     radius: 38,
-    speed: 84,
+    speed: 86,
     phases: midPhases(
       [
         { kind: 'beam_sweep', cooldownSec: 6, telegraphSec: 1.0, width: 40, radius: 580, durationSec: 2.8, spreadRad: 3.0 },
@@ -1119,14 +1121,14 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_constellation_hunter',
-    name: { 'zh-TW': '祖克柏・開源羊駝獵手', en: 'Mark Zuckerberg, Open-Weights Hunter', ja: 'マーク・ザッカーバーグ・開放重み狩人' },
-    title: { 'zh-TW': '社群星圖獵弓', en: 'Bow of the Social Graph', ja: 'ソーシャルグラフの狩弓' },
+    name: { 'zh-TW': 'Leaflit・萬花星穹妖精王', en: 'Leaflit, Astral Blossom Queen', ja: 'Leaflit・万花星穹の妖精王' },
+    title: { 'zh-TW': '星穹花刃連環陣', en: 'Celestial Blossom Tempest', ja: '星穹花刃の連環嵐' },
     visual: 'hunter',
-    spriteKey: 'mark_zuckerberg',
+    spriteKey: 'leaflit',
     baseArchetype: 'void_seraph',
-    color: '#60a5fa',
-    coreColor: '#eff6ff',
-    radius: 34,
+    color: '#34d399',
+    coreColor: '#d1fae5',
+    radius: 36,
     speed: 96,
     phases: midPhases(
       [
@@ -1138,15 +1140,15 @@ const S5_MID: BossSeed[] = [
   },
   {
     id: 'mb_s5_oracle_eye',
-    name: { 'zh-TW': '阿斯蒙・全知直播神諭眼', en: 'Asmongold, All-Seeing Chat Oracle', ja: 'アスモンゴールド・全知チャット神託眼' },
-    title: { 'zh-TW': '十萬觀眾同步凝視', en: 'Gaze of 100k Live Viewers', ja: '十万視聴者の凝視' },
+    name: { 'zh-TW': 'Nux Taku・萬神殿混沌大賢者', en: 'Nux Taku, Pantheon Chaos Archmage', ja: 'Nux Taku・万神殿の混沌大賢者' },
+    title: { 'zh-TW': '靈火亂世大審判', en: 'Grand Verdict of Chaos Flame', ja: '霊火乱世の大審判' },
     visual: 'oracle_eye',
-    spriteKey: 'asmongold',
+    spriteKey: 'nux',
     baseArchetype: 'glitch_wisp',
-    color: '#f7dfa4',
+    color: '#22d3ee',
     coreColor: '#ffffff',
     radius: 42,
-    speed: 46,
+    speed: 58,
     phases: midPhases(
       [
         { kind: 'beam_sweep', cooldownSec: 5, telegraphSec: 1.0, width: 42, radius: 620, durationSec: 3.2, spreadRad: 6.28, count: 2 },
@@ -1160,15 +1162,15 @@ const S5_MID: BossSeed[] = [
 
 const S5_FINAL: BossSeed = {
   id: 'fb_s5_paradigm_sovereign',
-  name: { 'zh-TW': '奧特曼・創世繩結執政官', en: 'Sam Altman, Open Knot Archon', ja: 'サム・アルトマン・創世ノット執政官' },
-  title: { 'zh-TW': '萬神殿 AGI 最終審判', en: 'Archon of the AGI Verdict', ja: '万神殿AGI最終審判' },
+  name: { 'zh-TW': 'CaseOh・萬神殿吞星巨皇', en: 'CaseOh, Pantheon Star-Eater Emperor', ja: 'CaseOh・万神殿の呑星巨皇' },
+  title: { 'zh-TW': '萬神殿神座的絕對質量霸王', en: 'Emperor of Absolute Mass', ja: '神座を揺るがす絶対質量覇王' },
   visual: 'sovereign',
-  spriteKey: 'sam_altman',
+  spriteKey: 'caseoh',
   baseArchetype: 'boss_sovereign',
-  color: '#d4a03c',
-  coreColor: '#ffffff',
-  radius: 58,
-  speed: 94,
+  color: '#3b82f6',
+  coreColor: '#fef08a',
+  radius: 60,
+  speed: 92,
   phases: [
     {
       untilHpPct: 66,
@@ -1184,7 +1186,7 @@ const S5_FINAL: BossSeed = {
       untilHpPct: 33,
       speedMul: 1.12,
       damageMul: 1.12,
-      banner: { 'zh-TW': '神權顯現・審判之環', en: 'Divine Right · Rings of Judgment', ja: '神権顕現・審判の環' },
+      banner: { 'zh-TW': '神座震盪・行星級震地波', en: 'Throne Quake · Planetary Slam', ja: '神座震盪・惑星級震地波' },
       attacks: [
         { kind: 'beam_sweep', cooldownSec: 5, telegraphSec: 0.9, width: 44, radius: 680, durationSec: 3.2, spreadRad: 6.28, count: 3 },
         { kind: 'meteor_zones', cooldownSec: 5, telegraphSec: 1.1, count: 8, radius: 95 },
@@ -1197,7 +1199,7 @@ const S5_FINAL: BossSeed = {
       speedMul: 1.28,
       damageMul: 1.28,
       enrage: true,
-      banner: { 'zh-TW': '終審・萬神歸一', en: 'Final Verdict · All Gods Become One', ja: '終審・万神帰一' },
+      banner: { 'zh-TW': '終極重壓・全場禁言審判', en: 'Final Crush · Permaban Verdict', ja: '終極重圧・永久BAN審判' },
       attacks: [
         { kind: 'spiral', cooldownSec: 4.5, telegraphSec: 0.45, count: 8, speed: 220, durationSec: 4, dmg: 0.45 },
         { kind: 'ring_wave', cooldownSec: 3.4, telegraphSec: 0.6, radius: 680, speed: 280, count: 3 },
@@ -1210,20 +1212,20 @@ const S5_FINAL: BossSeed = {
 };
 
 // ---------------------------------------------------------------------------
-// Stage 6 — Astral Rift
+// Stage 6 — Astral Rift (ULTIMATE FINAL BOSS: xQc · The Juicer!)
 // ---------------------------------------------------------------------------
 
 const S6_MID: BossSeed[] = [
   {
     id: 'mb_s6_rift_walker',
-    name: { 'zh-TW': '馬斯克・超維星艦行者', en: 'Elon Musk, Rift-Warp Starship Walker', ja: 'イーロン・マスク・裂隙ワープ行者' },
-    title: { 'zh-TW': '跨維度火箭推演者', en: 'Trans-Dimensional Booster', ja: '次元越境ブースター' },
+    name: { 'zh-TW': 'Nux Taku・裂隙混沌大魔導', en: 'Nux Taku, Rift Chaos Archmage', ja: 'Nux Taku・裂隙の混沌大魔導' },
+    title: { 'zh-TW': '跨維度靈火亂舞者', en: 'Trans-Dimensional Soulflame', ja: '次元越境の霊火術士' },
     visual: 'rift_walker',
-    spriteKey: 'elon_musk',
+    spriteKey: 'nux',
     baseArchetype: 'void_seraph',
-    color: '#a78bfa',
-    coreColor: '#f5f3ff',
-    radius: 34,
+    color: '#22d3ee',
+    coreColor: '#f0f9ff',
+    radius: 36,
     speed: 92,
     phases: midPhases(
       [
@@ -1235,15 +1237,15 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_nebula_devourer',
-    name: { 'zh-TW': '虛空巨蟑皇・星雲吞噬者', en: 'Void Giant Roach, Nebula Devourer', ja: '虚空巨大ゴキブリ・星雲喰らい' },
-    title: { 'zh-TW': '連黑洞也殺不死', en: 'Survives Even the Singularity', ja: '特異点すら生き延びる甲殻' },
+    name: { 'zh-TW': 'Harambe・星雲永恆拳皇', en: 'Harambe, Nebula Eternal King', ja: 'ハランベ・星雲の永遠拳皇' },
+    title: { 'zh-TW': '粉碎奇點的永恆鐵拳', en: 'Eternal Fist of the Singularity', ja: '特異点を砕く永遠の鉄拳' },
     visual: 'devourer',
-    spriteKey: 'giant_cockroach',
+    spriteKey: 'harambe',
     baseArchetype: 'abyssal_jelly',
-    color: '#c026d3',
-    coreColor: '#fae8ff',
-    radius: 42,
-    speed: 58,
+    color: '#f59e0b',
+    coreColor: '#fef3c7',
+    radius: 44,
+    speed: 64,
     phases: midPhases(
       [
         { kind: 'pull', cooldownSec: 5.5, telegraphSec: 0.8, radius: 500, durationSec: 2, speed: 170 },
@@ -1254,15 +1256,15 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_chrono_fracture',
-    name: { 'zh-TW': '黃仁勳・超頻時鐘崩解者', en: 'Jensen Huang, Clock-Speed Fracture', ja: 'ジェンスン・フアン・時間周波数崩壊者' },
-    title: { 'zh-TW': '摩爾定律已死之鐘', en: 'Hands Beyond Moore’s Law', ja: 'ムーアの法則を超える針' },
+    name: { 'zh-TW': 'SmugAlana・星界雙火狐神', en: 'SmugAlana, Astral Twin-Fire Deity', ja: 'SmugAlana・星界双火の狐神' },
+    title: { 'zh-TW': '冰焰交織的裂隙舞者', en: 'Dancer of Rift Frost & Flame', ja: '氷焔交錯の裂隙舞姫' },
     visual: 'chrono_clock',
-    spriteKey: 'jensen_huang',
+    spriteKey: 'alana',
     baseArchetype: 'lunar_golem',
-    color: '#38bdf8',
-    coreColor: '#f0f9ff',
+    color: '#fb923c',
+    coreColor: '#fff7ed',
     radius: 40,
-    speed: 52,
+    speed: 64,
     phases: midPhases(
       [
         { kind: 'spiral', cooldownSec: 4.8, telegraphSec: 0.5, count: 8, speed: 190, durationSec: 4, dmg: 0.45 },
@@ -1273,15 +1275,15 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_antimatter_binary',
-    name: { 'zh-TW': '祖克柏・正反元宇宙雙子星', en: 'Mark Zuckerberg, Antimatter Metaverse Binary', ja: 'マーク・ザッカーバーグ・反物質メタバース連星' },
-    title: { 'zh-TW': '虛實湮滅雙星', en: 'Twin Worlds of Annihilation', ja: '虚実対消滅の双星' },
+    name: { 'zh-TW': 'Dokibird・裂隙雙槍傳說', en: 'Dokibird, Rift Legend Gunslinger', ja: 'Dokibird・裂隙二丁拳銃の伝説' },
+    title: { 'zh-TW': '反物質子彈風暴', en: 'Antimatter Bullet Storm', ja: '反物質バレットストーム' },
     visual: 'binary_star',
-    spriteKey: 'mark_zuckerberg',
+    spriteKey: 'dokibird',
     baseArchetype: 'glitch_wisp',
-    color: '#f43f5e',
-    coreColor: '#e0f2fe',
+    color: '#facc15',
+    coreColor: '#fef9c3',
     radius: 38,
-    speed: 74,
+    speed: 80,
     phases: midPhases(
       [
         { kind: 'radial_burst', cooldownSec: 3, telegraphSec: 0.4, count: 18, speed: 200, dmg: 0.45 },
@@ -1292,15 +1294,15 @@ const S6_MID: BossSeed[] = [
   },
   {
     id: 'mb_s6_void_warden',
-    name: { 'zh-TW': '奧特曼・裂隙典獄執政官', en: 'Sam Altman, Rift Warden Archon', ja: 'サム・アルトマン・裂隙監守執政官' },
-    title: { 'zh-TW': '通用奇點封印者', en: 'Keeper of the AGI Seal', ja: 'AGI裂隙の封印者' },
+    name: { 'zh-TW': 'Neuro-sama・終焉裂隙超智魔女', en: 'Neuro-sama, Rift Singularity AI', ja: 'Neuro-sama・終焉裂隙の超智AI' },
+    title: { 'zh-TW': '統御裂隙的 AI 守護者', en: 'AI Guardian Before the Juicer', ja: '最終決戦前のAI守護者' },
     visual: 'warden',
-    spriteKey: 'sam_altman',
+    spriteKey: 'nero',
     baseArchetype: 'miniboss_warden',
-    color: '#c98a2e',
-    coreColor: '#fef3c7',
-    radius: 46,
-    speed: 70,
+    color: '#38bdf8',
+    coreColor: '#e0f2fe',
+    radius: 44,
+    speed: 74,
     phases: midPhases(
       [
         { kind: 'charge', cooldownSec: 4.2, telegraphSec: 0.8, speed: 600, width: 80, durationSec: 0.8, dmg: 1.2 },
@@ -1315,61 +1317,61 @@ const S6_MID: BossSeed[] = [
 
 const S6_FINAL: BossSeed = {
   id: 'fb_s6_singularity',
-  name: { 'zh-TW': '阿莫代伊・憲法奇點裁決者', en: 'Dario Amodei, Constitutional Arbiter', ja: 'ダリオ・アモデイ・憲法特異点の裁決者' },
-  title: { 'zh-TW': '萬物歸零的終極對齊裁決', en: 'Ultimate Arbiter of Point Zero', ja: '万物を零へ整列させる裁決者' },
+  name: { 'zh-TW': 'xQc・究極實況大魔王 (The Juicer)', en: 'xQc · The Juicer (Ultimate Final Boss)', ja: 'xQc・究極配信大魔王 (The Juicer)' },
+  title: { 'zh-TW': '語速破表的星界終極混沌統治者', en: 'Hyper-Speed Sovereign of the Astral Rift', ja: '超高速トークの星界終極支配者' },
   visual: 'singularity',
-  spriteKey: 'dario_amodei',
+  spriteKey: 'xqc',
   baseArchetype: 'boss_sovereign',
-  color: '#7c3aed',
-  coreColor: '#ffffff',
-  radius: 62,
-  speed: 90,
+  color: '#8b5cf6',
+  coreColor: '#38bdf8',
+  radius: 64,
+  speed: 98,
   phases: [
     {
       untilHpPct: 75,
       speedMul: 1.0,
       damageMul: 1.0,
       attacks: [
-        { kind: 'pull', cooldownSec: 7, telegraphSec: 0.8, radius: 560, durationSec: 2, speed: 170 },
-        { kind: 'radial_burst', cooldownSec: 3, telegraphSec: 0.4, count: 18, speed: 210, dmg: 0.5 },
-        { kind: 'teleport', cooldownSec: 7, telegraphSec: 0.6, radius: 300 },
+        { kind: 'charge', cooldownSec: 5.2, telegraphSec: 0.75, speed: 680, width: 92, durationSec: 0.75, dmg: 1.15 },
+        { kind: 'radial_burst', cooldownSec: 2.9, telegraphSec: 0.4, count: 18, speed: 220, dmg: 0.5 },
+        { kind: 'teleport', cooldownSec: 6.5, telegraphSec: 0.55, radius: 300 },
       ],
     },
     {
       untilHpPct: 50,
-      speedMul: 1.1,
-      damageMul: 1.1,
-      banner: { 'zh-TW': '事件視界・光也無法逃脫', en: 'Event Horizon · Not Even Light Escapes', ja: '事象の地平線・光さえ逃れられぬ' },
+      speedMul: 1.12,
+      damageMul: 1.12,
+      banner: { 'zh-TW': 'CHAT?! 這什麼鬼東西！全場超頻！', en: 'CHAT?! WHAT IS THIS?! · Hyper Overclock', ja: 'CHAT?! 何だこれは！超高速オーバークロック！' },
       attacks: [
-        { kind: 'spiral', cooldownSec: 5, telegraphSec: 0.5, count: 8, speed: 200, durationSec: 4, dmg: 0.45 },
-        { kind: 'beam_sweep', cooldownSec: 5.5, telegraphSec: 0.9, width: 42, radius: 680, durationSec: 3.2, spreadRad: 6.28, count: 2 },
-        { kind: 'pull', cooldownSec: 6.5, telegraphSec: 0.8, radius: 600, durationSec: 2.2, speed: 190 },
+        { kind: 'spiral', cooldownSec: 4.8, telegraphSec: 0.45, count: 8, speed: 215, durationSec: 4, dmg: 0.45 },
+        { kind: 'beam_sweep', cooldownSec: 5.4, telegraphSec: 0.85, width: 42, radius: 680, durationSec: 3.2, spreadRad: 6.28, count: 2 },
+        { kind: 'pull', cooldownSec: 6.5, telegraphSec: 0.75, radius: 600, durationSec: 2.2, speed: 195 },
       ],
       summon: { enemyId: 'void_seraph', count: 4, everySec: 15 },
     },
     {
       untilHpPct: 25,
-      speedMul: 1.2,
-      damageMul: 1.2,
-      banner: { 'zh-TW': '潮汐撕裂・星辰坍縮', en: 'Spaghettification · Stellar Collapse', ja: '潮汐破壊・星々の崩落' },
+      speedMul: 1.24,
+      damageMul: 1.24,
+      banner: { 'zh-TW': 'GO AGANE!! 爆能電光重砸！', en: 'GO AGANE!! · Juicer Lightning Slam', ja: 'GO AGANE!! 爆能雷光スラム！' },
       attacks: [
-        { kind: 'meteor_zones', cooldownSec: 4, telegraphSec: 1.0, count: 10, radius: 95, dmg: 1.1 },
-        { kind: 'ring_wave', cooldownSec: 3.6, telegraphSec: 0.6, radius: 680, speed: 280, count: 3 },
-        { kind: 'charge', cooldownSec: 5, telegraphSec: 0.8, speed: 700, width: 96, durationSec: 0.8, count: 2, dmg: 1.2 },
+        { kind: 'meteor_zones', cooldownSec: 3.8, telegraphSec: 0.95, count: 10, radius: 95, dmg: 1.15 },
+        { kind: 'ring_wave', cooldownSec: 3.4, telegraphSec: 0.55, radius: 680, speed: 290, count: 3 },
+        { kind: 'charge', cooldownSec: 4.6, telegraphSec: 0.7, speed: 740, width: 98, durationSec: 0.78, count: 2, dmg: 1.25 },
       ],
       summon: { enemyId: 'lunar_golem', count: 3, everySec: 18 },
     },
     {
       untilHpPct: 0,
-      speedMul: 1.32,
-      damageMul: 1.32,
+      speedMul: 1.38,
+      damageMul: 1.35,
       enrage: true,
-      banner: { 'zh-TW': '零點・宇宙重啟', en: 'Point Zero · Universe Reboot', ja: '零点・宇宙再起動' },
+      banner: { 'zh-TW': 'FINAL JUICE · 全宇宙超高速崩壞!!', en: 'FINAL JUICE · Hyper-Speed Rift Collapse!!', ja: 'FINAL JUICE・全宇宙超高速崩壊!!' },
       attacks: [
-        { kind: 'spiral', cooldownSec: 3.8, telegraphSec: 0.4, count: 10, speed: 230, durationSec: 4, dmg: 0.45 },
-        { kind: 'beam_sweep', cooldownSec: 4.8, telegraphSec: 0.8, width: 46, radius: 720, durationSec: 3.4, spreadRad: 6.28, count: 3 },
-        { kind: 'radial_burst', cooldownSec: 2.4, telegraphSec: 0.3, count: 24, speed: 230, dmg: 0.45 },
-        { kind: 'pull', cooldownSec: 6, telegraphSec: 0.7, radius: 640, durationSec: 2.4, speed: 210 },
+        { kind: 'spiral', cooldownSec: 3.6, telegraphSec: 0.4, count: 10, speed: 240, durationSec: 4, dmg: 0.45 },
+        { kind: 'beam_sweep', cooldownSec: 4.6, telegraphSec: 0.75, width: 46, radius: 720, durationSec: 3.4, spreadRad: 6.28, count: 3 },
+        { kind: 'radial_burst', cooldownSec: 2.3, telegraphSec: 0.3, count: 24, speed: 235, dmg: 0.45 },
+        { kind: 'slam', cooldownSec: 5.2, telegraphSec: 0.85, radius: 190, dmg: 1.35 },
       ],
       summon: { enemyId: 'void_seraph', count: 4, everySec: 14 },
     },

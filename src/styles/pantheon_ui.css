@@ -2843,23 +2843,120 @@ input[type='range']::-moz-range-thumb {
   to { transform: translateX(-50%) translateY(-3px); }
 }
 
-/* ---- HUD Bottom-Center [SPACE] Ultimate Ability Dock ---- */
-.hud-controls-hint {
-  bottom: 122px; /* Clears both .hud-ult-dock and .hud-shrine-prompt cleanly on 1280x800 */
-}
-.hud-ult-dock {
-  --ult-color: var(--brass-400);
-  --ult-accent: var(--brass-200);
-  pointer-events: auto;
+/* ---- HUD Bottom-Center [F] Dash + [SPACE] Ultimate Ability Dock Row ---- */
+.hud-bottom-abilities {
+  pointer-events: none;
   position: absolute;
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
   display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  z-index: 6;
+}
+
+.hud-dash-dock {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 112px;
+  padding: 7px 11px;
+  border-radius: 0;
+  clip-path: var(--chamfer-12);
+  background: var(--velvet-surface);
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(56, 189, 248, 0.55),
+    inset 0 0 0 3px rgba(7, 4, 11, 0.82),
+    var(--drop);
+  color: #e0f2fe;
+  cursor: pointer;
+  transition: transform var(--transition-fast), filter var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hud-dash-dock--ready {
+  box-shadow:
+    inset 0 0 0 1.5px #7dd3fc,
+    inset 0 0 0 3px rgba(7, 4, 11, 0.78),
+    0 0 16px rgba(56, 189, 248, 0.38),
+    var(--drop);
+}
+
+.hud-dash-dock--ready:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+
+.hud-dash-dock--cooling {
+  cursor: default;
+  opacity: 0.78;
+}
+
+.hud-dash-dock__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-dash-dock__key {
+  padding: 2px 6px;
+  background: linear-gradient(180deg, #e0f2fe 0%, #38bdf8 100%);
+  color: #082032;
+  font-family: var(--font-engraved);
+  font-size: 0.64rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.hud-dash-dock__label {
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #bae6fd;
+}
+
+.hud-dash-dock__status {
+  margin-left: auto;
+  font-family: var(--font-engraved);
+  font-size: 0.72rem;
+  font-weight: 900;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: #fde68a;
+}
+
+.hud-dash-dock__track {
+  width: 100%;
+  height: 7px;
+  background: linear-gradient(180deg, #05030a, #0e172a);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+  overflow: hidden;
+}
+
+.hud-dash-dock__fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #bae6fd);
+}
+
+.hud-controls-hint {
+  bottom: 122px; /* Clears both .hud-bottom-abilities and .hud-shrine-prompt cleanly on 1280x800 */
+}
+.hud-ult-dock {
+  --ult-color: var(--brass-400);
+  --ult-accent: var(--brass-200);
+  pointer-events: auto;
+  position: relative;
+  display: flex;
   align-items: center;
   gap: 11px;
-  min-width: 280px;
-  max-width: min(360px, calc(100vw - 24px));
+  min-width: 248px;
+  max-width: min(330px, calc(100vw - 144px));
   padding: 7px 14px 7px 8px;
   border-radius: 0;
   clip-path: var(--chamfer-12);
@@ -2888,11 +2985,11 @@ input[type='range']::-moz-range-thumb {
   animation: ultReadyPulse 1.6s ease-in-out infinite alternate;
 }
 .hud-ult-dock--ready:hover {
-  transform: translateX(-50%) translateY(-2px);
+  transform: translateY(-2px);
   filter: brightness(1.12);
 }
 .hud-ult-dock--ready:active {
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
 }
 @keyframes ultReadyPulse {
   from {
@@ -3288,8 +3385,8 @@ input[type='range']::-moz-range-thumb {
   position: absolute;
   left: -10vw;
   right: -10vw;
-  bottom: clamp(22px, 6.5vh, 72px);
-  height: clamp(138px, 21vh, 214px);
+  bottom: clamp(18px, 5.5vh, 64px);
+  height: clamp(195px, 29vh, 310px);
   overflow: hidden;
   transform-origin: 78% 50%;
   transform: rotate(-5.2deg);
@@ -3456,8 +3553,8 @@ input[type='range']::-moz-range-thumb {
 
 .ult-cutin__portrait-wrap {
   position: relative;
-  width: clamp(320px, 34vw, 540px);
-  height: clamp(390px, 60vh, 660px);
+  width: clamp(410px, 44vw, 680px);
+  height: clamp(490px, 76vh, 820px);
   flex-shrink: 0;
   display: flex;
   align-items: flex-end;
@@ -9686,6 +9783,69 @@ input[type='range']::-moz-range-thumb {
   transition: filter 0.2s ease;
 }
 
+/* Fixed height across all 4 Gacha tabs (Gate 4 UI Stability: 0px tab jump) */
+.gacha-modal {
+  height: min(760px, 88vh);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.gacha-modal .modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-testid="gacha-skin-banner"] .gacha-bg-card__thumb {
+  height: 196px;
+  background: radial-gradient(circle at 50% 35%, rgba(168, 85, 247, 0.3), rgba(14, 10, 28, 0.94));
+}
+
+[data-testid="gacha-skin-banner"] .gacha-bg-card__thumb img {
+  object-fit: contain;
+  object-position: center top;
+  padding: 6px;
+}
+
+@media (max-width: 720px) {
+  .hud-bottom-abilities {
+    bottom: 12px;
+    gap: 6px;
+    max-width: calc(100vw - 124px);
+  }
+  .hud-dash-dock {
+    min-width: 68px;
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .hud-dash-dock__label {
+    display: none;
+  }
+  .hud-ult-dock {
+    min-width: 148px;
+    max-width: calc(100vw - 202px);
+    padding: 5px 9px 5px 6px;
+    gap: 6px;
+  }
+  .hud-ult-dock__icon {
+    width: 30px;
+    height: 30px;
+    font-size: 1rem;
+  }
+  .hud-ult-dock__name {
+    font-size: 0.72rem;
+  }
+  .hud-ult-dock__key {
+    display: none;
+  }
+  .hud-controls-hint {
+    bottom: 78px;
+  }
+}
+
 .lobby-hero-video-stack {
   position: relative;
   height: 100%;
@@ -9693,6 +9853,11 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  overflow: visible;
+}
+
+.lobby-hero-video-stack--wide {
+  width: min(760px, 64vw);
 }
 
 .lobby-hero-video {
@@ -9702,10 +9867,48 @@ input[type='range']::-moz-range-thumb {
   object-fit: contain;
   object-position: center bottom;
   background: transparent;
+  will-change: opacity, transform;
+  backface-visibility: hidden;
   filter:
     drop-shadow(0 16px 28px rgba(6, 4, 18, 0.72))
     drop-shadow(0 0 22px color-mix(in srgb, var(--lobby-glow, #fbbf24) 32%, transparent));
   transition: filter 0.2s ease;
+}
+
+.lobby-skin-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lobby-skin-pill {
+  border: 1px solid rgba(240, 217, 160, 0.3);
+  background: rgba(18, 14, 34, 0.72);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.lobby-skin-pill:hover {
+  border-color: rgba(251, 191, 36, 0.7);
+  color: #fef3c7;
+}
+
+.lobby-skin-pill.active {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(244, 114, 182, 0.28));
+  border-color: #fbbf24;
+  color: #fef9c3;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.32);
+}
+
+.lobby-tap-sparkles--dislike span {
+  color: #fb7185 !important;
+  text-shadow: 0 0 12px rgba(244, 63, 94, 0.85) !important;
 }
 
 .lobby-hero-video--overlay {
