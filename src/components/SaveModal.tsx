@@ -7,15 +7,18 @@ import {
   exportSaveJson,
   importSaveJson,
   mergeSaveData,
+  resetLocalSave,
 } from '../systems/saveManager';
 import {
   DEFAULT_GOOGLE_CLIENT_ID,
   downloadSaveFromDrive,
   requestDriveToken,
+  resetCloudSaveOnDrive,
   resolveGoogleClientId,
   revokeDriveToken,
   uploadSaveToDrive,
 } from '../systems/cloudSave';
+import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 
 export interface SaveModalProps {
@@ -78,20 +81,49 @@ export const SaveModal: React.FC<SaveModalProps> = ({
   const [cloudBusy, setCloudBusy] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [importText, setImportText] = useState('');
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     kind: 'ok' | 'error' | 'info';
     text: string;
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 4200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (confirmResetOpen && !resetBusy) {
+          setConfirmResetOpen(false);
+        } else if (!resetBusy) {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, confirmResetOpen, resetBusy]);
 
   const normalStages = STAGES;
   const clearedCount = countClearedStages(save);
@@ -396,6 +428,57 @@ export const SaveModal: React.FC<SaveModalProps> = ({
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  const handleConfirmResetSave = async () => {
+    if (resetBusy) return;
+    setResetBusy(true);
+    setCloudBusy(true);
+    try {
+      const fresh = resetLocalSave(save.settings);
+      bgmEngine.setPreferredLobbyTrack('lobby');
+      onUpdateSave(fresh);
+
+      if (accessToken) {
+        try {
+          const res = await resetCloudSaveOnDrive(accessToken, fresh);
+          onSyncedAt(res.syncedAt);
+          const msg = pick({
+            'zh-TW': '✓ 本機與 Google Drive 雲端存檔已全面重置為全新初始進度！',
+            en: '✓ Local and Google Drive cloud saves have been completely reset!',
+            ja: '✓ ローカルおよび Google Drive クラウドのセーブを完全に初期化しました！',
+          });
+          setFeedback({ kind: 'ok', text: msg });
+          showToast(msg);
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          if (errMsg.includes('401') || errMsg.toLowerCase().includes('expired')) {
+            onAccessTokenChange(null);
+          }
+          const warn = pick({
+            'zh-TW': `本機存檔已重置，但雲端同步清除失敗（${errMsg}）。請重新登入 Google 後點「上傳至雲端」覆蓋舊雲端檔。`,
+            en: `Local save reset, but cloud wipe failed (${errMsg}). Please reconnect Google and upload to overwrite old cloud data.`,
+            ja: `ローカルは初期化されましたがクラウド削除に失敗しました（${errMsg}）。再ログイン後にアップロードで上書きしてください。`,
+          });
+          setFeedback({ kind: 'error', text: warn });
+          showToast(warn);
+        }
+      } else {
+        const msg = pick({
+          'zh-TW': '✓ 本機存檔已重置為全新初始狀態！',
+          en: '✓ Local save data has been reset to a fresh start!',
+          ja: '✓ ローカルセーブデータを初期状態にリセットしました！',
+        });
+        setFeedback({ kind: 'ok', text: msg });
+        showToast(msg);
+      }
+
+      soundEngine.playUiClick();
+      setConfirmResetOpen(false);
+    } finally {
+      setResetBusy(false);
+      setCloudBusy(false);
+    }
   };
 
   return (
@@ -883,6 +966,53 @@ export const SaveModal: React.FC<SaveModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* DANGER ZONE: RESET SAVE (LOCAL + CLOUD SYNCED) */}
+          <div className="save-danger-zone" data-testid="save-danger-zone">
+            <div className="save-danger-zone__copy">
+              <div className="save-danger-zone__title">
+                ⚠{' '}
+                {pick({
+                  'zh-TW': '危險操作區 · 重置存檔',
+                  en: 'Danger Zone · Reset Save Data',
+                  ja: '危険エリア · セーブデータ初期化',
+                })}
+              </div>
+              <p className="save-danger-zone__desc">
+                {accessToken
+                  ? pick({
+                      'zh-TW':
+                        '將永久清空本機與 Google Drive 雲端所有進度（角色、金幣、Skin、背景、音樂、天賦與通關紀錄）並還原為全新初始存檔。',
+                      en: 'Permanently wipes BOTH local and Google Drive cloud progress (characters, gold, skins, backgrounds, music, talents & stages) back to a fresh save.',
+                      ja: 'ローカルおよび Google Drive クラウド上の全進捗（キャラ・金貨・スキン・背景・音楽・天賦・クリア記録）を完全に初期化します。',
+                    })
+                  : pick({
+                      'zh-TW':
+                        '將永久清空本機所有角色、金幣、Skin、背景、音樂、天賦與通關進度。若你曾同步至 Google Drive，建議先登入雲端再一併重置。',
+                      en: 'Permanently wipes all local characters, gold, skins, backgrounds, music, talents & stage progress. Sign in to Google Drive first if you also want to wipe cloud save.',
+                      ja: 'ローカルの全キャラ・金貨・スキン・背景・音楽・天賦・進捗を初期化します。クラウドも同時に消去する場合は先に Google ログインしてください。',
+                    })}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="btn-danger-outline"
+              disabled={cloudBusy || resetBusy}
+              data-testid="reset-save-open-btn"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setConfirmResetOpen(true);
+              }}
+            >
+              🗑{' '}
+              {pick({
+                'zh-TW': '重置存檔',
+                en: 'Reset Save',
+                ja: 'セーブ初期化',
+              })}
+            </button>
+          </div>
         </div>
 
         <div className="modal-footer">
@@ -904,6 +1034,104 @@ export const SaveModal: React.FC<SaveModalProps> = ({
             {pick({ 'zh-TW': '關閉', en: 'Close', ja: '閉じる' })}
           </button>
         </div>
+
+        {/* SECOND-STEP CONFIRMATION DIALOG */}
+        {confirmResetOpen && (
+          <div
+            className="save-reset-overlay"
+            role="alertdialog"
+            aria-modal="true"
+            data-testid="reset-save-confirm-dialog"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !resetBusy) {
+                setConfirmResetOpen(false);
+              }
+            }}
+          >
+            <div className="save-reset-dialog">
+              <div className="save-reset-dialog__icon" aria-hidden="true">
+                ⚠
+              </div>
+              <h3 className="save-reset-dialog__title">
+                {pick({
+                  'zh-TW': '確認永久重置所有存檔？',
+                  en: 'Permanently Reset All Save Data?',
+                  ja: 'セーブデータを完全に初期化しますか？',
+                })}
+              </h3>
+              <p className="save-reset-dialog__body">
+                {pick({
+                  'zh-TW':
+                    '此操作無法復原！確定後將立即清空所有已解鎖角色與星數、持有金幣與鑰匙、Skin 造型、轉蛋大廳背景、解鎖音樂、軍械商店、天賦殿堂、帳號等級與全關卡紀錄。',
+                  en: 'This action CANNOT be undone! All unlocked characters & stars, gold, keys, skins, lobby backgrounds, music tracks, armory upgrades, talents, account level, and stage records will be permanently cleared.',
+                  ja: 'この操作は取り消せません！解放済みキャラ＆星数、ゴールド、鍵、スキン、ロビー背景、音楽、武器庫、天賦、アカウントLv、全ステージ記録が完全に消去されます。',
+                })}
+              </p>
+
+              <div
+                className={`save-reset-scope ${
+                  accessToken ? 'save-reset-scope--cloud' : 'save-reset-scope--local'
+                }`}
+              >
+                {accessToken
+                  ? pick({
+                      'zh-TW':
+                        '☁ 已連線 Google Drive：將同步清除雲端舊存檔並寫入全新初始檔（防止重整回灌）。',
+                      en: '☁ Google Drive Connected: Old cloud save will also be wiped and overwritten with a fresh save.',
+                      ja: '☁ Google Drive 接続中：クラウド上の旧セーブも同時に削除・初期化されます。',
+                    })
+                  : pick({
+                      'zh-TW':
+                        '💾 目前未登入雲端：僅重置本機存檔（若曾備份於 Google Drive，之後登入同步時請留意）。',
+                      en: '💾 Cloud Not Connected: Only this browser’s local save will be reset.',
+                      ja: '💾 クラウド未接続：このブラウザのローカルセーブのみ初期化されます。',
+                    })}
+              </div>
+
+              <div className="save-reset-dialog__actions">
+                <button
+                  type="button"
+                  className="btn-velvet"
+                  disabled={resetBusy}
+                  data-testid="reset-save-cancel-btn"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setConfirmResetOpen(false);
+                  }}
+                >
+                  {pick({ 'zh-TW': '取消返回', en: 'Cancel', ja: 'キャンセル' })}
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger-solid"
+                  disabled={resetBusy}
+                  data-testid="reset-save-confirm-btn"
+                  onClick={() => {
+                    void handleConfirmResetSave();
+                  }}
+                >
+                  {resetBusy
+                    ? pick({
+                        'zh-TW': '⏳ 正在重置中...',
+                        en: '⏳ Resetting...',
+                        ja: '⏳ 初期化中...',
+                      })
+                    : pick({
+                        'zh-TW': '⚠ 確認永久重置',
+                        en: '⚠ Confirm Permanent Reset',
+                        ja: '⚠ 完全に初期化する',
+                      })}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {toastMessage && (
+          <div className="save-toast" role="status" aria-live="polite" data-testid="save-reset-toast">
+            {toastMessage}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -9783,6 +9783,185 @@ input[type='range']::-moz-range-thumb {
   transition: filter 0.2s ease;
 }
 
+/* ===== Save Modal Danger Zone & Reset Save Confirmation Dialog ===== */
+.save-danger-zone {
+  margin-top: 14px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 63, 94, 0.42);
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.24), rgba(24, 10, 24, 0.72));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.save-danger-zone__copy {
+  flex: 1;
+  min-width: 220px;
+}
+
+.save-danger-zone__title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fda4af;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+.save-danger-zone__desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: rgba(254, 226, 226, 0.82);
+}
+
+.btn-danger-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 113, 133, 0.75);
+  background: rgba(159, 18, 57, 0.34);
+  color: #ffe4e6;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: rgba(225, 29, 72, 0.56);
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.38);
+  transform: translateY(-1px);
+}
+
+.btn-danger-outline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 9px;
+  border: 1px solid #fda4af;
+  background: linear-gradient(135deg, #be123c, #e11d48);
+  color: #fff1f2;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.42);
+  transition: filter 0.16s ease, transform 0.14s ease;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.btn-danger-solid:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.save-reset-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(6, 4, 14, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.save-reset-dialog {
+  width: min(460px, 100%);
+  padding: 22px 24px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(251, 113, 133, 0.72);
+  background: linear-gradient(160deg, rgba(32, 12, 26, 0.98), rgba(14, 9, 24, 0.98));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 36px rgba(225, 29, 72, 0.25);
+  text-align: center;
+}
+
+.save-reset-dialog__icon {
+  font-size: 2rem;
+  color: #fb7185;
+  margin-bottom: 6px;
+}
+
+.save-reset-dialog__title {
+  margin: 0 0 10px;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #ffe4e6;
+}
+
+.save-reset-dialog__body {
+  margin: 0 0 14px;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: #e2e8f0;
+  text-align: left;
+}
+
+.save-reset-scope {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-align: left;
+  margin-bottom: 18px;
+}
+
+.save-reset-scope--cloud {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.save-reset-scope--local {
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+.save-reset-dialog__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.save-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 140;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  background: rgba(15, 11, 28, 0.96);
+  color: #fef3c7;
+  font-size: 0.86rem;
+  font-weight: 700;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+}
+
 /* Fixed height across all 4 Gacha tabs (Gate 4 UI Stability: 0px tab jump) */
 .gacha-modal {
   height: min(760px, 88vh);

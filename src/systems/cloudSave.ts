@@ -350,3 +350,59 @@ export async function downloadSaveFromDrive(
 
   return { save: parsed.save, fileId };
 }
+
+/**
+ * Deletes every existing `pantheon-survivors-save.json` in Google Drive `appDataFolder`
+ * and writes a fresh reset save so stale cloud data can NEVER re-hydrate on reload/sync.
+ */
+export async function resetCloudSaveOnDrive(
+  accessToken: string,
+  freshSave: SaveData,
+): Promise<{ deletedCount: number; fileId: string; syncedAt: number }> {
+  if (!accessToken) {
+    throw new Error('Not connected to Google Drive.');
+  }
+
+  const query = encodeURIComponent(`name='${SAVE_FILENAME}' and trashed=false`);
+  const listUrl = `${DRIVE_FILES_API}?spaces=appDataFolder&fields=files(id)&q=${query}&pageSize=20`;
+  const listRes = await fetch(listUrl, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!listRes.ok) {
+    const detail = await listRes.text().catch(() => '');
+    if (listRes.status === 401) {
+      throw new Error('Google Drive token expired. Please reconnect.');
+    }
+    throw new Error(
+      `Drive lookup failed (${listRes.status}): ${detail || listRes.statusText}`,
+    );
+  }
+
+  const listData = (await listRes.json()) as { files?: Array<{ id?: string }> };
+  const ids = (listData.files ?? [])
+    .map((f) => f.id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+  let deletedCount = 0;
+  for (const id of ids) {
+    const delRes = await fetch(`${DRIVE_FILES_API}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (delRes.ok || delRes.status === 404) {
+      deletedCount += 1;
+    } else if (delRes.status === 401) {
+      throw new Error('Google Drive token expired. Please reconnect.');
+    }
+  }
+
+  // Write the brand-new reset save cleanly so Drive AppData reflects the reset state immediately
+  const uploaded = await uploadSaveToDrive(accessToken, freshSave);
+  return {
+    deletedCount,
+    fileId: uploaded.fileId,
+    syncedAt: uploaded.syncedAt,
+  };
+}

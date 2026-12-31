@@ -982,6 +982,38 @@ export function persistSave(save: SaveData): void {
   }
 }
 
+/**
+ * Completely wipes local browser save data and returns a clean default save.
+ * Preserves only non-gameplay device preferences (locale, audio, FX toggles, custom OAuth Client ID)
+ * while resetting all characters, gold, keys, skins, backgrounds, BGMs, talents, shop, account XP, and stage records.
+ */
+export function resetLocalSave(currentSettings?: SaveData['settings']): SaveData {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.removeItem(SAVE_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  const fresh = createDefaultSave();
+  if (currentSettings) {
+    fresh.settings = {
+      ...fresh.settings,
+      locale: currentSettings.locale ?? fresh.settings.locale,
+      muted: currentSettings.muted ?? fresh.settings.muted,
+      volume: currentSettings.volume ?? fresh.settings.volume,
+      bgmMuted: currentSettings.bgmMuted ?? fresh.settings.bgmMuted,
+      bgmVolume: currentSettings.bgmVolume ?? fresh.settings.bgmVolume,
+      reduceEffects: currentSettings.reduceEffects ?? fresh.settings.reduceEffects,
+      backgroundRun: currentSettings.backgroundRun ?? fresh.settings.backgroundRun,
+      googleClientId: currentSettings.googleClientId ?? fresh.settings.googleClientId,
+    };
+  }
+  fresh.updatedAt = Date.now();
+  persistSave(fresh);
+  return fresh;
+}
+
 export function purchaseTalent(save: SaveData, talentId: TalentId): SaveData {
   const def = TALENTS.find((t) => t.id === talentId);
   if (!def) return save;
