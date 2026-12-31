@@ -48,6 +48,8 @@ interface NormalizedRevealCard {
   index: number;
   kind: GachaRevealPayload['kind'];
   rarity: 'sr' | 'ssr' | 'ur';
+  /** 'gold' for all characters & standard pulls; 'rainbow' for ultra-rare UR LIVE BG / UR Skin / UR Music */
+  frameTier: 'gold' | 'rainbow';
   isNew: boolean;
   isStarUp: boolean;
   isDuplicateGold: boolean;
@@ -147,6 +149,7 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
           index,
           kind: 'character',
           rarity: isNew ? 'ur' : 'ssr',
+          frameTier: 'gold', // All heroines use the rich ornate metallic gold frame
           isNew,
           isStarUp,
           isDuplicateGold,
@@ -176,6 +179,7 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
           index,
           kind: 'background',
           rarity,
+          frameTier: bg.isLive ? 'rainbow' : 'gold', // UR LIVE animated BGs get animated prismatic rainbow frame!
           isNew,
           isStarUp: false,
           isDuplicateGold: !isNew,
@@ -207,6 +211,7 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
           index,
           kind: 'skin',
           rarity,
+          frameTier: rarity === 'ur' ? 'rainbow' : 'gold', // UR Skins (e.g. gemini_maid) get prismatic rainbow frame!
           isNew,
           isStarUp: false,
           isDuplicateGold: !isNew,
@@ -235,6 +240,7 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
         index,
         kind: 'music',
         rarity,
+        frameTier: rarity === 'ur' ? 'rainbow' : 'gold', // UR rare OSTs get prismatic rainbow frame!
         isNew,
         isStarUp: false,
         isDuplicateGold: !isNew,
@@ -362,7 +368,18 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      {/* Ambient Starlight Nebula Backdrop (Zero boxy panels!) */}
+      {/* Live Looping Astral Summon Gate Video Backdrop + Soft Darkening Veil */}
+      <video
+        className="gacha-frameless-bg-video"
+        src={`${baseUrl}assets/gacha/gacha_summon_15s.mp4`}
+        poster={`${baseUrl}assets/gacha/gacha_poster.jpg`}
+        autoPlay
+        loop
+        muted
+        playsInline
+        aria-hidden="true"
+      />
+      <div className="gacha-frameless-bg-veil" aria-hidden="true" />
       <div className="gacha-frameless-nebula" aria-hidden="true" />
 
       {/* Minimal Floating Top Header */}
@@ -406,7 +423,7 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
           return (
             <div
               key={`${card.kind}-${card.index}`}
-              className={`gacha-flip-card gacha-flip-card--${card.rarity} ${isFlipped ? 'is-flipped' : ''} ${
+              className={`gacha-flip-card gacha-flip-card--${card.rarity} gacha-frame--${card.frameTier} ${isFlipped ? 'is-flipped' : ''} ${
                 isCharging ? 'is-charging' : ''
               } ${card.isNew ? 'is-new' : ''}`}
               style={{ ['--card-accent' as string]: card.accentColor }}
@@ -416,97 +433,111 @@ export const GachaRevealStage: React.FC<GachaRevealStageProps> = ({
               }}
             >
               <div className="gacha-flip-card__inner">
-                {/* CARD BACK (pre-flip with rarity aura hint) */}
+                {/* CARD BACK (pre-flip with ornate metallic gold / prismatic rainbow border) */}
                 <div className="gacha-flip-card__back">
-                  <div className="gacha-card-back-crest">✦</div>
-                  <span className="gacha-card-back-label">CYBER PANTHEON</span>
+                  <div className="gacha-card-frame-shell">
+                    <span className="gacha-card-corner gacha-card-corner--tl" aria-hidden="true" />
+                    <span className="gacha-card-corner gacha-card-corner--tr" aria-hidden="true" />
+                    <span className="gacha-card-corner gacha-card-corner--bl" aria-hidden="true" />
+                    <span className="gacha-card-corner gacha-card-corner--br" aria-hidden="true" />
+                    <div className="gacha-card-back-crest">✦</div>
+                    <span className="gacha-card-back-label">CYBER PANTHEON</span>
+                  </div>
                 </div>
 
-                {/* CARD FRONT (frameless jewel card) */}
+                {/* CARD FRONT (thick ornate double-layer gold / animated rainbow jewel card) */}
                 <div className="gacha-flip-card__front">
-                  <span className={`gacha-card-rarity-tag gacha-card-rarity-tag--${card.rarity}`}>
-                    {card.rarity.toUpperCase()}
-                  </span>
+                  <div className="gacha-card-frame-shell gacha-card-frame-shell--front">
+                    <span className="gacha-card-corner gacha-card-corner--tl" aria-hidden="true" />
+                    <span className="gacha-card-corner gacha-card-corner--tr" aria-hidden="true" />
+                    <span className="gacha-card-corner gacha-card-corner--bl" aria-hidden="true" />
+                    <span className="gacha-card-corner gacha-card-corner--br" aria-hidden="true" />
+                    <div className="gacha-card-sheen" aria-hidden="true" />
 
-                  {card.isNew && <span className="gacha-card-new-badge">NEW</span>}
+                    <span className={`gacha-card-rarity-tag gacha-card-rarity-tag--${card.rarity}`}>
+                      {card.rarity.toUpperCase()}
+                    </span>
 
-                  <div className="gacha-card-art">
-                    {card.kind === 'music' ? (
-                      <div className="gacha-card-vinyl">🎵</div>
-                    ) : (
-                      <img
-                        src={card.imageUrl}
-                        alt={pick(card.title)}
-                        onError={(e) => {
-                          if (card.fallbackImageUrl) e.currentTarget.src = card.fallbackImageUrl;
+                    {card.isNew && <span className="gacha-card-new-badge">NEW</span>}
+
+                    <div className="gacha-card-art">
+                      {card.kind === 'music' ? (
+                        <div className="gacha-card-vinyl">🎵</div>
+                      ) : (
+                        <img
+                          src={card.imageUrl}
+                          alt={pick(card.title)}
+                          onError={(e) => {
+                            if (card.fallbackImageUrl) e.currentTarget.src = card.fallbackImageUrl;
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    <div className="gacha-card-meta">
+                      <strong className="gacha-card-name">{pick(card.title).split('（')[0]}</strong>
+                      <span className={`gacha-card-outcome ${card.isDuplicateGold ? 'is-gold' : ''}`}>
+                        {card.tagText}
+                      </span>
+                    </div>
+
+                    {/* Floating Dupe-to-Gold sparkle toast on card */}
+                    {isFlipped && card.isDuplicateGold && (
+                      <span className="gacha-card-dupe-spark" aria-hidden="true">
+                        ✨ +{card.goldConverted.toLocaleString()}G
+                      </span>
+                    )}
+
+                    {/* Quick Equip button once all cards are flipped */}
+                    {allRevealed && card.backgroundId && (
+                      <button
+                        type="button"
+                        className="gacha-card-mini-equip"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          soundEngine.playUiClick();
+                          onEquipLobbyBackground(card.backgroundId!);
                         }}
-                      />
+                      >
+                        {isEquippedBg
+                          ? pick({ 'zh-TW': '✓ 已套用', en: '✓ Active', ja: '✓ 適用中' })
+                          : pick({ 'zh-TW': '套用大廳', en: 'Equip', ja: '適用' })}
+                      </button>
+                    )}
+
+                    {allRevealed && card.skinId && card.characterId && onEquipSkin && (
+                      <button
+                        type="button"
+                        className="gacha-card-mini-equip"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          soundEngine.playUiClick();
+                          onEquipSkin(card.characterId!, card.skinId!);
+                        }}
+                      >
+                        {isEquippedSk
+                          ? pick({ 'zh-TW': '✓ 已換裝', en: '✓ Equipped', ja: '✓ 装備中' })
+                          : pick({ 'zh-TW': '立即換裝', en: 'Equip', ja: '着替える' })}
+                      </button>
+                    )}
+
+                    {allRevealed && card.trackId && onEquipMenuBgm && (
+                      <button
+                        type="button"
+                        className="gacha-card-mini-equip"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          soundEngine.playUiClick();
+                          bgmEngine.setPreferredLobbyTrack(card.trackId!);
+                          onEquipMenuBgm(card.trackId!);
+                        }}
+                      >
+                        {isEquippedBgm
+                          ? pick({ 'zh-TW': '✓ 大廳中', en: '✓ Active', ja: '✓ 設定中' })
+                          : pick({ 'zh-TW': '設為BGM', en: 'Set BGM', ja: 'BGM設定' })}
+                      </button>
                     )}
                   </div>
-
-                  <div className="gacha-card-meta">
-                    <strong className="gacha-card-name">{pick(card.title).split('（')[0]}</strong>
-                    <span className={`gacha-card-outcome ${card.isDuplicateGold ? 'is-gold' : ''}`}>
-                      {card.tagText}
-                    </span>
-                  </div>
-
-                  {/* Floating Dupe-to-Gold sparkle toast on card */}
-                  {isFlipped && card.isDuplicateGold && (
-                    <span className="gacha-card-dupe-spark" aria-hidden="true">
-                      ✨ +{card.goldConverted.toLocaleString()}G
-                    </span>
-                  )}
-
-                  {/* Quick Equip button once all cards are flipped */}
-                  {allRevealed && card.backgroundId && (
-                    <button
-                      type="button"
-                      className="gacha-card-mini-equip"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        soundEngine.playUiClick();
-                        onEquipLobbyBackground(card.backgroundId!);
-                      }}
-                    >
-                      {isEquippedBg
-                        ? pick({ 'zh-TW': '✓ 已套用', en: '✓ Active', ja: '✓ 適用中' })
-                        : pick({ 'zh-TW': '套用大廳', en: 'Equip', ja: '適用' })}
-                    </button>
-                  )}
-
-                  {allRevealed && card.skinId && card.characterId && onEquipSkin && (
-                    <button
-                      type="button"
-                      className="gacha-card-mini-equip"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        soundEngine.playUiClick();
-                        onEquipSkin(card.characterId!, card.skinId!);
-                      }}
-                    >
-                      {isEquippedSk
-                        ? pick({ 'zh-TW': '✓ 已換裝', en: '✓ Equipped', ja: '✓ 装備中' })
-                        : pick({ 'zh-TW': '立即換裝', en: 'Equip', ja: '着替える' })}
-                    </button>
-                  )}
-
-                  {allRevealed && card.trackId && onEquipMenuBgm && (
-                    <button
-                      type="button"
-                      className="gacha-card-mini-equip"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        soundEngine.playUiClick();
-                        bgmEngine.setPreferredLobbyTrack(card.trackId!);
-                        onEquipMenuBgm(card.trackId!);
-                      }}
-                    >
-                      {isEquippedBgm
-                        ? pick({ 'zh-TW': '✓ 大廳中', en: '✓ Active', ja: '✓ 設定中' })
-                        : pick({ 'zh-TW': '設為BGM', en: 'Set BGM', ja: 'BGM設定' })}
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
