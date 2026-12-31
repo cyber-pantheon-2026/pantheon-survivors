@@ -9971,24 +9971,192 @@ input[type='range']::-moz-range-thumb {
   color: #fef08a;
 }
 
+.hud-mobile-metrics-inline {
+  display: none;
+}
+
+.hud-clock__mobile-ornament {
+  display: none;
+}
+
 @media (max-width: 720px) {
+  /* Mobile Top HUD Golden Layout:
+     - Top-Left: Avatar/HP + Buffs + Weapons + Passives + [E1][E2] + Inline [Kills][Gold]
+     - Top-Right: Bespoke Celestial Gold Filigree Timer Panel extending gracefully BEHIND LV crimson wax seal
+     - Below Timer (Top-Right): Compact 3-button row [1x Speed] [Mute] [Pause] */
+  .hud-xp-wrap {
+    position: relative;
+    z-index: 25;
+  }
+  .hud-level-pill {
+    top: 8px !important;
+    right: 6px !important;
+    width: 42px !important;
+    height: 42px !important;
+    font-size: 0.64rem !important;
+    z-index: 28 !important;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.78));
+  }
+  .hud-top-grid {
+    position: relative;
+    z-index: 12;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas:
+      'left center'
+      'left right' !important;
+    grid-template-rows: auto auto !important;
+    padding: 5px 8px 0 8px !important;
+    gap: 5px 6px !important;
+    align-items: start !important;
+  }
+  .hud-left {
+    grid-area: left !important;
+    min-width: 0;
+  }
+  .hud-slots-row--evolution {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    margin-top: 3px !important;
+  }
+  .hud-mobile-metrics-inline {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    margin-left: 3px;
+    flex-shrink: 0;
+  }
+  .hud-mobile-metrics-inline .hud-metric-pill {
+    padding: 2px 6px !important;
+    font-size: 0.66rem !important;
+    gap: 3px !important;
+    height: 22px;
+    border-radius: 7px;
+    background: rgba(15, 10, 28, 0.9);
+    border: 1px solid rgba(223, 192, 123, 0.42);
+  }
+  .hud-right__row .hud-metric-pill {
+    display: none !important;
+  }
+
+  /* Top-Right Bespoke Celestial Gold Filigree Timer Panel (layers behind LV seal!) */
+  .hud-center {
+    grid-area: center !important;
+    padding-right: 0 !important;
+    align-items: flex-end !important;
+    justify-self: end !important;
+  }
   .hud-clock--ornate {
-    width: 186px;
-    height: 78px;
+    position: relative !important;
+    width: 204px !important;
+    height: 66px !important;
+    padding: 7px 44px 10px 22px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    border-radius: 14px 28px 28px 14px !important;
+    background:
+      radial-gradient(ellipse 70% 60% at 22% 20%, rgba(168, 85, 247, 0.24) 0%, transparent 65%),
+      linear-gradient(155deg, rgba(16, 11, 34, 0.92) 0%, rgba(28, 17, 54, 0.88) 54%, rgba(10, 7, 22, 0.95) 100%) !important;
+    border: 1.5px solid rgba(235, 195, 112, 0.85) !important;
+    box-shadow:
+      0 6px 20px rgba(4, 2, 12, 0.82),
+      0 0 18px rgba(235, 195, 112, 0.22),
+      inset 0 0 0 3px rgba(10, 6, 22, 0.72),
+      inset 0 0 0 4px rgba(254, 240, 138, 0.28) !important;
+    overflow: visible !important;
+  }
+  .hud-clock--ornate::before,
+  .hud-clock--ornate::after {
+    display: none !important;
+  }
+  .hud-clock--ornate .hud-clock__frame-img {
+    display: none !important;
+  }
+  .hud-clock__mobile-ornament {
+    display: block !important;
+    position: absolute;
+    left: -13px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 62px;
+    pointer-events: none;
+    z-index: 4;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.78));
   }
   .hud-clock--ornate .hud-clock__inner {
-    top: 29%;
-    height: 38%;
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 1px !important;
+    z-index: 3;
   }
   .hud-clock--ornate .hud-clock__label {
-    font-size: 0.46rem;
-    line-height: 1;
+    font-size: 0.54rem !important;
+    letter-spacing: 0.12em !important;
+    line-height: 1.05 !important;
+    color: #f6dd9c !important;
+    white-space: nowrap;
   }
   .hud-clock--ornate .hud-clock__digits {
-    font-size: 1.04rem;
+    font-size: 1.32rem !important;
+    line-height: 1.02 !important;
+    color: #fffbeb !important;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 12px rgba(251, 191, 36, 0.42);
+  }
+  .hud-clock--ornate .hud-clock__track--ornate {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    height: 4px !important;
+    margin-top: 2px !important;
+    background: rgba(6, 4, 16, 0.85) !important;
+    box-shadow: inset 0 0 0 1px rgba(235, 195, 112, 0.35);
+    z-index: 3;
+  }
+  .hud-clock--ornate .hud-clock__sub--ornate {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    font-size: 0.52rem !important;
+    line-height: 1 !important;
+  }
+
+  /* Right Action Cluster directly below Timer Panel: [1x] [Mute] [Pause] */
+  .hud-right {
+    grid-area: right !important;
+    justify-self: end !important;
+    width: auto !important;
+    padding-top: 0 !important;
+    gap: 3px !important;
+  }
+  .hud-right__row {
+    width: auto !important;
+    justify-content: flex-end !important;
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
   }
   .hud-btn__key {
     display: none;
+  }
+  .hud-banner {
+    top: calc(154px + env(safe-area-inset-top, 0px)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: fit-content !important;
+    margin: 0 auto !important;
+    transform: none !important;
   }
 }
 
