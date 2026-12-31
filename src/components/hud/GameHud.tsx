@@ -487,43 +487,19 @@ const CampaignClock = memo(function CampaignClock({ store }: { store: HudStore }
       data-testid="hud-ornate-clock"
     >
       <img
-        className="hud-clock__frame-img"
+        className="hud-clock__frame-img hud-clock__frame-img--desktop"
         src={`${baseUrl}assets/ui/boss_timer_frame.png`}
         alt=""
         aria-hidden="true"
         draggable={false}
       />
-      <svg
-        className="hud-clock__mobile-ornament"
-        viewBox="0 0 38 70"
-        fill="none"
+      <img
+        className="hud-clock__frame-img hud-clock__frame-img--mobile"
+        src={`${baseUrl}assets/ui/boss_timer_mobile_corner.png`}
+        alt=""
         aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="mobClockGold" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#fff3c4" />
-            <stop offset="50%" stopColor="#e6bd68" />
-            <stop offset="100%" stopColor="#a7782c" />
-          </linearGradient>
-        </defs>
-        {/* Left gilded feather wing silhouette */}
-        <path
-          d="M22 16 C12 12 4 6 2 4 C4 14 9 20 17 24 C10 22 5 18 3 16 C6 25 11 30 19 33 C12 33 7 31 5 29 C8 37 14 41 22 42 C15 44 10 44 8 43 C12 50 18 52 24 51"
-          stroke="url(#mobClockGold)"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="rgba(230, 189, 104, 0.22)"
-        />
-        {/* Four-point celestial star crest */}
-        <path
-          d="M26 35 L29.2 28.5 L32.4 35 L29.2 41.5 Z"
-          fill="#c4b5fd"
-          stroke="url(#mobClockGold)"
-          strokeWidth="1.1"
-        />
-        <circle cx="29.2" cy="35" r="1.4" fill="#fffbeb" />
-      </svg>
+        draggable={false}
+      />
       <div className="hud-clock__inner">
         <span className="hud-clock__label">{label}</span>
         {/* key on phase so the flip animation replays on countdown → count-up */}
