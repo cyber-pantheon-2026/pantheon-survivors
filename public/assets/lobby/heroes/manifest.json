@@ -2,9 +2,9 @@
   "game": "Pantheon Survivors",
   "format": "VP9 WebM with Alpha Channel (yuva420p, tag:alpha_mode=1, 60fps optical-flow, muted)",
   "status": "priority_1_complete_all_4_heroes_60fps_dual_click",
-  "total_heroes": 4,
-  "total_clips": 12,
-  "total_size_mb": 29.57,
+  "total_heroes": 5,
+  "total_clips": 15,
+  "total_size_mb": 33.66,
   "heroes": {
     "gemini": {
       "idle": "./assets/lobby/heroes/gemini_idle.webm",
@@ -71,6 +71,23 @@
       "idle_size_kb": 1747.4,
       "click_like_size_kb": 2948.5,
       "click_dislike_size_kb": 2854.5,
+      "seamless_loop": true,
+      "seamless_idle_click_anchor": true
+    },
+    "gemini_maid": {
+      "idle": "./assets/lobby/heroes/gemini_maid_idle.webm",
+      "click": "./assets/lobby/heroes/gemini_maid_click_like.webm",
+      "click_like": "./assets/lobby/heroes/gemini_maid_click_like.webm",
+      "click_dislike": "./assets/lobby/heroes/gemini_maid_click_dislike.webm",
+      "width": 540,
+      "height": 960,
+      "fps": 60,
+      "idle_duration_sec": 4.38,
+      "click_like_duration_sec": 4.38,
+      "click_dislike_duration_sec": 4.38,
+      "idle_size_kb": 1462.9,
+      "click_like_size_kb": 1516.5,
+      "click_dislike_size_kb": 1214.0,
       "seamless_loop": true,
       "seamless_idle_click_anchor": true
     }
