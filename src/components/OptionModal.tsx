@@ -1,7 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { CameraFovMode, Locale } from '../types/game';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
+import {
+  getPwaInstallState,
+  promptPwaInstall,
+  subscribePwaInstall,
+  type PwaInstallState,
+} from '../systems/pwaInstall';
 import { CameraFovToggle } from './CameraFovToggle';
 import { ReduceEffectsToggle } from './ReduceEffectsToggle';
 
@@ -55,6 +61,11 @@ export const OptionModal: React.FC<OptionModalProps> = ({
   onClose,
 }) => {
   const { pick } = useI18n();
+  const [pwaState, setPwaState] = useState<PwaInstallState>(() => getPwaInstallState());
+
+  useEffect(() => {
+    return subscribePwaInstall(setPwaState);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -332,6 +343,70 @@ export const OptionModal: React.FC<OptionModalProps> = ({
               </button>
             </div>
           </section>
+
+          {/* Subtle In-App PWA Install (Hidden automatically when already standalone) */}
+          {!pwaState.isStandalone && (pwaState.canPrompt || pwaState.isIosSafari) && (
+            <section className="option-section" data-testid="pwa-install-section">
+              <h3 className="option-section__title">
+                📲{' '}
+                {pick({
+                  'zh-TW': '安裝應用程式 (PWA)',
+                  en: 'Install App (PWA)',
+                  ja: 'アプリをインストール (PWA)',
+                })}
+              </h3>
+
+              {pwaState.canPrompt ? (
+                <div className="option-cloud-row">
+                  <div className="option-cloud-row__text">
+                    <span className="option-cloud-row__status">
+                      {pick({
+                        'zh-TW': '加入主畫面以獲得全螢幕體驗',
+                        en: 'Add to Home Screen for fullscreen play',
+                        ja: 'ホーム画面に追加して全画面でプレイ',
+                      })}
+                    </span>
+                    <span className="option-cloud-row__hint">
+                      {pick({
+                        'zh-TW': '免下載商店安裝包，啟動更快且不顯示瀏覽器網址列',
+                        en: 'Instant launch without browser chrome — feels like a native app',
+                        ja: 'アドレスバーなしのネイティブアプリ感覚ですぐ起動できます',
+                      })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-gold option-cloud-btn"
+                    data-testid="pwa-install-btn"
+                    onClick={() => {
+                      soundEngine.unlock();
+                      soundEngine.playUiClick();
+                      void promptPwaInstall();
+                    }}
+                  >
+                    📲{' '}
+                    {pick({
+                      'zh-TW': '安裝至主畫面 (PWA)',
+                      en: 'Install to Home Screen (PWA)',
+                      ja: 'ホーム画面に追加 (PWA)',
+                    })}
+                  </button>
+                </div>
+              ) : (
+                <div className="option-cloud-row">
+                  <div className="option-cloud-row__text">
+                    <span className="option-cloud-row__hint" data-testid="pwa-ios-hint">
+                      {pick({
+                        'zh-TW': 'iOS Safari：點擊底部「分享」按鈕 ➔ 選擇「加入主畫面」，即可全螢幕遊玩',
+                        en: 'iOS Safari: Tap the Share button ➔ "Add to Home Screen" for fullscreen play',
+                        ja: 'iOS Safari：下部の「共有」ボタン ➔「ホーム画面に追加」で全画面プレイ可能',
+                      })}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         <div className="modal-footer">
