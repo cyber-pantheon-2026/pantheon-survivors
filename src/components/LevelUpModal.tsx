@@ -438,11 +438,13 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
 
                 {isUltra && synergyPassive && (
                   <div className="tarot-card__synergy tarot-card__synergy--ultra">
-                    <span aria-hidden="true">{synergyPassive.icon}</span>
-                    <span>
-                      {pick({ 'zh-TW': '共鳴秘寶', en: 'Synergy', ja: '共鳴秘宝' })}:{' '}
-                      <strong>{pick(synergyPassive.name)}</strong>
+                    <span className="tarot-card__synergy-label">
+                      ✦ {pick({ 'zh-TW': '共鳴秘寶', en: 'Synergy', ja: '共鳴秘宝' })}
                     </span>
+                    <strong className="tarot-card__synergy-name">
+                      <span aria-hidden="true">{synergyPassive.icon}</span>{' '}
+                      {pick(synergyPassive.name)}
+                    </strong>
                   </div>
                 )}
 
@@ -450,10 +452,13 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
                   (choice.kind === 'weapon_new' || choice.kind === 'weapon_upgrade') &&
                   synergyPassive && (
                     <div className="tarot-card__synergy">
-                      <span>
-                        ✦ {pick({ 'zh-TW': '共鳴秘寶', en: 'ULTRA Synergy', ja: 'ULTRA共鳴' })}:{' '}
-                        {synergyPassive.icon} {pick(synergyPassive.name)}
+                      <span className="tarot-card__synergy-label">
+                        ✦ {pick({ 'zh-TW': '共鳴秘寶', en: 'Synergy', ja: '共鳴秘宝' })}
                       </span>
+                      <strong className="tarot-card__synergy-name">
+                        <span aria-hidden="true">{synergyPassive.icon}</span>{' '}
+                        {pick(synergyPassive.name)}
+                      </strong>
                     </div>
                   )}
               </div>

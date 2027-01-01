@@ -11850,6 +11850,35 @@ input[type='range']::-moz-range-thumb {
   display: none;
 }
 
+.tarot-card__synergy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  text-align: center;
+}
+
+.tarot-card__synergy-label {
+  font-size: 0.72em;
+  opacity: 0.85;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+
+.tarot-card__synergy-name {
+  display: block;
+  width: 100%;
+  font-size: 0.96em;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
 /* ==========================================================================
    WAVE 3 MOBILE ZERO-SCROLL LEVEL-UP (3-IN-1 ROW) & BOSS LOOT MODAL (50/50)
    ========================================================================== */
@@ -11970,8 +11999,9 @@ input[type='range']::-moz-range-thumb {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+    flex: 1 1 auto !important;
     width: 100% !important;
-    min-height: 62px !important;
+    min-height: 68px !important;
     padding: 6px 4px !important;
     margin: 2px 0 !important;
     font-size: 0.64rem !important;
@@ -11983,10 +12013,22 @@ input[type='range']::-moz-range-thumb {
   }
 
   .tarot-card__synergy {
-    font-size: 0.56rem !important;
-    padding: 2px 4px !important;
+    width: 100% !important;
+    min-height: 32px !important;
+    padding: 4px 3px !important;
+    gap: 2px !important;
+    margin-top: 2px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .tarot-card__synergy-label {
+    font-size: 0.54rem !important;
+    line-height: 1.1 !important;
+  }
+
+  .tarot-card__synergy-name {
+    font-size: 0.62rem !important;
     line-height: 1.15 !important;
-    margin-top: auto !important;
   }
 
   .tarot-draft-bar {
