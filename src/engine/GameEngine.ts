@@ -2439,10 +2439,14 @@ export class GameEngine {
     this.joystick.currX = x;
     this.joystick.currY = y;
 
-    try {
-      this.canvas.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic/unsupported pointer capture errors
+    // Only capture mouse pointers (never capture touch pointers so simultaneous second-finger
+    // taps on Dash/Ultimate buttons hit-test independently with zero Android/iOS pointercancel!).
+    if (e.pointerType === 'mouse') {
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic/unsupported pointer capture errors
+      }
     }
   }
 
@@ -2480,7 +2484,7 @@ export class GameEngine {
   }
 
   private onTouchMove(e: TouchEvent): void {
-    if (this.joystick.active && !this.isPaused() && !this.ended) {
+    if (!this.isPaused() && !this.ended && e.target === this.canvas) {
       e.preventDefault();
     }
   }
@@ -4443,7 +4447,7 @@ export class GameEngine {
     const tickDmg = Math.max(1, Math.round((spec.damage + stats.flatAttack) * 0.62 * this.getWeaponDamageMul(def, stats)));
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const hitR = auraR + e.radius;
@@ -5072,7 +5076,7 @@ export class GameEngine {
     const n = this.hash.query(cx, cy, radius, out);
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - cx;
       const dy = e.y - cy;
       const dist = Math.hypot(dx, dy);
@@ -5950,7 +5954,7 @@ export class GameEngine {
     const n = this.hash.query(this.playerX, this.playerY, novaRadius, out);
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const dist = Math.hypot(dx, dy) || 1;
@@ -6564,7 +6568,7 @@ export class GameEngine {
     let k = 0;
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const d2 = dx * dx + dy * dy;
@@ -6582,7 +6586,7 @@ export class GameEngine {
     let k = 0;
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const d2 = dx * dx + dy * dy;
@@ -6624,7 +6628,7 @@ export class GameEngine {
     let k = 0;
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       if (dx * dx + dy * dy <= r2) res[k++] = e;
@@ -7145,7 +7149,7 @@ export class GameEngine {
     const n = this.hash.query(this.playerX, this.playerY, novaRadius, out);
     for (let i = 0; i < n; i++) {
       const e = out[i];
-      if (e.hp <= 0) continue;
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const dist = Math.hypot(dx, dy) || 1;
@@ -7850,6 +7854,12 @@ export class GameEngine {
         bgmTrack: bgmEngine.getCurrentTrack(),
         cameraFov: this.cameraFov,
         cameraZoom: this.cameraZoom,
+        dashCd: this.dashCd,
+        dashTimer: this.dashTimer,
+        joystickActive: this.joystick.active,
+        activePointerId: this.activePointerId,
+        playerX: Math.round(this.playerX),
+        playerY: Math.round(this.playerY),
         hazards: this.hazardDirector.states.map((h) => ({
           kind: h.kind,
           phase: h.phase,

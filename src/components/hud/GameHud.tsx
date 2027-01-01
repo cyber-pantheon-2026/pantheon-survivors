@@ -1250,11 +1250,13 @@ const HudUltimateDock = memo(function HudUltimateDock({
   const remaining = Math.max(0, ult.remainingSec);
   const chargeRatio = ult.ready ? 1 : Math.max(0, Math.min(1, 1 - remaining / cd));
   const remCeil = Math.ceil(remaining);
+  const lastPointerFireRef = useRef(0);
 
   return (
     <button
       type="button"
       className={`hud-ult-dock ${ult.ready ? 'hud-ult-dock--ready' : 'hud-ult-dock--cooling'}`}
+      data-testid="hud-ult-dock"
       style={
         {
           '--ult-color': ult.color,
@@ -1262,8 +1264,20 @@ const HudUltimateDock = memo(function HudUltimateDock({
         } as React.CSSProperties
       }
       disabled={!ult.ready || !onTriggerUltimate}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => {
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (!ult.ready || !onTriggerUltimate) return;
+        lastPointerFireRef.current = performance.now();
+        soundEngine.unlock();
+        onTriggerUltimate();
+      }}
+      onTouchStart={(e) => {
+        e.stopPropagation();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (performance.now() - lastPointerFireRef.current < 450) return;
         if (!ult.ready || !onTriggerUltimate) return;
         soundEngine.unlock();
         onTriggerUltimate();
@@ -1319,6 +1333,7 @@ const HudDashDock = memo(function HudDashDock({
   const ready = dash ? dash.ready : true;
   const chargeRatio = ready ? 1 : Math.max(0, Math.min(1, 1 - remaining / cd));
   const remCeil = Math.ceil(remaining);
+  const lastPointerFireRef = useRef(0);
 
   return (
     <button
@@ -1326,8 +1341,20 @@ const HudDashDock = memo(function HudDashDock({
       className={`hud-dash-dock ${ready ? 'hud-dash-dock--ready' : 'hud-dash-dock--cooling'}`}
       data-testid="hud-dash-dock"
       disabled={!ready || !onTriggerDash}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => {
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (!ready || !onTriggerDash) return;
+        lastPointerFireRef.current = performance.now();
+        soundEngine.unlock();
+        onTriggerDash();
+      }}
+      onTouchStart={(e) => {
+        e.stopPropagation();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (performance.now() - lastPointerFireRef.current < 450) return;
         if (!ready || !onTriggerDash) return;
         soundEngine.unlock();
         onTriggerDash();

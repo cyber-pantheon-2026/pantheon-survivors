@@ -6291,10 +6291,10 @@ input[type='range']::-moz-range-thumb {
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
 }
 
-/* Vertical RPG Title Menu */
+/* 1 Full-Width Primary CTA + 4x2 (50% / 50%) RPG Title Menu Grid */
 .title-menu {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
   margin: auto 0;
 }
@@ -6303,9 +6303,10 @@ input[type='range']::-moz-range-thumb {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 7px;
   width: 100%;
-  padding: 12px 18px;
+  min-width: 0;
+  padding: 11px 12px;
   border-radius: 0;
   clip-path: var(--chamfer-8);
   background: rgba(16, 10, 28, 0.82);
@@ -6314,15 +6315,15 @@ input[type='range']::-moz-range-thumb {
     inset 0 0 0 1px rgba(217, 181, 106, 0.36),
     0 6px 18px rgba(0, 0, 0, 0.48);
   font-family: var(--font-engraved);
-  font-size: 0.94rem;
+  font-size: 0.84rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   text-align: left;
   transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease, color 160ms ease;
 }
 
 .title-menu__btn:hover:not(:disabled) {
-  transform: translateX(6px);
+  transform: translateY(-2px);
   background: rgba(38, 22, 62, 0.92);
   color: var(--brass-200);
   box-shadow:
@@ -6331,8 +6332,11 @@ input[type='range']::-moz-range-thumb {
 }
 
 .title-menu__btn--primary {
+  grid-column: 1 / -1;
+  gap: 12px;
   padding: 15px 20px;
   font-size: 1.08rem;
+  letter-spacing: 0.06em;
   color: var(--vellum-ink);
   background: var(--plate-brass);
   box-shadow:
@@ -6341,7 +6345,7 @@ input[type='range']::-moz-range-thumb {
 }
 
 .title-menu__btn--primary:hover:not(:disabled) {
-  transform: translateX(6px);
+  transform: translateY(-2px);
   background: var(--plate-brass);
   color: var(--vellum-ink);
   filter: brightness(1.07);
@@ -6365,28 +6369,35 @@ input[type='range']::-moz-range-thumb {
 }
 
 .title-menu__icon {
-  width: 22px;
+  width: 19px;
   text-align: center;
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   flex-shrink: 0;
 }
 
 .title-menu__label {
   flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .title-menu__subtag {
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
-  padding: 2px 8px;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
   background: rgba(46, 32, 20, 0.2);
   border: 1px solid rgba(46, 32, 20, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .title-menu__right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .soon-pill {
@@ -11835,6 +11846,10 @@ input[type='range']::-moz-range-thumb {
   box-shadow: 0 0 12px rgba(251, 191, 36, 0.32);
 }
 
+.tarot-card__desc--mobile {
+  display: none;
+}
+
 /* ==========================================================================
    WAVE 3 MOBILE ZERO-SCROLL LEVEL-UP (3-IN-1 ROW) & BOSS LOOT MODAL (50/50)
    ========================================================================== */
@@ -11859,10 +11874,10 @@ input[type='range']::-moz-range-thumb {
 
   /* LevelUpModal: 3 tarot cards side-by-side in 1 horizontal row with ZERO vertical scroll @ 390x680! */
   .tarot-container {
-    width: calc(100vw - 12px) !important;
-    max-width: calc(100vw - 12px) !important;
+    width: calc(100vw - 8px) !important;
+    max-width: calc(100vw - 8px) !important;
     max-height: calc(100dvh - 12px) !important;
-    padding: 10px 6px !important;
+    padding: 8px 4px !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
@@ -11883,13 +11898,15 @@ input[type='range']::-moz-range-thumb {
   .tarot-grid {
     display: grid !important;
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 6px !important;
+    gap: 5px !important;
     align-items: stretch !important;
     margin: 0 !important;
   }
 
   .tarot-card {
-    padding: 28px 5px 8px !important;
+    border-width: 11px !important;
+    border-image-width: 11px !important;
+    padding: 20px 3px 6px !important;
     min-height: 0 !important;
     gap: 4px !important;
     border-radius: 10px !important;
@@ -11945,15 +11962,24 @@ input[type='range']::-moz-range-thumb {
     padding: 1px 5px !important;
   }
 
-  .tarot-card__desc {
-    font-size: 0.59rem !important;
-    line-height: 1.22 !important;
-    padding: 6px 5px !important;
-    margin: 0 !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 5 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
+  .tarot-card__desc--desktop {
+    display: none !important;
+  }
+
+  .tarot-card__desc--mobile {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-height: 62px !important;
+    padding: 6px 4px !important;
+    margin: 2px 0 !important;
+    font-size: 0.64rem !important;
+    font-weight: 700 !important;
+    line-height: 1.32 !important;
+    white-space: pre-line !important;
+    text-align: center !important;
+    border-radius: 4px !important;
   }
 
   .tarot-card__synergy {
@@ -12144,4 +12170,24 @@ input[type='range']::-moz-range-thumb {
   .boss-loot-action-btn__keys {
     display: none !important;
   }
+}
+
+/* ==========================================================================
+   TRUE MULTI-TOUCH COMBAT LOCK (ZERO PINCH-ZOOM / ZERO TEXT-SELECT INTERFERENCE)
+   ========================================================================== */
+.game-screen,
+.game-canvas-host,
+.game-canvas,
+.hud-layer,
+.hud-bottom-abilities,
+.hud-dash-dock,
+.hud-ult-dock,
+.hud-tab-btn,
+.hud-bshop-btn,
+.hud-speed-btn,
+.hud-btn {
+  touch-action: none !important;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }

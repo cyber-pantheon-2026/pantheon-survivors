@@ -1916,7 +1916,7 @@
     gap: 3px;
     font-size: 0.66rem;
     white-space: nowrap;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   .hud-btn {
@@ -1924,7 +1924,7 @@
     height: 32px;
     font-size: 0.84rem;
     flex-shrink: 0;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   /* Compact slim Event toast pill anchored cleanly BELOW the left Gold coin pill (zero overlap!) */
@@ -2035,7 +2035,7 @@
     min-width: 50px;
     padding: 0 11px;
     justify-content: center;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   .hud-tab-btn__icon {
@@ -2051,7 +2051,7 @@
     min-width: 50px;
     padding: 0 11px;
     justify-content: center;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   .hud-bshop-btn__icon {
@@ -2067,7 +2067,7 @@
     padding: 3px 8px 3px 5px;
     gap: 6px;
     z-index: 15;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   .hud-ult-dock__emblem {
@@ -2100,7 +2100,7 @@
     padding: 6px 13px;
     font-size: 0.72rem;
     z-index: 14;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   .hud-hit-origin {

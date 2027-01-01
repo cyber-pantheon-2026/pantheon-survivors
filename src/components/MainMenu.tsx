@@ -132,18 +132,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </span>
             <span className="title-menu__label">
               {pick({
-                'zh-TW': '多人協作連線',
-                en: 'Multiplayer Co-op',
-                ja: 'マルチ協力プレイ',
+                'zh-TW': '多人協作',
+                en: 'Co-op',
+                ja: '協力プレイ',
               })}
             </span>
-            <span className="coop-live-pill">
-              {pick({
-                'zh-TW': '2–4人協作',
-                en: '2–4P LIVE',
-                ja: '2〜4人協力',
-              })}
-            </span>
+            <span className="coop-live-pill">2–4P</span>
           </button>
 
           {/* 3. Summon / AI Heroine Gacha (Live Free Key Badge + Daily Quest Red Dot) */}

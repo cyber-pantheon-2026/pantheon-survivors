@@ -634,34 +634,36 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             })}
           </div>
 
-          <div className="shop-grid">
-            {filteredItems.map(renderCard)}
-          </div>
-
-          {hiddenByTab[activeTab] > 0 && (
-            <div className="shop-tier-mystery-banner" role="status">
-              <span aria-hidden="true">🔒</span>
-              <span>
-                {activeTab === 'fusion'
-                  ? pick({
-                      'zh-TW': `尚有 ${hiddenByTab.fusion} 項雙 ULTRA 終極融合秘典尚未現身——請先於「超限藍圖」同時購得組成雙武器的 ULTRA 解鎖！`,
-                      en: `${hiddenByTab.fusion} Dual-ULTRA Fusion Tomes remain hidden — purchase BOTH constituent weapons' ULTRA blueprints first!`,
-                      ja: `残り ${hiddenByTab.fusion} 件の双ULTRA融合秘典が未開放——構成武器2種のULTRA設計図を先に購入すると出現します！`,
-                    })
-                  : activeTab === 'ultra'
-                    ? pick({
-                        'zh-TW': `尚有 ${hiddenByTab.ultra} 項 AI 娘專屬超限藍圖待前置解鎖——請先於「新技能」購買對應基礎武裝！`,
-                        en: `${hiddenByTab.ultra} AI-Girl ULTRA Blueprints remain hidden — unlock their base skill in the New Skills tab first!`,
-                        ja: `残り ${hiddenByTab.ultra} 件のAIヒロイン専用ULTRA設計図が未開放——先に「新スキル」で基礎武装を購入してください！`,
-                      })
-                    : pick({
-                        'zh-TW': `尚有 ${hiddenByTab.all} 項高階科技（專屬 ULTRA 藍圖與雙 ULTRA 融合秘典）待前置解鎖後現身！`,
-                        en: `${hiddenByTab.all} higher-tier tech items (ULTRA blueprints & Dual-ULTRA Fusions) will unlock once prerequisites are owned!`,
-                        ja: `残り ${hiddenByTab.all} 件の高階テクノロジー（専用ULTRA設計図・双ULTRA融合秘典）が前提解放後に出現します！`,
-                      })}
-              </span>
+          <div className="shop-scroll-area">
+            <div className="shop-grid">
+              {filteredItems.map(renderCard)}
             </div>
-          )}
+
+            {hiddenByTab[activeTab] > 0 && (
+              <div className="shop-tier-mystery-banner" role="status">
+                <span aria-hidden="true">🔒</span>
+                <span>
+                  {activeTab === 'fusion'
+                    ? pick({
+                        'zh-TW': `尚有 ${hiddenByTab.fusion} 項雙 ULTRA 終極融合秘典尚未現身——請先於「超限藍圖」同時購得組成雙武器的 ULTRA 解鎖！`,
+                        en: `${hiddenByTab.fusion} Dual-ULTRA Fusion Tomes remain hidden — purchase BOTH constituent weapons' ULTRA blueprints first!`,
+                        ja: `残り ${hiddenByTab.fusion} 件の双ULTRA融合秘典が未開放——構成武器2種のULTRA設計図を先に購入すると出現します！`,
+                      })
+                    : activeTab === 'ultra'
+                      ? pick({
+                          'zh-TW': `尚有 ${hiddenByTab.ultra} 項 AI 娘專屬超限藍圖待前置解鎖——請先於「新技能」購買對應基礎武裝！`,
+                          en: `${hiddenByTab.ultra} AI-Girl ULTRA Blueprints remain hidden — unlock their base skill in the New Skills tab first!`,
+                          ja: `残り ${hiddenByTab.ultra} 件のAIヒロイン専用ULTRA設計図が未開放——先に「新スキル」で基礎武装を購入してください！`,
+                        })
+                      : pick({
+                          'zh-TW': `尚有 ${hiddenByTab.all} 項高階科技（專屬 ULTRA 藍圖與雙 ULTRA 融合秘典）待前置解鎖後現身！`,
+                          en: `${hiddenByTab.all} higher-tier tech items (ULTRA blueprints & Dual-ULTRA Fusions) will unlock once prerequisites are owned!`,
+                          ja: `残り ${hiddenByTab.all} 件の高階テクノロジー（専用ULTRA設計図・双ULTRA融合秘典）が前提解放後に出現します！`,
+                        })}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="modal-footer">

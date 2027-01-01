@@ -102,7 +102,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
           )}
         </div>
       )}
-      <div className={`modal-panel ${isClear ? 'modal-panel--clear' : ''}`}>
+      <div className={`modal-panel result-modal-panel ${isClear ? 'modal-panel--clear' : ''}`} data-testid="result-modal">
         <div className="modal-body">
           <div className="result-hero">
             <div className="result-portrait">
@@ -142,7 +142,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
           </div>
 
           <div className="result-metrics">
-            <div className="result-metric">
+            <div className="result-metric result-metric--time" data-testid="result-metric-time">
               <div className="result-metric__label">
                 {isClear
                   ? pick(CS.clearTime)
@@ -157,6 +157,29 @@ export const ResultModal: React.FC<ResultModalProps> = ({
                 </div>
               )}
             </div>
+
+            {!isEndless && (
+              <div className="result-metric result-metric--stars-mobile" data-testid="result-metric-stars-mobile">
+                <div className="result-metric__label">
+                  {pick({ 'zh-TW': '通關星級', en: 'Stage Stars', ja: 'クリア星' })}
+                </div>
+                <div className="result-metric__val result-metric__stars-val" aria-label={`${starsEarnedThisRun} / 3 Stars`}>
+                  {[1, 2, 3].map((tier) => (
+                    <span
+                      key={tier}
+                      className={`result-mini-star ${starsEarnedThisRun >= tier ? 'is-earned' : ''}`}
+                    >
+                      {starsEarnedThisRun >= tier ? '★' : '☆'}
+                    </span>
+                  ))}
+                </div>
+                {keysEarned > 0 && (
+                  <div className="result-metric__sub result-metric__keys-sub">
+                    🔑 +{keysEarned}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="result-metric">
               <div className="result-metric__label">
@@ -174,7 +197,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
           </div>
 
           {!isEndless && (
-            <div className="result-stars-card" data-testid="result-stars-card">
+            <div className="result-stars-card result-stars-card--desktop" data-testid="result-stars-card">
               <div className="result-stars-row" aria-label={`${starsEarnedThisRun} / 3 Stars`}>
                 {([
                   { tier: 1, label: '10:00', keys: 5 },
@@ -379,10 +402,11 @@ export const ResultModal: React.FC<ResultModalProps> = ({
           </div>
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer result-footer">
           <button
             type="button"
-            className="btn-velvet"
+            className="btn-velvet result-footer__return"
+            data-testid="result-return-btn"
             onClick={() => {
               soundEngine.playUiClick();
               onReturnSetup();
@@ -391,10 +415,11 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             ← {pick({ 'zh-TW': '返回整備室', en: 'Return to Setup', ja: '出撃準備室へ' })}
           </button>
 
-          <div className="save-btn-row">
+          <div className="save-btn-row result-footer__actions">
             <button
               type="button"
               className="btn-velvet"
+              data-testid="result-talents-btn"
               onClick={() => {
                 soundEngine.playUiClick();
                 onOpenTalents();
@@ -406,6 +431,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
             <button
               type="button"
               className={onNextStage && result.victory ? 'btn-velvet' : 'btn-gold'}
+              data-testid="result-again-btn"
               onClick={() => {
                 soundEngine.playUiClick();
                 onPlayAgain();

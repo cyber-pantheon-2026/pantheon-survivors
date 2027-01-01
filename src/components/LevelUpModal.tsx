@@ -1,8 +1,143 @@
 import React, { useEffect } from 'react';
-import type { DraftState, UpgradeChoice } from '../types/game';
+import type { DraftState, LocalizedText, UpgradeChoice, WeaponKind } from '../types/game';
 import { FUSION_RECIPES, PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
+
+const WEAPON_KIND_SHORT: Record<WeaponKind, LocalizedText> = {
+  orbital_and_bolt: { 'zh-TW': '環繞軌輪＋追蹤星矢', en: 'Orbitals + Homing Bolts', ja: '周回オーブ＋追尾星矢' },
+  arc_and_wave: { 'zh-TW': '前向弧斬＋貫穿龍波', en: 'Arc Slash + Dragon Wave', ja: '前方斬撃＋貫通龍波' },
+  radiant_aura: { 'zh-TW': '聖光領域＋緩速脈衝', en: 'Radiant Aura + Slow Pulse', ja: '聖光領域＋減速パルス' },
+  tidal_beam: { 'zh-TW': '廣域潮汐＋貫穿水束', en: 'Tidal Sweep + Piercing Beam', ja: '広域潮汐＋貫通水束' },
+  homing_lance: { 'zh-TW': '鎖敵貫穿光槍連射', en: 'Lock-On Piercing Lances', ja: '狙撃貫通の光槍連射' },
+  sky_lightning: { 'zh-TW': '天雷轟擊＋感電增傷', en: 'Sky Lightning + Shock', ja: '落雷連撃＋感電付与' },
+  meteor_rain: { 'zh-TW': '星隕墜擊＋灼燒火域', en: 'Meteor Fall + Burn Zone', ja: '隕石落撃＋炎上領域' },
+  boomerang: { 'zh-TW': '迴旋穿透折返飛刃', en: 'Piercing Return Boomerang', ja: '貫通往復ブーメラン' },
+  frost_nova: { 'zh-TW': '寒冰新星＋凍結碎冰', en: 'Frost Nova + Freeze Shatter', ja: '氷結ノヴァ＋凍結破砕' },
+  crimson_scythe: { 'zh-TW': '腥紅旋鐮＋流血疊傷', en: 'Crimson Scythe + Bleed', ja: '紅蓮の大鎌＋出血付与' },
+  gravity_vortex: { 'zh-TW': '引力黑洞聚怪＋坍縮', en: 'Gravity Pull + Implosion', ja: '重力吸引＋坍縮爆発' },
+  aegis_shield: { 'zh-TW': '神輝鏡盾抵傷＋反震', en: 'Aegis Shield + Reflect Nova', ja: '鏡盾防御＋反射衝撃波' },
+};
+
+function buildMobileShortDescription(
+  choice: UpgradeChoice,
+  pick: (t: LocalizedText) => string,
+): string {
+  if (choice.kind === 'weapon_fusion') {
+    return pick({
+      'zh-TW': '★ 雙ULTRA終極融合\n極致清屏 · 騰出1武器欄',
+      en: '★ Dual-ULTRA Fusion\nMega Power · +1 Free Slot',
+      ja: '★ 双ULTRA究極融合\n超火力・武器枠+1解放',
+    });
+  }
+
+  if (choice.kind === 'weapon_ultra' && choice.weaponId) {
+    const def = WEAPONS[choice.weaponId];
+    const u = def?.ultraSpec;
+    if (u) {
+      return pick({
+        'zh-TW': `★ 超限覺醒 · 傷害 ${u.damage}\n數量 ${u.count} · 範圍大幅躍升`,
+        en: `★ ULTRA · DMG ${u.damage}\nCount ${u.count} · Huge Area`,
+        ja: `★ ULTRA覚醒・威力 ${u.damage}\n弾数 ${u.count}・範囲大幅↑`,
+      });
+    }
+    return pick({
+      'zh-TW': '★ 超限覺醒 · 傷害＆範圍大幅躍升',
+      en: '★ ULTRA · Massive DMG & Area',
+      ja: '★ ULTRA覚醒・威力＆範囲大幅↑',
+    });
+  }
+
+  if (choice.kind === 'weapon_new' && choice.weaponId) {
+    const def = WEAPONS[choice.weaponId];
+    if (def) {
+      const lv1 = def.levels[0];
+      const tag = pick(WEAPON_KIND_SHORT[def.kind]);
+      return pick({
+        'zh-TW': `${tag}\n傷害 ${lv1.damage} · 數量 ${lv1.count}`,
+        en: `${tag}\nDMG ${lv1.damage} · Count ${lv1.count}`,
+        ja: `${tag}\n威力 ${lv1.damage}・弾数 ${lv1.count}`,
+      });
+    }
+  }
+
+  if (choice.kind === 'weapon_upgrade' && choice.weaponId) {
+    const def = WEAPONS[choice.weaponId];
+    const nextLv = choice.nextLevel ?? 2;
+    const prevSpec = def?.levels[Math.max(0, nextLv - 2)];
+    const nextSpec = def?.levels[Math.min((def?.levels.length ?? 1) - 1, Math.max(0, nextLv - 1))];
+    if (prevSpec && nextSpec) {
+      const parts: string[] = [];
+      const dmgDiff = nextSpec.damage - prevSpec.damage;
+      if (dmgDiff > 0) {
+        parts.push(
+          pick({
+            'zh-TW': `傷害 ${nextSpec.damage} (+${dmgDiff})`,
+            en: `DMG ${nextSpec.damage} (+${dmgDiff})`,
+            ja: `威力 ${nextSpec.damage} (+${dmgDiff})`,
+          }),
+        );
+      } else {
+        parts.push(
+          pick({
+            'zh-TW': `傷害 ${nextSpec.damage}`,
+            en: `DMG ${nextSpec.damage}`,
+            ja: `威力 ${nextSpec.damage}`,
+          }),
+        );
+      }
+      const cntDiff = nextSpec.count - prevSpec.count;
+      if (cntDiff > 0) {
+        parts.push(
+          pick({
+            'zh-TW': `數量 +${cntDiff}`,
+            en: `Count +${cntDiff}`,
+            ja: `弾数 +${cntDiff}`,
+          }),
+        );
+      }
+      if (nextSpec.cooldown < prevSpec.cooldown - 0.03) {
+        parts.push(pick({ 'zh-TW': '射速↑', en: 'Faster CD', ja: '速度↑' }));
+      }
+      if (nextSpec.area > prevSpec.area + 0.03) {
+        parts.push(pick({ 'zh-TW': '範圍↑', en: 'Area↑', ja: '範囲↑' }));
+      }
+      if (nextSpec.pierce > prevSpec.pierce) {
+        parts.push(
+          pick({
+            'zh-TW': `穿透 +${nextSpec.pierce - prevSpec.pierce}`,
+            en: `Pierce +${nextSpec.pierce - prevSpec.pierce}`,
+            ja: `貫通 +${nextSpec.pierce - prevSpec.pierce}`,
+          }),
+        );
+      }
+      return parts.slice(0, 4).join(' · ');
+    }
+  }
+
+  if ((choice.kind === 'passive_new' || choice.kind === 'passive_upgrade') && choice.passiveId) {
+    const p = PASSIVES[choice.passiveId];
+    if (p) {
+      const b = p.bonusPerLevel;
+      const bits: string[] = [];
+      if (b.might) bits.push(pick({ 'zh-TW': `威力 +${Math.round(b.might * 100)}%`, en: `Might +${Math.round(b.might * 100)}%`, ja: `威力 +${Math.round(b.might * 100)}%` }));
+      if (b.cooldownRed) bits.push(pick({ 'zh-TW': `冷卻 -${Math.round(b.cooldownRed * 100)}%`, en: `CD -${Math.round(b.cooldownRed * 100)}%`, ja: `CD -${Math.round(b.cooldownRed * 100)}%` }));
+      if (b.moveSpeed) bits.push(pick({ 'zh-TW': `移速 +${Math.round(b.moveSpeed * 100)}%`, en: `SPD +${Math.round(b.moveSpeed * 100)}%`, ja: `移動 +${Math.round(b.moveSpeed * 100)}%` }));
+      if (b.pickupMul) bits.push(pick({ 'zh-TW': `拾取 +${Math.round(b.pickupMul * 100)}%`, en: `Pickup +${Math.round(b.pickupMul * 100)}%`, ja: `拾取 +${Math.round(b.pickupMul * 100)}%` }));
+      if (b.maxHpMul) bits.push(pick({ 'zh-TW': `最大HP +${Math.round(b.maxHpMul * 100)}%`, en: `Max HP +${Math.round(b.maxHpMul * 100)}%`, ja: `最大HP +${Math.round(b.maxHpMul * 100)}%` }));
+      if (b.hpRegen) bits.push(pick({ 'zh-TW': `回血 +${b.hpRegen}/s`, en: `Regen +${b.hpRegen}/s`, ja: `回復 +${b.hpRegen}/s` }));
+      if (b.goldGain) bits.push(pick({ 'zh-TW': `金幣 +${Math.round(b.goldGain * 100)}%`, en: `Gold +${Math.round(b.goldGain * 100)}%`, ja: `金貨 +${Math.round(b.goldGain * 100)}%` }));
+      if (b.xpGain) bits.push(pick({ 'zh-TW': `經驗 +${Math.round(b.xpGain * 100)}%`, en: `XP +${Math.round(b.xpGain * 100)}%`, ja: `経験 +${Math.round(b.xpGain * 100)}%` }));
+      if (b.critChance) bits.push(pick({ 'zh-TW': `暴擊 +${Math.round(b.critChance * 100)}%`, en: `Crit +${Math.round(b.critChance * 100)}%`, ja: `会心 +${Math.round(b.critChance * 100)}%` }));
+      if (b.areaMul) bits.push(pick({ 'zh-TW': `範圍 +${Math.round(b.areaMul * 100)}%`, en: `Area +${Math.round(b.areaMul * 100)}%`, ja: `範囲 +${Math.round(b.areaMul * 100)}%` }));
+      if (bits.length > 0) {
+        return `${pick({ 'zh-TW': '每級 ', en: 'Per Lv: ', ja: 'Lv毎 ' })}${bits.join('\n')}`;
+      }
+    }
+  }
+
+  return pick(choice.description);
+}
 
 export interface LevelUpModalProps {
   level: number;
@@ -271,7 +406,12 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({
 
                 {levelText && <span className="tarot-card__level">{levelText}</span>}
 
-                <p className="tarot-card__desc">{pick(choice.description)}</p>
+                <p className="tarot-card__desc tarot-card__desc--desktop">
+                  {pick(choice.description)}
+                </p>
+                <p className="tarot-card__desc tarot-card__desc--mobile">
+                  {buildMobileShortDescription(choice, pick)}
+                </p>
 
                 {isFusion && fusionWeaponA && fusionWeaponB && (
                   <div
