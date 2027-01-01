@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import type { Locale } from '../types/game';
+import type { CameraFovMode, Locale } from '../types/game';
 import { useI18n } from '../i18n/I18nContext';
 import { soundEngine } from '../systems/soundEngine';
+import { CameraFovToggle } from './CameraFovToggle';
 import { ReduceEffectsToggle } from './ReduceEffectsToggle';
 
 export interface OptionModalProps {
@@ -12,6 +13,7 @@ export interface OptionModalProps {
   bgmVolume: number;
   reduceEffects: boolean;
   backgroundRun: boolean;
+  cameraFov: CameraFovMode;
   cloudConnected: boolean;
   onChangeLocale: (locale: Locale) => void;
   onToggleMute: () => void;
@@ -20,6 +22,7 @@ export interface OptionModalProps {
   onChangeBgmVolume: (volume: number) => void;
   onToggleReduceEffects: () => void;
   onToggleBackgroundRun: () => void;
+  onChangeCameraFov: (mode: CameraFovMode) => void;
   onOpenSaveModal: () => void;
   onClose: () => void;
 }
@@ -38,6 +41,7 @@ export const OptionModal: React.FC<OptionModalProps> = ({
   bgmVolume,
   reduceEffects,
   backgroundRun,
+  cameraFov,
   cloudConnected,
   onChangeLocale,
   onToggleMute,
@@ -46,6 +50,7 @@ export const OptionModal: React.FC<OptionModalProps> = ({
   onChangeBgmVolume,
   onToggleReduceEffects,
   onToggleBackgroundRun,
+  onChangeCameraFov,
   onOpenSaveModal,
   onClose,
 }) => {
@@ -199,6 +204,11 @@ export const OptionModal: React.FC<OptionModalProps> = ({
                 ja: 'パフォーマンス・ゲーム設定',
               })}
             </h3>
+
+            <CameraFovToggle
+              value={cameraFov}
+              onChange={onChangeCameraFov}
+            />
 
             <ReduceEffectsToggle
               value={reduceEffects}

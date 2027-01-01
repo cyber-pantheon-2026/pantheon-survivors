@@ -9991,7 +9991,7 @@ input[type='range']::-moz-range-thumb {
   }
   .hud-level-pill {
     position: fixed !important;
-    top: 3px !important;
+    top: 15px !important;
     right: 4px !important;
     width: 34px !important;
     height: 34px !important;
@@ -10040,14 +10040,14 @@ input[type='range']::-moz-range-thumb {
     display: none !important;
   }
 
-  /* Flush Top-Right Hand-Painted Corner Plaque (0px top/right gap, 420:164 -> 192x75px) */
+  /* Top-Right Hand-Painted Corner Plaque shifted cleanly below full-width 12px XP bar! */
   .hud-center {
     position: static !important;
     padding: 0 !important;
   }
   .hud-clock--ornate {
     position: fixed !important;
-    top: 0 !important;
+    top: 12px !important;
     right: 0 !important;
     width: 192px !important;
     height: 75px !important;
@@ -10136,10 +10136,10 @@ input[type='range']::-moz-range-thumb {
     text-align: center;
   }
 
-  /* Compact Right Action Cluster directly below Flush Corner Plaque: [1x] [Mute] [Pause] */
+  /* Compact Right Action Cluster directly below Corner Plaque: [1x/2x] [Mute] [Pause] */
   .hud-right {
     position: fixed !important;
-    top: 76px !important;
+    top: 88px !important;
     right: 6px !important;
     width: auto !important;
     padding: 0 !important;
@@ -10149,14 +10149,36 @@ input[type='range']::-moz-range-thumb {
   .hud-right__row {
     width: auto !important;
     justify-content: flex-end !important;
-    gap: 5px !important;
+    gap: 4px !important;
     flex-wrap: nowrap !important;
+  }
+  .hud-right .hud-speed-btn {
+    height: 26px !important;
+    min-height: 26px !important;
+    min-width: 34px !important;
+    padding: 0 7px !important;
+    font-size: 0.64rem !important;
+    gap: 2px !important;
+    border-radius: 7px !important;
+  }
+  .hud-right .hud-speed-btn__key {
+    display: none !important;
+  }
+  .hud-right .hud-btn {
+    width: 28px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 !important;
+    font-size: 0.76rem !important;
+    border-radius: 7px !important;
+    display: inline-grid !important;
+    place-items: center !important;
   }
   .hud-btn__key {
     display: none;
   }
   .hud-banner {
-    top: calc(148px + env(safe-area-inset-top, 0px)) !important;
+    top: calc(164px + env(safe-area-inset-top, 0px)) !important;
     left: 12px !important;
     right: 12px !important;
     width: fit-content !important;
@@ -10403,16 +10425,24 @@ input[type='range']::-moz-range-thumb {
 
 @media (max-width: 720px) {
   .hud-bottom-abilities {
-    bottom: 12px;
-    gap: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 6px !important;
     align-items: center;
-    max-width: calc(100vw - 120px);
+    max-width: calc(100vw - 110px);
+  }
+  .hud-tab-btn,
+  .hud-bshop-btn {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 4px 8px !important;
+    font-size: 0.72rem !important;
   }
   .hud-dash-dock {
-    min-width: 58px;
-    height: 48px;
-    padding: 5px 6px;
-    gap: 4px;
+    min-width: 50px !important;
+    height: 40px !important;
+    padding: 4px 6px !important;
+    gap: 3px !important;
   }
   .hud-dash-dock__label {
     display: none;
@@ -10420,25 +10450,25 @@ input[type='range']::-moz-range-thumb {
   .hud-bottom-abilities .hud-ult-dock {
     bottom: auto !important;
     margin-bottom: 0 !important;
-    min-width: 136px;
-    height: 48px;
-    max-width: calc(100vw - 208px);
-    padding: 5px 8px 5px 6px;
-    gap: 5px;
+    min-width: 126px !important;
+    height: 40px !important;
+    max-width: calc(100vw - 196px);
+    padding: 4px 7px 4px 5px !important;
+    gap: 5px !important;
   }
   .hud-ult-dock__icon {
-    width: 30px;
-    height: 30px;
-    font-size: 1rem;
+    width: 26px !important;
+    height: 26px !important;
+    font-size: 0.88rem !important;
   }
   .hud-ult-dock__name {
-    font-size: 0.72rem;
+    font-size: 0.68rem !important;
   }
   .hud-ult-dock__key {
     display: none;
   }
   .hud-controls-hint {
-    bottom: 78px;
+    bottom: 64px !important;
   }
 }
 
@@ -11758,5 +11788,360 @@ input[type='range']::-moz-range-thumb {
   }
   .gacha-reveal-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ==========================================================================
+   WAVE 3: CAMERA FOV SEGMENTED TOGGLE (PAUSE & OPTIONS)
+   ========================================================================== */
+.fov-toggle {
+  align-items: center;
+  gap: 10px;
+}
+
+.fov-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(10, 6, 22, 0.78);
+  border: 1px solid rgba(217, 181, 106, 0.36);
+  flex-shrink: 0;
+}
+
+.fov-segmented__btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(240, 232, 214, 0.78);
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.fov-segmented__btn:hover {
+  color: #fef3c7;
+  background: rgba(217, 181, 106, 0.12);
+}
+
+.fov-segmented__btn--active {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.34), rgba(168, 85, 247, 0.36));
+  border-color: rgba(253, 224, 71, 0.85);
+  color: #fffbeb;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.32);
+}
+
+/* ==========================================================================
+   WAVE 3 MOBILE ZERO-SCROLL LEVEL-UP (3-IN-1 ROW) & BOSS LOOT MODAL (50/50)
+   ========================================================================== */
+@media (max-width: 720px) {
+  .fov-toggle {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 6px !important;
+  }
+
+  .fov-segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .fov-segmented__btn {
+    padding: 6px 4px;
+    font-size: 0.74rem;
+    text-align: center;
+  }
+
+  /* LevelUpModal: 3 tarot cards side-by-side in 1 horizontal row with ZERO vertical scroll @ 390x680! */
+  .tarot-container {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+    max-height: calc(100dvh - 12px) !important;
+    padding: 10px 6px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    overflow: hidden !important;
+  }
+
+  .tarot-heading {
+    font-size: 1.05rem !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+  }
+
+  .tarot-sub {
+    display: none !important;
+  }
+
+  .tarot-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    align-items: stretch !important;
+    margin: 0 !important;
+  }
+
+  .tarot-card {
+    padding: 28px 5px 8px !important;
+    min-height: 0 !important;
+    gap: 4px !important;
+    border-radius: 10px !important;
+    align-items: center !important;
+    text-align: center !important;
+  }
+
+  .tarot-card__key {
+    display: none !important;
+  }
+
+  .tarot-hold-btn,
+  .tarot-card__held-ribbon {
+    top: 4px !important;
+    right: 4px !important;
+    left: 4px !important;
+    justify-content: center !important;
+    padding: 2px 4px !important;
+    font-size: 0.58rem !important;
+    gap: 2px !important;
+    border-radius: 6px !important;
+  }
+
+  .tarot-card__badge {
+    font-size: 0.56rem !important;
+    padding: 2px 4px !important;
+    letter-spacing: 0.02em !important;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tarot-card__icon {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 1.25rem !important;
+    margin: 2px 0 !important;
+  }
+
+  .tarot-card__title {
+    font-size: 0.72rem !important;
+    line-height: 1.18 !important;
+    margin: 0 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .tarot-card__level {
+    font-size: 0.62rem !important;
+    padding: 1px 5px !important;
+  }
+
+  .tarot-card__desc {
+    font-size: 0.59rem !important;
+    line-height: 1.22 !important;
+    padding: 6px 5px !important;
+    margin: 0 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 5 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+  }
+
+  .tarot-card__synergy {
+    font-size: 0.56rem !important;
+    padding: 2px 4px !important;
+    line-height: 1.15 !important;
+    margin-top: auto !important;
+  }
+
+  .tarot-draft-bar {
+    margin-top: 2px !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+  }
+
+  .tarot-reroll-btn,
+  .tarot-inspector-btn,
+  .tarot-hold-counter {
+    padding: 6px 8px !important;
+    font-size: 0.68rem !important;
+    white-space: nowrap !important;
+  }
+
+  .tarot-reroll-btn__key {
+    display: none !important;
+  }
+
+  /* BossLootModal: Zero-scroll compact Side-by-Side Comparison + 50/50 Bottom Buttons @ 390x680! */
+  .modal-panel.boss-loot-modal--sbs {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+    max-height: calc(100dvh - 12px) !important;
+    padding: 14px 10px 12px !important;
+    overflow: hidden !important;
+  }
+
+  .boss-loot-modal__header {
+    padding: 0 0 6px 0 !important;
+    gap: 3px !important;
+  }
+
+  .boss-loot-modal__badges {
+    gap: 4px !important;
+    flex-wrap: wrap !important;
+  }
+
+  .boss-loot-tier-badge,
+  .boss-loot-slot-badge,
+  .boss-loot-affix-badge,
+  .boss-loot-temp-badge {
+    font-size: 0.58rem !important;
+    padding: 1px 5px !important;
+  }
+
+  .boss-loot-modal--sbs .modal-header__title {
+    font-size: 0.92rem !important;
+  }
+
+  .boss-loot-modal--sbs .modal-header__sub {
+    display: none !important;
+  }
+
+  .boss-loot-modal__body {
+    padding-top: 4px !important;
+    gap: 6px !important;
+    overflow: hidden !important;
+  }
+
+  .boss-loot-bonus-bar {
+    padding: 4px 8px !important;
+    font-size: 0.68rem !important;
+  }
+
+  /* Keep 2-column side-by-side layout on mobile so total height fits 100% without scrolling! */
+  .boss-loot-sbs-grid {
+    grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) !important;
+    gap: 4px !important;
+    align-items: stretch !important;
+  }
+
+  .boss-loot-sbs-arrow {
+    transform: none !important;
+    height: auto !important;
+    font-size: 0.95rem !important;
+  }
+
+  .boss-loot-pane {
+    padding: 8px 6px !important;
+    gap: 5px !important;
+    min-width: 0 !important;
+  }
+
+  .boss-loot-pane__banner {
+    padding-bottom: 4px !important;
+    gap: 4px !important;
+  }
+
+  .boss-loot-pane__eyebrow {
+    font-size: 0.58rem !important;
+    letter-spacing: 0.04em !important;
+  }
+
+  .boss-loot-pane__banner .boss-loot-slot-badge {
+    display: none !important;
+  }
+
+  .boss-loot-card__top {
+    gap: 5px !important;
+    align-items: center !important;
+  }
+
+  .boss-loot-card__icon {
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 1.05rem !important;
+    flex-shrink: 0 !important;
+  }
+
+  .boss-loot-card__name {
+    font-size: 0.72rem !important;
+    line-height: 1.15 !important;
+  }
+
+  .boss-loot-card__flavor {
+    display: none !important;
+  }
+
+  .boss-loot-sbs-stats {
+    gap: 3px !important;
+  }
+
+  .boss-loot-stat-row {
+    padding: 3px 5px !important;
+    font-size: 0.64rem !important;
+    gap: 3px !important;
+  }
+
+  .boss-loot-chip {
+    font-size: 0.52rem !important;
+    padding: 1px 4px !important;
+  }
+
+  .boss-loot-empty-slot {
+    padding: 14px 6px !important;
+    gap: 4px !important;
+  }
+
+  .boss-loot-empty-slot__icon {
+    font-size: 1.3rem !important;
+  }
+
+  .boss-loot-empty-slot__title {
+    font-size: 0.72rem !important;
+  }
+
+  .boss-loot-empty-slot__desc {
+    font-size: 0.6rem !important;
+    line-height: 1.25 !important;
+  }
+
+  .boss-loot-card__passive {
+    padding: 4px 6px !important;
+    font-size: 0.6rem !important;
+    line-height: 1.22 !important;
+  }
+
+  .boss-loot-compare__refund {
+    padding: 4px 8px !important;
+    font-size: 0.62rem !important;
+  }
+
+  .boss-loot-modal__footer {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 6px !important;
+    padding-top: 8px !important;
+    margin-top: 4px !important;
+  }
+
+  .boss-loot-action-btn {
+    padding: 8px 6px !important;
+    font-size: 0.72rem !important;
+    gap: 4px !important;
+    justify-content: center !important;
+  }
+
+  .boss-loot-action-btn__keys {
+    display: none !important;
   }
 }

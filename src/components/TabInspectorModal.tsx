@@ -288,7 +288,11 @@ export const TabInspectorModal: React.FC<TabInspectorModalProps> = ({
         }
       }}
     >
-      <div className="modal-panel modal-panel--wide tab-inspector">
+      <div
+        className="modal-panel modal-panel--wide tab-inspector panel-themed panel-themed--common"
+        style={{ ['--panel-bg-url' as string]: `url("${import.meta.env.BASE_URL}assets/ui/panel_bg_common.webp")` }}
+        data-testid="tab-inspector-modal"
+      >
         <div className="modal-header tab-inspector__header">
           <div className="tab-inspector__identity">
             <div className="tab-inspector__avatar">

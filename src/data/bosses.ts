@@ -43,17 +43,14 @@ import type {
 export const MID_BOSS_SPAWN_SEC = [300, 600, 900, 1200, 1500] as const;
 export const FINAL_BOSS_SPAWN_SEC = 1800;
 
-/** Global playtest knob: scales every boss HP (1 = titanic raid-boss values below). */
-export const GLOBAL_BOSS_HP_MUL = 1.0;
+/** Global playtest knob: halved base boss HP (0.5x) so Stage 1 feels crisp & punchy while later stages scale clearly. */
+export const GLOBAL_BOSS_HP_MUL = 0.5;
 
 /**
- * Titanic Raid-Boss HP table (18x-25x mid-bosses, 40x final boss vs baseline):
- *   mid1 (5m):  216K  (18x)
- *   mid2 (10m): 1.16M (20x)
- *   mid3 (15m): 1.41M (22x)
- *   mid4 (20m): 2.02M (24x)
- *   mid5 (25m): 2.20M (25x)
- *   final(30m): 12.4M (40x)
+ * Base Raid-Boss HP table (scaled by GLOBAL_BOSS_HP_MUL = 0.5 & STAGE_BOSS_HP_MUL):
+ *   Stage 1 (1.0x): mid1 108K, mid2 580K, mid3 704K, mid4 1.01M, mid5 1.10M, final 6.2M
+ *   Stage 2 (1.5x) -> Stage 3 (2.0x) -> Stage 4 (2.5x) -> Stage 5 (3.2x) -> Stage 6 (4.0x)
+ *   Endless: starts at 4.5x base and ramps per loop.
  */
 export const MID_BOSS_HP_BY_SLOT = [216_000, 1_160_000, 1_408_000, 2_016_000, 2_200_000] as const;
 export const FINAL_BOSS_HP = 12_400_000;
@@ -61,8 +58,9 @@ export const FINAL_BOSS_HP = 12_400_000;
 export const MID_BOSS_DAMAGE_BY_SLOT = [28, 38, 48, 60, 74] as const;
 export const FINAL_BOSS_DAMAGE = 86;
 
-/** Index 0 = Stage 1 … index 5 = Stage 6 (Astral Rift). */
-export const STAGE_BOSS_HP_MUL = [0.9, 1.0, 1.06, 1.12, 1.18, 1.24] as const;
+/** Index 0 = Stage 1 … index 5 = Stage 6 (Astral Rift xQc). */
+export const STAGE_BOSS_HP_MUL = [1.0, 1.5, 2.0, 2.5, 3.2, 4.0] as const;
+export const ENDLESS_BOSS_HP_BASE_MUL = 4.5;
 export const STAGE_BOSS_DAMAGE_MUL = [1.0, 1.15, 1.32, 1.5, 1.72, 1.95] as const;
 
 const STAGE_IDS: StageId[] = [
@@ -1424,16 +1422,23 @@ export function getBossById(id: BossId): BossDef | undefined {
  */
 export function endlessBossScale(loop: number, boss?: BossDef): { hpMul: number; damageMul: number } {
   const c = Math.max(0, Math.floor(loop));
-  if (c === 0) return { hpMul: 1, damageMul: 1 };
-  const damageMul = 1 + 0.25 * c;
+  // Normalize Endless loop 0 onto 4.5x base HP (above Stage 6's 4.0x) and climb steeply each loop
+  const stageIdx = boss ? Math.max(0, STAGE_IDS.indexOf(boss.stageId)) : 5;
+  const stageBaseMul = STAGE_BOSS_HP_MUL[stageIdx] ?? 4.0;
+  const endlessFloorMul = Math.max(1, ENDLESS_BOSS_HP_BASE_MUL / Math.max(0.5, stageBaseMul));
+  if (c === 0) return { hpMul: endlessFloorMul, damageMul: 1.1 };
+  const damageMul = 1.1 + 0.28 * c;
   if (boss && boss.kind === 'mid') {
     const slot = Math.min(4, Math.max(0, boss.order - 1));
     const rebase = MID_BOSS_HP_BY_SLOT[4] / MID_BOSS_HP_BY_SLOT[slot];
-    const growth = 0.75 * (1 + 0.35 * (c - 1) + 0.1 * (c - 1) * (c - 1)) * (1 + 0.05 * slot);
-    return { hpMul: rebase * growth, damageMul: damageMul * (MID_BOSS_DAMAGE_BY_SLOT[4] / MID_BOSS_DAMAGE_BY_SLOT[slot]) };
+    const growth = 0.85 * (1 + 0.4 * (c - 1) + 0.12 * (c - 1) * (c - 1)) * (1 + 0.05 * slot);
+    return {
+      hpMul: endlessFloorMul * rebase * growth,
+      damageMul: damageMul * (MID_BOSS_DAMAGE_BY_SLOT[4] / MID_BOSS_DAMAGE_BY_SLOT[slot]),
+    };
   }
   if (boss && boss.kind === 'final') {
-    return { hpMul: 1 + 0.35 * c + 0.1 * c * c, damageMul };
+    return { hpMul: endlessFloorMul * (1 + 0.42 * c + 0.12 * c * c), damageMul };
   }
-  return { hpMul: 1 + 0.75 * c + 0.25 * c * c, damageMul };
+  return { hpMul: endlessFloorMul * (1 + 0.75 * c + 0.25 * c * c), damageMul };
 }

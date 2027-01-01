@@ -248,6 +248,8 @@ export interface BgmTrackInfo {
   isBoss: boolean;
 }
 
+export type CameraFovMode = 'wide' | 'normal' | 'narrow';
+
 export type TalentId =
   | 'maxHp'
   | 'might'
@@ -262,13 +264,29 @@ export type TalentId =
   | 'lv_flat_power'
   | 'lv_area_domain'
   | 'lv_xp_wisdom'
+  | 'lv_gold_fortune'
   | 'lv_overdrive_haste'
+  | 'lv_magnet_flux'
   | 'lv_pantheon_apex'
+  | 'lv_hp_regen'
+  | 'lv_dash_agility'
   | 'lv_vital_bastion'
+  | 'lv_luck_clover'
+  | 'lv_vampiric_siphon'
+  | 'lv_atk_tempo'
   | 'lv_swift_reflex'
+  | 'lv_iron_skin'
+  | 'lv_crit_damage'
+  | 'lv_xp_scholars'
   | 'lv_crimson_frenzy'
+  | 'lv_dash_surge'
+  | 'lv_treasure_hunter'
   | 'lv_starlight_surge'
+  | 'lv_arcane_reservoir'
+  | 'lv_blood_eclipse'
+  | 'lv_titan_heart'
   | 'lv_celestial_aegis'
+  | 'lv_omega_catalyst'
   | 'lv_eternal_sovereign';
 
 export type StageId =
@@ -645,6 +663,7 @@ export interface SaveData {
     googleClientId: string;
     reduceEffects?: boolean;
     backgroundRun?: boolean;
+    cameraFov?: CameraFovMode;
   };
 }
 

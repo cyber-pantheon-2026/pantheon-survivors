@@ -235,7 +235,7 @@ export class BgmEngine {
   /** Sets the user-chosen Jukebox / Gacha BGM for Main Menu & Lobby screens. */
   public setPreferredLobbyTrack(trackId: string | null): void {
     this.preferredLobbyTrackId = trackId && trackId !== LOBBY_TRACK_ID ? trackId : null;
-    if (this.activeStageId === null && this.isPlaying) {
+    if (this.activeStageId === null && this.isPlaying && !this.paused) {
       this.playLobby();
     }
   }

@@ -3,6 +3,7 @@ import type {
   AccountProgress,
   BattlefieldShopItemId,
   BossLootOffer,
+  CameraFovMode,
   CharacterDef,
   ChestReward,
   CoopEngineBridge,
@@ -67,6 +68,7 @@ export interface GameScreenProps {
   bgmVolume: number;
   reduceEffects: boolean;
   backgroundRun: boolean;
+  cameraFov: CameraFovMode;
   onToggleMute: () => void;
   onChangeVolume: (volume: number) => void;
   onToggleBgmMute: () => void;
@@ -74,6 +76,7 @@ export interface GameScreenProps {
   onConsumeRunConsumables?: () => void;
   onToggleReduceEffects: () => void;
   onToggleBackgroundRun: () => void;
+  onChangeCameraFov: (mode: CameraFovMode) => void;
   onRunComplete: (result: RunResult) => RunCompleteOutcome;
   onPlayAgain: () => void;
   onNextStage: (() => void) | null;
@@ -145,6 +148,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   bgmVolume,
   reduceEffects,
   backgroundRun,
+  cameraFov,
   onToggleMute,
   onChangeVolume,
   onToggleBgmMute,
@@ -152,6 +156,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   onConsumeRunConsumables,
   onToggleReduceEffects,
   onToggleBackgroundRun,
+  onChangeCameraFov,
   onRunComplete,
   onPlayAgain,
   onNextStage,
@@ -371,6 +376,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   useEffect(() => {
     engineRef.current?.setBackgroundRun(backgroundRun);
   }, [backgroundRun]);
+
+  // Live-apply the battlefield camera FOV setting.
+  useEffect(() => {
+    engineRef.current?.setCameraFov(cameraFov);
+  }, [cameraFov]);
 
   const blockingOverlay = Boolean(draftState || evolutionOffer || chest || bossLootOffer || resultState);
   const inspectorBlocked = Boolean(evolutionOffer || chest || bossLootOffer || resultState);
@@ -706,6 +716,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           bgmTrack={snap.bgmTrack ?? bgmEngine.getCurrentTrack()}
           reduceEffects={reduceEffects}
           backgroundRun={backgroundRun}
+          cameraFov={cameraFov}
           weapons={snap.weapons}
           passives={snap.passives}
           onResume={handleResume}
@@ -715,6 +726,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           onChangeBgmVolume={onChangeBgmVolume}
           onToggleReduceEffects={onToggleReduceEffects}
           onToggleBackgroundRun={onToggleBackgroundRun}
+          onChangeCameraFov={onChangeCameraFov}
           onRetreat={handleRetreat}
         />
       )}

@@ -19,7 +19,7 @@ import {
   WEAPONS,
   WEAPON_LIST,
 } from '../data/weapons';
-import { getEquippedSkin } from '../systems/saveManager';
+import { getDefaultCameraFov, getEquippedSkin } from '../systems/saveManager';
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
 import {
@@ -36,6 +36,7 @@ import {
   type BossDef,
   type BossLootOffer,
   type BossWarningInfo,
+  type CameraFovMode,
   type CharacterDef,
   type ChestReward,
   type ChestRewardItem,
@@ -695,6 +696,8 @@ export class GameEngine {
   // Camera & juice
   private cameraX = 0;
   private cameraY = 0;
+  private cameraFov: CameraFovMode = 'normal';
+  private cameraZoom = 1.0;
   private readonly screenFlash = { color: '#f43f5e', alpha: 0 };
   private bannerText: LocalizedText | null = null;
   private bannerTimer = 0;
@@ -826,6 +829,8 @@ export class GameEngine {
     this.stress = options?.stress ?? readFlag('stress');
     this.reduceEffects = options?.reduceEffects ?? !!save.settings?.reduceEffects;
     this.backgroundRun = options?.backgroundRun ?? !!save.settings?.backgroundRun;
+    this.cameraFov = save.settings?.cameraFov ?? getDefaultCameraFov();
+    this.cameraZoom = this.cameraFov === 'wide' ? 0.72 : this.cameraFov === 'narrow' ? 1.22 : 1.0;
     const seed = options?.seed ?? (this.stress ? 1337 : (Math.random() * 0x7fffffff) | 0);
     this.rng = createRng(seed);
     this.applyQuality();
@@ -911,6 +916,7 @@ export class GameEngine {
       time: 0,
       cameraX: 0,
       cameraY: 0,
+      cameraZoom: this.cameraZoom,
       shakeX: 0,
       shakeY: 0,
       theme: this.stage.theme,
@@ -1506,10 +1512,24 @@ export class GameEngine {
     return true;
   }
 
+  public setCameraFov(mode: CameraFovMode): void {
+    this.cameraFov = mode;
+    this.cameraZoom = mode === 'wide' ? 0.72 : mode === 'narrow' ? 1.22 : 1.0;
+    this.frameState.cameraZoom = this.cameraZoom;
+  }
+
+  public getCameraFov(): CameraFovMode {
+    return this.cameraFov;
+  }
+
+  public getCameraZoom(): number {
+    return this.cameraZoom;
+  }
+
   public getDashCooldownSec(): number {
     const baseCd = 12.0;
-    const red = this.shopBonuses.dashCooldownRedSec ?? 0;
-    return clamp(+(baseCd - red).toFixed(2), 5.0, 15.0);
+    const red = (this.shopBonuses.dashCooldownRedSec ?? 0) + (this.talentBonuses.dashCdRedBonus ?? 0);
+    return clamp(+(baseCd - red).toFixed(2), 4.0, 15.0);
   }
 
   public getDashDistancePx(): number {
@@ -1614,7 +1634,7 @@ export class GameEngine {
       // Radial homing star bolts burst
       const boltCount = 12;
       const boltDmg = Math.max(20, Math.round((72 + stats.flatAttack * 2) * powerScale));
-      const nT = this.findNearestEnemies(boltCount, 640);
+      const nT = this.findNearestEnemies(boltCount, 420);
       const targets = this.targetsOut;
       for (let i = 0; i < boltCount; i++) {
         const a = (i * Math.PI * 2) / boltCount;
@@ -2708,7 +2728,7 @@ export class GameEngine {
         base.pickupRadius * (1 + this.talentBonuses.magnetMul + passivePickupMul + evoPickupMul) * magnetMul +
         this.flatPickup +
         gearPickupRadius,
-      hpRegen: base.hpRegen + passiveHpRegen + gearHpRegen + evoHpRegen,
+      hpRegen: base.hpRegen + passiveHpRegen + gearHpRegen + evoHpRegen + (this.talentBonuses.hpRegenBonus ?? 0),
       goldGainMul:
         (1 + this.talentBonuses.goldGainMul + passiveGoldGain + gearGoldGainMul + evoGoldGainMul) *
         this.shopBonuses.goldRunMul,
@@ -3628,7 +3648,7 @@ export class GameEngine {
     // Campaign: BossDef.hp verbatim (content tuned it to the expected DPS of that minute).
     let hpMul = 1;
     let dmgMul = 1;
-    if (this.mode === 'endless' && sb.loop > 0) {
+    if (this.mode === 'endless') {
       const s = endlessBossScale(sb.loop, def);
       hpMul = s.hpMul;
       dmgMul = s.damageMul;
@@ -3752,8 +3772,9 @@ export class GameEngine {
   private readonly spawnPoint = { x: 0, y: 0 };
 
   private edgeSpawnPoint(margin: number): { x: number; y: number } {
-    const halfW = this.width * 0.5;
-    const halfH = this.height * 0.5;
+    const invZoom = 1 / Math.max(0.5, this.cameraZoom);
+    const halfW = this.width * 0.5 * invZoom;
+    const halfH = this.height * 0.5 * invZoom;
     // True circular 360° spawn ring (always safely outside viewport corners/edges, never a rectangular box)
     const minOffscreenR = Math.max(halfW, halfH) + Math.max(36, margin * 0.65);
     const ringR = minOffscreenR + this.rng() * Math.max(40, margin);
@@ -3965,8 +3986,8 @@ export class GameEngine {
       playerY: () => this.playerY,
       cameraX: () => this.cameraX,
       cameraY: () => this.cameraY,
-      viewW: () => this.width,
-      viewH: () => this.height,
+      viewW: () => this.width / Math.max(0.5, this.cameraZoom),
+      viewH: () => this.height / Math.max(0.5, this.cameraZoom),
       enemies: () => this.enemies,
       queryEnemies: (x, y, r, out) => this.hash.query(x, y, r, out as SimEnemy[]),
       spawnArchetype: (id, x, y, hpMul, speedMul, damageMul, force) =>
@@ -4574,7 +4595,7 @@ export class GameEngine {
 
     if (def.kind === 'orbital_and_bolt') {
       const boltCount = Math.max(2, Math.ceil(count * 0.75)) + (isUltra ? 2 : 0);
-      const nT = this.findNearestEnemies(boltCount, 640);
+      const nT = this.findNearestEnemies(boltCount, 380);
       const targets = this.targetsOut;
       for (let i = 0; i < boltCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
@@ -4602,7 +4623,7 @@ export class GameEngine {
         }
       }
     } else if (def.kind === 'arc_and_wave') {
-      const nT = this.findNearestEnemies(1, 520);
+      const nT = this.findNearestEnemies(1, 320);
       const nearest = nT > 0 ? this.targetsOut[0] : undefined;
       const baseAngle = nearest
         ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
@@ -4678,7 +4699,7 @@ export class GameEngine {
       }
       this.damagePropsInCircle(this.playerX, this.playerY, pulseRadius, pulseDmg);
     } else if (def.kind === 'tidal_beam') {
-      const nT = this.findNearestEnemies(1, 580);
+      const nT = this.findNearestEnemies(1, 350);
       const nearest = nT > 0 ? this.targetsOut[0] : undefined;
       const baseAngle = nearest
         ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
@@ -4711,7 +4732,7 @@ export class GameEngine {
       }
     } else if (def.kind === 'homing_lance') {
       const lanceCount = count + (isUltra ? 2 : 0);
-      const nT = this.findPriorityEnemies(lanceCount, 700);
+      const nT = this.findPriorityEnemies(lanceCount, 440);
       const targets = this.targetsOut;
       for (let i = 0; i < lanceCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
@@ -4820,7 +4841,7 @@ export class GameEngine {
       }
     } else if (def.kind === 'boomerang') {
       const boomCount = count + (isUltra ? 1 : 0);
-      const nT = this.findNearestEnemies(boomCount, 580);
+      const nT = this.findNearestEnemies(boomCount, 350);
       const targets = this.targetsOut;
       for (let i = 0; i < boomCount; i++) {
         const target = nT > 0 ? targets[i % nT] : undefined;
@@ -4920,7 +4941,7 @@ export class GameEngine {
       if (!this.reduceEffects) emitLegacy(this.fx.particles, this.playerX, this.playerY, '#7dd3fc', 10, 'star');
     } else if (def.kind === 'crimson_scythe') {
       const scytheCount = count + (isUltra ? 1 : 0);
-      const nT = this.findNearestEnemies(scytheCount, 620);
+      const nT = this.findNearestEnemies(scytheCount, 360);
       const targets = this.targetsOut;
       const bleedDps = Math.max(4, Math.round(dmg * 0.36));
       for (let i = 0; i < scytheCount; i++) {
@@ -5692,7 +5713,7 @@ export class GameEngine {
       const critChance = this.computeStats().critChance;
       if (critChance > 0 && this.rng() < critChance) {
         isCrit = true;
-        finalDmg *= 1.8;
+        finalDmg *= 1.8 + (this.talentBonuses.critDamageBonus ?? 0);
       }
     }
 
@@ -5798,6 +5819,11 @@ export class GameEngine {
         this.spawnPickup('magnet', enemy.x + 10, enemy.y, 1);
       }
     }
+    const lsChance = this.talentBonuses.lifestealChanceBonus ?? 0;
+    if (lsChance > 0 && this.hp > 0 && this.hp < this.maxHp && this.rng() < lsChance) {
+      const healAmt = Math.max(1, Math.round(this.maxHp * 0.02));
+      this.hp = Math.min(this.maxHp, this.hp + healAmt);
+    }
     // Boss rewards / stage clear are handled in onBossDefeated (after reap).
   }
 
@@ -5874,8 +5900,9 @@ export class GameEngine {
     this.damageIndicatorAngle = angle;
     this.damageIndicatorTimer = 0.65;
 
-    const halfW = this.width * 0.5 + 32;
-    const halfH = this.height * 0.5 + 32;
+    const invZoom = 1 / Math.max(0.5, this.cameraZoom);
+    const halfW = this.width * 0.5 * invZoom + 32;
+    const halfH = this.height * 0.5 * invZoom + 32;
     const visibleOnScreen =
       Math.abs(srcX - this.cameraX) <= halfW && Math.abs(srcY - this.cameraY) <= halfH;
     this.damageAuditLog.push({
@@ -5972,8 +5999,9 @@ export class GameEngine {
     if (isXp && this.pickups.length >= GEM_MERGE_THRESHOLD) {
       const dxp = x - this.playerX;
       const dyp = y - this.playerY;
+      const mergeDist = OFFSCREEN_GEM_MERGE_DIST / Math.max(0.5, this.cameraZoom);
       // Only fold distant offscreen XP drops on spawn; everything in/near viewport renders with zero cap!
-      if (dxp * dxp + dyp * dyp > OFFSCREEN_GEM_MERGE_DIST * OFFSCREEN_GEM_MERGE_DIST) {
+      if (dxp * dxp + dyp * dyp > mergeDist * mergeDist) {
         const merged = this.mergeGemInto(x, y, value, false);
         if (merged) return merged;
       }
@@ -6031,7 +6059,8 @@ export class GameEngine {
     const grid = this.gemGrid;
     grid.clear();
     const inv = 1 / 180;
-    const offscreenDistSq = OFFSCREEN_GEM_MERGE_DIST * OFFSCREEN_GEM_MERGE_DIST;
+    const mergeDist = OFFSCREEN_GEM_MERGE_DIST / Math.max(0.5, this.cameraZoom);
+    const offscreenDistSq = mergeDist * mergeDist;
     for (const p of this.pickups) {
       if (p.life <= 0 || p.magnetized) continue;
       if (p.kind !== 'xp_small' && p.kind !== 'xp_mid' && p.kind !== 'xp_large') continue;
@@ -6586,7 +6615,8 @@ export class GameEngine {
 
   /** Live enemies within a true circular combat radius around the player (breaks rectangular viewport bias). */
   private findVisibleEnemies(): number {
-    const radius = Math.max(520, Math.hypot(this.width * 0.5, this.height * 0.5) * 0.88 + 40);
+    const invZoom = 1 / Math.max(0.5, this.cameraZoom);
+    const radius = Math.min(540, Math.max(320, Math.hypot(this.width * 0.5 * invZoom, this.height * 0.5 * invZoom) * 0.85));
     const r2 = radius * radius;
     const out = this.scratchB;
     const n = this.hash.query(this.playerX, this.playerY, radius, out);
@@ -7325,6 +7355,7 @@ export class GameEngine {
     s.time = this.simTime;
     s.cameraX = this.cameraX;
     s.cameraY = this.cameraY;
+    s.cameraZoom = this.cameraZoom;
     const pl = s.player;
     pl.x = this.playerX;
     pl.y = this.playerY;
@@ -7817,6 +7848,8 @@ export class GameEngine {
         wallUnitCount: this.eventDirector.wallUnitCount,
         gearRarityLuck: this.getGearRarityLuckBonus(),
         bgmTrack: bgmEngine.getCurrentTrack(),
+        cameraFov: this.cameraFov,
+        cameraZoom: this.cameraZoom,
         hazards: this.hazardDirector.states.map((h) => ({
           kind: h.kind,
           phase: h.phase,

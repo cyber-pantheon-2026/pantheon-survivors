@@ -1927,10 +1927,10 @@
     touch-action: manipulation;
   }
 
-  /* Compact slim Event toast pill anchored cleanly near top below HP/XP/Clock */
+  /* Compact slim Event toast pill anchored cleanly BELOW the left Gold coin pill (zero overlap!) */
   .event-stack {
     position: fixed;
-    top: calc(134px + env(safe-area-inset-top, 0px));
+    top: calc(158px + env(safe-area-inset-top, 0px));
     bottom: auto;
     left: 50%;
     right: auto;
@@ -1997,7 +1997,7 @@
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    top: calc(166px + env(safe-area-inset-top, 0px));
+    top: calc(188px + env(safe-area-inset-top, 0px));
     width: min(350px, calc(100vw - 16px));
     z-index: 11;
   }
@@ -2059,19 +2059,20 @@
   }
 
   .hud-ult-dock {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     min-width: 0;
-    width: min(232px, calc(100vw - 136px));
-    min-height: 48px;
-    padding: 6px 10px 6px 6px;
-    gap: 8px;
+    width: min(216px, calc(100vw - 144px));
+    height: 40px;
+    min-height: 40px;
+    padding: 3px 8px 3px 5px;
+    gap: 6px;
     z-index: 15;
     touch-action: manipulation;
   }
 
   .hud-ult-dock__emblem {
-    width: 34px;
-    height: 34px;
+    width: 28px;
+    height: 28px;
   }
 
   .hud-ult-dock__icon {

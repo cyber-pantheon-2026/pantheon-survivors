@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BackgroundGachaPullResult,
+  CameraFovMode,
   CharacterId,
   GachaPullResult,
   LobbyBackgroundId,
@@ -29,6 +30,7 @@ import {
   consumeArmedConsumables,
   getAccountProgress,
   getCampaignOrder,
+  getDefaultCameraFov,
   getEquippedMenuBgm,
   getGachaKeys,
   getUnlockedBgms,
@@ -150,6 +152,8 @@ export const App: React.FC = () => {
 
   const screenRef = useRef<ScreenMode>(screen);
   screenRef.current = screen;
+  const gachaOpenRef = useRef<boolean>(gachaOpen);
+  gachaOpenRef.current = gachaOpen;
   const audioUnlockedRef = useRef<boolean>(false);
 
   const [lobbyBgUrl, setLobbyBgUrl] = useState<string | null>(null);
@@ -165,6 +169,7 @@ export const App: React.FC = () => {
 
   const reduceEffects = Boolean(save.settings.reduceEffects);
   const backgroundRun = Boolean(save.settings.backgroundRun);
+  const cameraFov: CameraFovMode = save.settings.cameraFov ?? getDefaultCameraFov();
   const bgmMuted = Boolean(save.settings.bgmMuted);
   const bgmVolume =
     typeof save.settings.bgmVolume === 'number' ? save.settings.bgmVolume : 0.45;
@@ -253,11 +258,23 @@ export const App: React.FC = () => {
     if (screen === 'menu' && previous !== 'menu') {
       setSave((prev) => syncDailyQuests(prev));
     }
-    if (screen !== 'playing' && (previous === 'playing' || audioUnlockedRef.current)) {
+    if (screen !== 'playing' && !gachaOpenRef.current && (previous === 'playing' || audioUnlockedRef.current)) {
       bgmEngine.playLobby();
     }
     prevScreen.current = screen;
   }, [screen, freshUnlocks]);
+
+  // Pause/mute lobby BGM while Gacha is open so summon audio & voices never overlap with lobby music,
+  // and cleanly restore lobby BGM when Gacha closes.
+  useEffect(() => {
+    if (screen === 'playing') return;
+    if (gachaOpen) {
+      bgmEngine.pause();
+    } else if (audioUnlockedRef.current) {
+      bgmEngine.resume();
+      bgmEngine.playLobby();
+    }
+  }, [gachaOpen, screen]);
 
   // One-shot global user gesture listener to unlock Web Audio & start Lobby BGM cleanly
   useEffect(() => {
@@ -267,7 +284,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keydown', handleFirstGesture, true);
       audioUnlockedRef.current = true;
       bgmEngine.unlock();
-      if (screenRef.current !== 'playing') {
+      if (screenRef.current !== 'playing' && !gachaOpenRef.current) {
         bgmEngine.playLobby();
       }
     };
@@ -499,6 +516,17 @@ export const App: React.FC = () => {
       settings: {
         ...prev.settings,
         backgroundRun: !prev.settings.backgroundRun,
+      },
+    }));
+  }, []);
+
+  const handleChangeCameraFov = useCallback((mode: CameraFovMode) => {
+    setSave((prev) => ({
+      ...prev,
+      updatedAt: Date.now(),
+      settings: {
+        ...prev.settings,
+        cameraFov: mode,
       },
     }));
   }, []);
@@ -907,6 +935,7 @@ export const App: React.FC = () => {
               bgmVolume={bgmVolume}
               reduceEffects={reduceEffects}
               backgroundRun={backgroundRun}
+              cameraFov={cameraFov}
               onToggleMute={handleToggleMute}
               onChangeVolume={handleChangeVolume}
               onToggleBgmMute={handleToggleBgmMute}
@@ -914,6 +943,7 @@ export const App: React.FC = () => {
               onConsumeRunConsumables={handleConsumeRunConsumables}
               onToggleReduceEffects={handleToggleReduceEffects}
               onToggleBackgroundRun={handleToggleBackgroundRun}
+              onChangeCameraFov={handleChangeCameraFov}
               onRunComplete={handleRunComplete}
               onPlayAgain={handlePlayAgain}
               onNextStage={selectedMode === 'campaign' && nextStageId && !activeCoopRun ? handleNextStage : null}
@@ -1012,6 +1042,7 @@ export const App: React.FC = () => {
             bgmVolume={bgmVolume}
             reduceEffects={reduceEffects}
             backgroundRun={backgroundRun}
+            cameraFov={cameraFov}
             cloudConnected={Boolean(cloudAccessToken)}
             onChangeLocale={handleChangeLocale}
             onToggleMute={handleToggleMute}
@@ -1020,6 +1051,7 @@ export const App: React.FC = () => {
             onChangeBgmVolume={handleChangeBgmVolume}
             onToggleReduceEffects={handleToggleReduceEffects}
             onToggleBackgroundRun={handleToggleBackgroundRun}
+            onChangeCameraFov={handleChangeCameraFov}
             onOpenSaveModal={() => setShowSaveModal(true)}
             onClose={() => setOptionOpen(false)}
           />

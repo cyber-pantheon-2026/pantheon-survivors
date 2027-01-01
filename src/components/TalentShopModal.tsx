@@ -231,7 +231,7 @@ export const TalentShopModal: React.FC<TalentShopModalProps> = ({
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="talent-header-pills" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div
               className="gold-pill shop-ac-pill"
               title={pick({

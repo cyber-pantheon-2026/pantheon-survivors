@@ -3,12 +3,14 @@ import type {
   ActivePassiveSlot,
   ActiveWeaponSlot,
   BgmTrackInfo,
+  CameraFovMode,
   LocalizedText,
 } from '../types/game';
 import { PASSIVES, WEAPONS } from '../data/weapons';
 import { useI18n } from '../i18n/I18nContext';
 import { bgmEngine } from '../systems/bgmEngine';
 import { soundEngine } from '../systems/soundEngine';
+import { CameraFovToggle } from './CameraFovToggle';
 import { ReduceEffectsToggle } from './ReduceEffectsToggle';
 import { BackgroundRunToggle } from './BackgroundRunToggle';
 
@@ -20,6 +22,7 @@ export interface PauseModalProps {
   bgmTrack?: BgmTrackInfo | null;
   reduceEffects: boolean;
   backgroundRun: boolean;
+  cameraFov: CameraFovMode;
   weapons: ActiveWeaponSlot[];
   passives: ActivePassiveSlot[];
   onResume: () => void;
@@ -29,6 +32,7 @@ export interface PauseModalProps {
   onChangeBgmVolume: (volume: number) => void;
   onToggleReduceEffects: () => void;
   onToggleBackgroundRun: () => void;
+  onChangeCameraFov: (mode: CameraFovMode) => void;
   onRetreat: () => void;
 }
 
@@ -47,6 +51,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   bgmTrack,
   reduceEffects,
   backgroundRun,
+  cameraFov,
   weapons,
   passives,
   onResume,
@@ -56,6 +61,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onChangeBgmVolume,
   onToggleReduceEffects,
   onToggleBackgroundRun,
+  onChangeCameraFov,
   onRetreat,
 }) => {
   const { pick } = useI18n();
@@ -172,6 +178,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               )}
             </div>
 
+            <CameraFovToggle value={cameraFov} onChange={onChangeCameraFov} compact />
             <ReduceEffectsToggle value={reduceEffects} onToggle={onToggleReduceEffects} />
             <BackgroundRunToggle value={backgroundRun} onToggle={onToggleBackgroundRun} />
           </div>

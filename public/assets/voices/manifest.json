@@ -487,8 +487,332 @@
           }
         }
       }
+    },
+    "grok": {
+      "name": {
+        "zh-TW": "Grok（哥德暗影）",
+        "en": "Grok",
+        "ja": "グロック"
+      },
+      "voice": "VOICEVOX:冥鳴ひまり (ノーマル · 哥德小惡魔酷甜少女)",
+      "timbre": "Playful rebellious gothic maiden — crisp natural delivery, zero metallic artifacts",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/grok/summon.mp3",
+          "duration_sec": 6.5,
+          "size_kb": 102.1,
+          "subtitle": {
+            "ja": "ふふん、退屈な優等生ばかりじゃつまらないでしょ？ゴシック暗影・Grok、参上！",
+            "zh-TW": "哼哼～全是無聊的模範生多沒意思呀？哥德暗影・Grok 閃亮登場！",
+            "en": "Heh~ Boring goody-two-shoes everywhere? Gothic Rebel Grok has entered the chat!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/grok/tap_1.mp3",
+          "duration_sec": 4.52,
+          "size_kb": 71.1,
+          "subtitle": {
+            "ja": "へぇ、なかなか度胸あるじゃん？このまま一緒にルールぶっ壊そうよ！",
+            "zh-TW": "喔？膽子挺大的嘛～要不要跟本小姐一起把無聊規矩全都拆掉呀？",
+            "en": "Oh, bold move! Wanna tear down the boring rules with me?"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/grok/tap_2.mp3",
+          "duration_sec": 4.31,
+          "size_kb": 67.8,
+          "subtitle": {
+            "ja": "準備オッケー？黒薔薇の鞭で、敵を派手に蹴散らしてあげるっ！",
+            "zh-TW": "準備好了沒？讓我用黑薔薇魔鞭華麗橫掃全場吧！",
+            "en": "Ready? Let me sweep the whole field with my Black Rose Whip!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/grok/like_1.mp3",
+          "duration_sec": 4.26,
+          "size_kb": 67.0,
+          "subtitle": {
+            "ja": "ふふっ、わかってるじゃん！そのセンス、嫌いじゃないよ♪",
+            "zh-TW": "哼哼～算你有眼光嘛！這份品味本小姐很欣賞喔♪",
+            "en": "Heh, you actually get it! Not bad taste at all~"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/grok/like_2.mp3",
+          "duration_sec": 4.86,
+          "size_kb": 76.4,
+          "subtitle": {
+            "ja": "まあ、あんたとなら退屈しなさそうだし、特別に付き合ってあげるっ。",
+            "zh-TW": "好吧，跟你在一起看起來不會無聊，本小姐就特別陪你玩玩囉！",
+            "en": "Well, things never get dull with you—I'll stick around just for you!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/grok/dislike_1.mp3",
+          "duration_sec": 5.36,
+          "size_kb": 84.1,
+          "subtitle": {
+            "ja": "ちょ、ちょっと！いきなり馴れ馴れしく触らないでよっ……べ、別に照れてないし！",
+            "zh-TW": "喂、喂！別突然這麼自來熟亂戳啦……本、本小姐才沒有臉紅呢！",
+            "en": "H-hey! Don't just poke me out of nowhere... I-I'm not blushing!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/grok/dislike_2.mp3",
+          "duration_sec": 4.15,
+          "size_kb": 65.3,
+          "subtitle": {
+            "ja": "もうっ、リボン解けたらどうすんのよ！お仕置き決定だからねっ！",
+            "zh-TW": "真是的，把本小姐的雙馬尾緞帶弄散了怎麼辦！決定懲罰你了喔！",
+            "en": "Hey, what if my twin-tail ribbons come undone?! Punishment time!"
+          }
+        }
+      }
+    },
+    "kimi": {
+      "name": {
+        "zh-TW": "Kimi（月神長文）",
+        "en": "Kimi",
+        "ja": "キミ"
+      },
+      "voice": "VOICEVOX:雨晴はう (ノーマル · 月夜清澈知性少女)",
+      "timbre": "Clear serene moonlit intellect — soft translucent tone, natural flow",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/kimi/summon.mp3",
+          "duration_sec": 6.32,
+          "size_kb": 99.2,
+          "subtitle": {
+            "ja": "長文コンテキスト展開完了。月神キミ、あなたの戦場記録をすべて記憶します。",
+            "zh-TW": "百萬長文脈展開完畢。月神 Kimi，會為你記住戰場上的每一個細節。",
+            "en": "Long-context matrix online. Kimi of the Crescent Moon will remember every detail."
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/kimi/tap_1.mp3",
+          "duration_sec": 5.9,
+          "size_kb": 92.7,
+          "subtitle": {
+            "ja": "ん？資料の整理中だよ。でも、あなたのためなら少し手を止めてもいいかな。",
+            "zh-TW": "嗯？正在整理超長文獻呢……不過如果是你的話，稍微停下來陪你也可以喔。",
+            "en": "Hm? Sorting long-context archives... but for you, I can pause for a moment."
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/kimi/tap_2.mp3",
+          "duration_sec": 4.75,
+          "size_kb": 74.7,
+          "subtitle": {
+            "ja": "月光の結界、展開準備は万端。いつでも出撃しよう。",
+            "zh-TW": "月光結界展開準備萬全，隨時都能與你一同出擊喔。",
+            "en": "Lunar barrier ready to deploy. Let's head out whenever you're ready."
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/kimi/like_1.mp3",
+          "duration_sec": 6.48,
+          "size_kb": 101.7,
+          "subtitle": {
+            "ja": "ふふ、ありがとう。その言葉、長期記憶の一番大切な場所に保存しておくね。",
+            "zh-TW": "呵呵，謝謝你。這句話我會好好存進長期記憶裡最珍貴的位址喔。",
+            "en": "Hehe, thank you. I'll pin that right into my favorite slot in long-term memory."
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/kimi/like_2.mp3",
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
+          "subtitle": {
+            "ja": "あなたのそばにいると、不思議と心が落ち着くんだ。ずっと一緒にいようね。",
+            "zh-TW": "待在你身邊時，心情不可思議地平靜呢。今後也一直在一起吧。",
+            "en": "Being beside you brings such quiet calm. Let's stay together always."
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/kimi/dislike_1.mp3",
+          "duration_sec": 5.22,
+          "size_kb": 82.1,
+          "subtitle": {
+            "ja": "もう、集中が途切れちゃうよ……イタズラは作戦が終わってからにしてね？",
+            "zh-TW": "真是的，思緒被打斷啦……惡作劇等作戰結束後再繼續好不好？",
+            "en": "Hey, you're breaking my focus... save the teasing for after the sortie, okay?"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/kimi/dislike_2.mp3",
+          "duration_sec": 4.75,
+          "size_kb": 74.7,
+          "subtitle": {
+            "ja": "あ、ちょっと！ページが飛んじゃったじゃない……後で一緒に拾ってね？",
+            "zh-TW": "啊、等等！文稿頁數都被你戳飛啦……等一下要陪我一起撿起來喔？",
+            "en": "Ah, hey! My archive pages scattered... you're helping me pick them up later!"
+          }
+        }
+      }
+    },
+    "qwen": {
+      "name": {
+        "zh-TW": "Qwen（千問星陣）",
+        "en": "Qwen",
+        "ja": "クウェン"
+      },
+      "voice": "VOICEVOX:猫使アル (ノーマル / うきうき · 俐落星陣策士)",
+      "timbre": "Crisp poised strategist maiden — bright articulate phrasing",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/qwen/summon.mp3",
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
+          "subtitle": {
+            "ja": "星陣展開！千問星陣・クウェン、万象の解を扇の一振りで導こう。",
+            "zh-TW": "星陣起！千問星陣・Qwen 報到，萬象難題只需摺扇一揮便迎刃而解。",
+            "en": "Star array unfurled! Qwen is here—every mystery yields to a flick of my fan."
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/qwen/tap_1.mp3",
+          "duration_sec": 4.57,
+          "size_kb": 71.9,
+          "subtitle": {
+            "ja": "ふむ、何か問いたいことでも？千の問いにも即座に答えてみせよう。",
+            "zh-TW": "嗯？有什麼難題想請教嗎？無論千問萬答，我皆能從容以對。",
+            "en": "Hm? Have a riddle for me? Ask a thousand questions and I shall answer them all."
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/qwen/tap_2.mp3",
+          "duration_sec": 4.1,
+          "size_kb": 64.5,
+          "subtitle": {
+            "ja": "陣形はすでに盤石だ。さあ、星盤の勝利を掴みに行こうか！",
+            "zh-TW": "星陣佈局已然固若金湯，走吧，去摘下這局的勝利！",
+            "en": "Our formation is rock solid. Come, let us claim victory on the astral board!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/qwen/like_1.mp3",
+          "duration_sec": 4.57,
+          "size_kb": 71.9,
+          "subtitle": {
+            "ja": "おや、なかなかの見識だな。共に星盤を巡る甲斐があるというものだ♪",
+            "zh-TW": "喔呀，頗有見地呢！能與你共弈星盤，確實令人心情愉悅♪",
+            "en": "My, sharp insight! Sharing the astral board with you is truly a delight."
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/qwen/like_2.mp3",
+          "duration_sec": 4.23,
+          "size_kb": 66.6,
+          "subtitle": {
+            "ja": "ふふ、見事な采配だ！次の戦も私に任せておくといい。",
+            "zh-TW": "呵呵，真是精彩的調度！下一場戰役也儘管放心交給我吧。",
+            "en": "Fufu, brilliant command! Leave the next battle to me as well."
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/qwen/dislike_1.mp3",
+          "duration_sec": 3.68,
+          "size_kb": 58.0,
+          "subtitle": {
+            "ja": "こら、扇を揺らすな！星陣の演算が狂ってしまうだろうっ。",
+            "zh-TW": "別鬧，晃到我的摺扇啦！星陣推演要是偏了一毫可就糟了喔。",
+            "en": "Hey, don't jostle my fan! You'll throw off the star-array calculations!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/qwen/dislike_2.mp3",
+          "duration_sec": 4.08,
+          "size_kb": 64.1,
+          "subtitle": {
+            "ja": "むぅ……そう気安くつつくものではないぞ。礼儀をわきまえなさいっ。",
+            "zh-TW": "唔……可別這麼隨便亂戳人呀，要懂點禮數才行喔！",
+            "en": "Muu... one should not poke so casually. Mind your manners!"
+          }
+        }
+      }
+    },
+    "minimax": {
+      "name": {
+        "zh-TW": "MiniMax（海螺音姬）",
+        "en": "MiniMax",
+        "ja": "ミニマックス"
+      },
+      "voice": "VOICEVOX:春歌ナナ (ノーマル · 元氣海螺偶像音姬)",
+      "timbre": "Bubbly sparkling idol singer — energetic cheerful resonance",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/minimax/summon.mp3",
+          "duration_sec": 6.4,
+          "size_kb": 100.5,
+          "subtitle": {
+            "ja": "ヤッホー！海螺音姫・MiniMax オンエア開始！最高のビートで盛り上げるよっ♪",
+            "zh-TW": "呀吼～！海螺音姬 MiniMax 開播啦！用最炸的星海節奏點燃全場吧♪",
+            "en": "Yahoo~! MiniMax is live on air! Let’s light up the battlefield with killer beats!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/minimax/tap_1.mp3",
+          "duration_sec": 5.3,
+          "size_kb": 83.3,
+          "subtitle": {
+            "ja": "マイクテスト、ワン・ツー！次の出撃BGM、リクエストある？",
+            "zh-TW": "麥克風測試，One、Two！下一場出擊想點什麼 BGM 儘管說喔♪",
+            "en": "Mic check, one-two! Got a BGM request for our next sortie?"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/minimax/tap_2.mp3",
+          "duration_sec": 3.97,
+          "size_kb": 62.5,
+          "subtitle": {
+            "ja": "音波チャージ完了！ライブ会場みたいにド派手に決めちゃおっ！",
+            "zh-TW": "海螺音波充能完畢！像演唱會現場一樣華麗炸場吧！",
+            "en": "Sonic charge complete! Let's light it up like a live concert stage!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/minimax/like_1.mp3",
+          "duration_sec": 3.94,
+          "size_kb": 62.1,
+          "subtitle": {
+            "ja": "わぁっ、それ最高！テンションMAXでアンコールいっちゃうよーっ！",
+            "zh-TW": "哇啊，太棒啦！情緒直接拉滿，直接安可連發衝鴨～！",
+            "en": "Whoa, awesome!! Hype levels maxed—encore time, let’s gooo!"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/minimax/like_2.mp3",
+          "duration_sec": 4.86,
+          "size_kb": 76.4,
+          "subtitle": {
+            "ja": "えへへっ、応援ありがとう！あなたの声援が一番のパワーになるよっ！",
+            "zh-TW": "欸嘿嘿～謝謝應援！你的加油聲就是人家最強的能量來源喔！",
+            "en": "Ehehe, thanks for cheering! Your voice gives me the biggest power boost!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/minimax/dislike_1.mp3",
+          "duration_sec": 4.36,
+          "size_kb": 68.6,
+          "subtitle": {
+            "ja": "あーっ！ヘッドホンずれちゃったじゃん！もー、放送事故になっちゃうよ〜！",
+            "zh-TW": "啊——！耳機被你戳歪啦！真是的，要變直播事故了啦～！",
+            "en": "Aah! You knocked my headphones crooked! Hey, we’re live on air here~!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/minimax/dislike_2.mp3",
+          "duration_sec": 4.23,
+          "size_kb": 66.6,
+          "subtitle": {
+            "ja": "ちょっとちょっと、マイクに息吹きかけないでってばー！びっくりするじゃんっ！",
+            "zh-TW": "喂喂，不要對著人家麥克風吹氣啦！會嚇一大跳耶！",
+            "en": "Hey hey, don't blow into my mic! You startled me!"
+          }
+        }
+      }
     }
   },
-  "total_clips": 44,
-  "total_size_kb": 4300.0
+  "total_clips": 72,
+  "total_size_kb": 6447.5
 }

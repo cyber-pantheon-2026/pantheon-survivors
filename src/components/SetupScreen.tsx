@@ -77,6 +77,15 @@ const STAGE_BANNER_IMAGES: Record<StageId, string> = {
   endless_astral_rift: 'assets/stages/endless_astral_rift.webp',
 };
 
+const STAGE_SHORT_NAMES: Record<StageId, LocalizedText> = {
+  stage_1_twilight_cathedral: { 'zh-TW': '聖堂', en: 'Cath.', ja: '聖堂' },
+  stage_2_neon_arcade: { 'zh-TW': '街機', en: 'Neon', ja: '街機' },
+  stage_3_abyssal_trench: { 'zh-TW': '深淵', en: 'Abyss', ja: '深淵' },
+  stage_4_lunar_ark: { 'zh-TW': '方舟', en: 'Lunar', ja: '方舟' },
+  stage_5_pantheon_throne: { 'zh-TW': '神座', en: 'Throne', ja: '神座' },
+  endless_astral_rift: { 'zh-TW': '裂隙', en: 'Rift', ja: '裂隙' },
+};
+
 interface HeroVideoEntry {
   idle?: string;
   click?: string;
@@ -85,6 +94,7 @@ interface HeroVideoEntry {
   width?: number;
   height?: number;
   fps?: number;
+  version?: number;
 }
 
 interface HeroVideoManifest {
@@ -99,6 +109,14 @@ interface HeroVideoSet {
   wideCanvas: boolean;
 }
 
+function withVersionQuery(path: string, version?: number): string {
+  const clean = path.replace(/^\.\//, '');
+  if (version && version > 1 && !clean.includes('?')) {
+    return `${clean}?v=${version}`;
+  }
+  return clean;
+}
+
 function resolveHeroVideos(
   manifest: HeroVideoManifest | null,
   heroKey: string,
@@ -106,10 +124,10 @@ function resolveHeroVideos(
   if (!manifest) return null;
   const entry = manifest.heroes?.[heroKey];
   if (entry?.idle && (entry.click_like || entry.click)) {
-    const clickLike = (entry.click_like ?? entry.click)!.replace(/^\.\//, '');
-    const clickDislike = entry.click_dislike ? entry.click_dislike.replace(/^\.\//, '') : null;
+    const clickLike = withVersionQuery((entry.click_like ?? entry.click)!, entry.version);
+    const clickDislike = entry.click_dislike ? withVersionQuery(entry.click_dislike, entry.version) : null;
     return {
-      idle: entry.idle.replace(/^\.\//, ''),
+      idle: withVersionQuery(entry.idle, entry.version),
       clickLike,
       clickDislike,
       wideCanvas: Boolean((entry.width && entry.width > 600) || heroKey === 'chatgpt'),
@@ -255,6 +273,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     useState<UpcomingHeroineSilhouette | null>(null);
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('all');
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
+  const [mobileDrawer, setMobileDrawer] = useState<'none' | 'left' | 'right'>('none');
   const [showRadar, setShowRadar] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
@@ -801,18 +820,25 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           <button
             type="button"
             className="btn-velvet ponk-back-btn"
+            title={pick({ 'zh-TW': '返回主畫面', en: 'Back to Title', ja: 'タイトルへ戻る' })}
+            aria-label={pick({ 'zh-TW': '返回主畫面', en: 'Back to Title', ja: 'タイトルへ戻る' })}
             onClick={() => {
               soundEngine.playUiClick();
               onBack();
             }}
           >
             <kbd className="ponk-kbd">Esc</kbd>
-            <span>← {pick({ 'zh-TW': '主畫面', en: 'Title', ja: 'タイトル' })}</span>
+            <span className="ponk-back-btn__arrow">←</span>
+            <span className="lobby-topbar__label">
+              {pick({ 'zh-TW': '主畫面', en: 'Title', ja: 'タイトル' })}
+            </span>
           </button>
 
           <button
             type="button"
             className="btn-velvet lobby-bg-btn"
+            title={pick(equippedBg.name)}
+            aria-label={pick({ 'zh-TW': '大廳背景切換', en: 'Lobby Backgrounds', ja: 'ロビー背景切替' })}
             onClick={() => {
               soundEngine.unlock();
               soundEngine.playUiClick();
@@ -821,7 +847,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             data-testid="lobby-bg-btn"
           >
             <span>🖼</span>
-            <span>{pick(equippedBg.name)}</span>
+            <span className="lobby-topbar__label">{pick(equippedBg.name)}</span>
             {equippedBg.isLive && <em className="lobby-live-tag">LIVE</em>}
           </button>
         </div>
@@ -835,6 +861,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           <button
             type="button"
             className="btn-velvet ponk-top-btn ponk-top-btn--summon"
+            title={`${pick({ 'zh-TW': '轉蛋', en: 'Gacha', ja: 'ガチャ' })} (${keys})`}
+            aria-label={`${pick({ 'zh-TW': '轉蛋', en: 'Gacha', ja: 'ガチャ' })} (${keys})`}
             onClick={() => {
               soundEngine.unlock();
               soundEngine.playUiClick();
@@ -843,9 +871,10 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             data-testid="lobby-gacha-btn"
           >
             <GachaKeyIcon size={16} />
-            <span>
-              {pick({ 'zh-TW': '轉蛋', en: 'Gacha', ja: 'ガチャ' })} ({keys})
+            <span className="lobby-topbar__label">
+              {pick({ 'zh-TW': '轉蛋', en: 'Gacha', ja: 'ガチャ' })}
             </span>
+            <span className="lobby-topbar__count">{keys}</span>
             {hasClaimableDaily && <span className="quest-red-dot" aria-hidden="true" />}
           </button>
 
@@ -853,6 +882,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             <button
               type="button"
               className="btn-velvet ponk-top-btn"
+              title={pick({ 'zh-TW': '音樂盒', en: 'Jukebox', ja: '音楽' })}
+              aria-label={pick({ 'zh-TW': '音樂盒', en: 'Jukebox', ja: '音楽' })}
               onClick={() => {
                 soundEngine.unlock();
                 soundEngine.playUiClick();
@@ -861,13 +892,17 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               data-testid="lobby-jukebox-btn"
             >
               <span>🎵</span>
-              <span>{pick({ 'zh-TW': '音樂盒', en: 'Jukebox', ja: '音楽' })}</span>
+              <span className="lobby-topbar__label">
+                {pick({ 'zh-TW': '音樂盒', en: 'Jukebox', ja: '音楽' })}
+              </span>
             </button>
           )}
 
           <button
             type="button"
             className="btn-velvet ponk-top-btn"
+            title={pick({ 'zh-TW': '圖鑑', en: 'Guide', ja: '図鑑' })}
+            aria-label={pick({ 'zh-TW': '圖鑑', en: 'Guide', ja: '図鑑' })}
             onClick={() => {
               soundEngine.unlock();
               soundEngine.playUiClick();
@@ -875,7 +910,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             }}
           >
             <span>📖</span>
-            <span>{pick({ 'zh-TW': '圖鑑', en: 'Guide', ja: '図鑑' })}</span>
+            <span className="lobby-topbar__label">
+              {pick({ 'zh-TW': '圖鑑', en: 'Guide', ja: '図鑑' })}
+            </span>
           </button>
         </div>
       </header>
@@ -933,8 +970,28 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         </div>
       )}
 
-      {/* 4. LEFT FLOATING PANEL: HEROINE ROSTER + STAGE SELECT + UTILITY DOCK */}
-      <aside className="lobby-float-panel lobby-float-panel--left">
+      {/* 4. LEFT FLOATING PANEL (DESKTOP: ALWAYS VISIBLE | MOBILE: FLOATING DRAWER) */}
+      {mobileDrawer !== 'none' && (
+        <div
+          className="lobby-mobile-drawer-backdrop"
+          onClick={() => setMobileDrawer('none')}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`lobby-float-panel lobby-float-panel--left ${mobileDrawer === 'left' ? 'is-mobile-open' : ''}`}
+      >
+        <div className="lobby-mobile-drawer-head">
+          <strong>👥 {pick({ 'zh-TW': '星界名冊與戰場', en: 'Roster & Stage', ja: '名簿＆ステージ' })}</strong>
+          <button
+            type="button"
+            className="lobby-mobile-drawer-close"
+            onClick={() => setMobileDrawer('none')}
+            aria-label="Close drawer"
+          >
+            ✕
+          </button>
+        </div>
         <div className="lobby-panel-section">
           <div className="lobby-panel-head">
             <strong>{pick({ 'zh-TW': '星界名冊', en: 'ROSTER', ja: '星界名簿' })}</strong>
@@ -1103,8 +1160,21 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         </div>
       </aside>
 
-      {/* 5. RIGHT FLOATING PANEL: HERO PROFILE + STATS + DEPLOY CTA */}
-      <aside className="lobby-float-panel lobby-float-panel--right">
+      {/* 5. RIGHT FLOATING PANEL (DESKTOP: ALWAYS VISIBLE | MOBILE: FLOATING DRAWER) */}
+      <aside
+        className={`lobby-float-panel lobby-float-panel--right ${mobileDrawer === 'right' ? 'is-mobile-open' : ''}`}
+      >
+        <div className="lobby-mobile-drawer-head">
+          <strong>📊 {pick({ 'zh-TW': '角色情報與造型', en: 'Hero Info & Skins', ja: 'キャラ情報＆スキン' })}</strong>
+          <button
+            type="button"
+            className="lobby-mobile-drawer-close"
+            onClick={() => setMobileDrawer('none')}
+            aria-label="Close drawer"
+          >
+            ✕
+          </button>
+        </div>
         <div className="lobby-panel-section">
           <div className="lobby-hero-kicker">
             {isInspectedUpcoming
@@ -1249,6 +1319,123 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           )}
         </div>
       </aside>
+
+      {/* 6. MOBILE-ONLY FLOATING SIDE WIDGETS (ZERO SCROLL, NEVER BLOCKS HEROINE) */}
+      <div className="lobby-mobile-fab-col lobby-mobile-fab-col--left" data-testid="lobby-mobile-fab-left">
+        <button
+          type="button"
+          className={`lobby-mobile-fab ${mobileDrawer === 'left' ? 'is-active' : ''}`}
+          onClick={() => {
+            soundEngine.playUiClick();
+            setMobileDrawer((d) => (d === 'left' ? 'none' : 'left'));
+          }}
+          data-testid="lobby-mobile-roster-btn"
+        >
+          <span>👥</span>
+          <small>{pick({ 'zh-TW': '名冊', en: 'Roster', ja: '名簿' })}</small>
+        </button>
+        <button
+          type="button"
+          className={`lobby-mobile-fab lobby-mobile-fab--stage ${mobileDrawer === 'left' ? 'is-active' : ''}`}
+          title={pick(selectedStage.name)}
+          onClick={() => {
+            soundEngine.playUiClick();
+            setMobileDrawer((d) => (d === 'left' ? 'none' : 'left'));
+          }}
+          data-testid="lobby-mobile-stage-btn"
+        >
+          <span className="lobby-mobile-fab__stage-code">
+            🗺 S{selectedStage.index}
+            {selectedMode === 'endless' ? '∞' : ''}
+          </span>
+          <small className="lobby-mobile-fab__stage-name">
+            {pick(STAGE_SHORT_NAMES[selectedStageId] ?? selectedStage.name)}
+          </small>
+        </button>
+      </div>
+
+      <div className="lobby-mobile-fab-col lobby-mobile-fab-col--right" data-testid="lobby-mobile-fab-right">
+        <button
+          type="button"
+          className={`lobby-mobile-fab ${mobileDrawer === 'right' ? 'is-active' : ''}`}
+          onClick={() => {
+            soundEngine.playUiClick();
+            setMobileDrawer((d) => (d === 'right' ? 'none' : 'right'));
+          }}
+          data-testid="lobby-mobile-info-btn"
+        >
+          <span>📊</span>
+          <small>{pick({ 'zh-TW': '情報', en: 'Info', ja: '情報' })}</small>
+        </button>
+        <button
+          type="button"
+          className="lobby-mobile-fab"
+          onClick={() => {
+            soundEngine.unlock();
+            soundEngine.playUiClick();
+            onOpenShop();
+          }}
+        >
+          <span>⚜</span>
+          <small>{pick({ 'zh-TW': '商店', en: 'Shop', ja: '商店' })}</small>
+        </button>
+        <button
+          type="button"
+          className="lobby-mobile-fab"
+          onClick={() => {
+            soundEngine.unlock();
+            soundEngine.playUiClick();
+            onOpenTalents();
+          }}
+        >
+          <span>✧</span>
+          <small>{pick({ 'zh-TW': '天賦', en: 'Talent', ja: '天賦' })}</small>
+        </button>
+        <button
+          type="button"
+          className="lobby-mobile-fab"
+          onClick={() => {
+            soundEngine.unlock();
+            soundEngine.playUiClick();
+            onOpenCoop();
+          }}
+        >
+          <span>🌐</span>
+          <small>{pick({ 'zh-TW': '多人', en: 'Co-op', ja: '協力' })}</small>
+        </button>
+      </div>
+
+      {/* 7. MOBILE-ONLY FIXED BOTTOM DEPLOY BAR (ALWAYS VISIBLE, ZERO SCROLL) */}
+      <div className="lobby-mobile-deploy-dock" data-testid="lobby-mobile-deploy-dock">
+        {isInspectedUnlocked ? (
+          <button
+            type="button"
+            className="btn-gold lobby-mobile-deploy-btn"
+            disabled={!canLaunch}
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              voicePlayer.stop();
+              onLaunch();
+            }}
+            data-testid="lobby-mobile-deploy-btn"
+          >
+            ⚔ {pick({ 'zh-TW': '出擊！(DEPLOY)', en: 'DEPLOY!', ja: '出撃！(DEPLOY)' })}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-gold lobby-mobile-deploy-btn"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playUiClick();
+              onOpenGacha();
+            }}
+          >
+            ✦ {pick({ 'zh-TW': '前往轉蛋解鎖', en: 'Unlock in Gacha', ja: 'ガチャで解放' })}
+          </button>
+        )}
+      </div>
     </section>
   );
 };

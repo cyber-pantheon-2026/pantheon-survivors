@@ -112,6 +112,7 @@ export interface RenderFrameState {
   time: number;
   cameraX: number;
   cameraY: number;
+  cameraZoom?: number;
   shakeX: number;
   shakeY: number;
   theme: StageTheme;

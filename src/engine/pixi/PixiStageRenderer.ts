@@ -431,7 +431,7 @@ export class PixiGameRenderer {
         opts: () => ({
           canvas: document.createElement('canvas'),
           preference: 'webgl',
-          antialias: false,
+          antialias: true,
           powerPreference: 'high-performance',
           failIfMajorPerformanceCaveat: false,
           backgroundColor: bgHex,
@@ -447,7 +447,7 @@ export class PixiGameRenderer {
         opts: () => ({
           canvas: document.createElement('canvas'),
           preference: 'webgl',
-          antialias: false,
+          antialias: true,
           powerPreference: 'default',
           failIfMajorPerformanceCaveat: false,
           backgroundColor: bgHex,
@@ -463,7 +463,7 @@ export class PixiGameRenderer {
         opts: () => ({
           canvas: document.createElement('canvas'),
           preference: 'webgl',
-          antialias: false,
+          antialias: true,
           backgroundColor: bgHex,
           resolution: this.dpr,
           autoDensity: true,
@@ -477,7 +477,7 @@ export class PixiGameRenderer {
         opts: () => ({
           canvas: document.createElement('canvas'),
           preference: 'webgpu',
-          antialias: false,
+          antialias: true,
           backgroundColor: bgHex,
           resolution: this.dpr,
           autoDensity: true,
@@ -951,13 +951,16 @@ export class PixiGameRenderer {
       const soRot = Math.max(-0.5, Math.min(0.5, safeFin(so.rot, 0)));
       const camX = safeFin(state.cameraX, 0) + safeFin(state.shakeX, 0) + soX;
       const camY = safeFin(state.cameraY, 0) + safeFin(state.shakeY, 0) + soY;
+      const zoom = Math.max(0.55, Math.min(1.45, safeFin(state.cameraZoom ?? 1, 1)));
       const halfW = width * 0.5;
       const halfH = height * 0.5;
-      const margin = 96;
-      const minX = camX - halfW - margin;
-      const maxX = camX + halfW + margin;
-      const minY = camY - halfH - margin;
-      const maxY = camY + halfH + margin;
+      const visHalfW = halfW / zoom;
+      const visHalfH = halfH / zoom;
+      const margin = 96 / zoom;
+      const minX = camX - visHalfW - margin;
+      const maxX = camX + visHalfW + margin;
+      const minY = camY - visHalfH - margin;
+      const maxY = camY + visHalfH + margin;
 
       // Camera shake rotation around screen center
       if (Math.abs(soRot) > 0.0002) {
@@ -970,13 +973,13 @@ export class PixiGameRenderer {
         this.shakeRoot.rotation = 0;
       }
 
-      // 1) Floor TilingSprite + anti-tiling macro blotches
+      // 1) Floor TilingSprite + anti-tiling macro blotches (scaled cleanly with Camera FOV zoom)
       const tileTex = textures.getStageTileTexture(state.theme.tileStyle);
       if (tileTex && !tileTex.destroyed) {
         if (this.floorTile.texture !== tileTex) this.floorTile.texture = tileTex;
         this.floorTile.visible = true;
-        this.floorTile.tileScale.set(art.tileScale, art.tileScale);
-        this.floorTile.tilePosition.set(halfW - camX, halfH - camY);
+        this.floorTile.tileScale.set(art.tileScale * zoom, art.tileScale * zoom);
+        this.floorTile.tilePosition.set(halfW - camX * zoom, halfH - camY * zoom);
       } else {
         this.floorTile.visible = false;
       }
@@ -986,16 +989,18 @@ export class PixiGameRenderer {
         if (this.macroTile.texture !== fogTex) this.macroTile.texture = fogTex;
         this.macroTile.visible = true;
         this.macroTile.alpha = art.macroAlpha;
-        this.macroTile.tileScale.set(7, 7);
-        this.macroTile.tilePosition.set(halfW - camX + 97, halfH - camY + 211);
+        this.macroTile.tileScale.set(7 * zoom, 7 * zoom);
+        this.macroTile.tilePosition.set(halfW - camX * zoom + 97 * zoom, halfH - camY * zoom + 211 * zoom);
       } else {
         this.macroTile.visible = false;
       }
 
-      // Position world layers
-      const ox = halfW - camX;
-      const oy = halfH - camY;
+      // Position & scale world layers around screen center for Wide / Normal / Narrow FOV
+      const ox = halfW - camX * zoom;
+      const oy = halfH - camY * zoom;
+      this.worldLayer.scale.set(zoom, zoom);
       this.worldLayer.position.set(ox, oy);
+      this.emissiveWorldLayer.scale.set(zoom, zoom);
       this.emissiveWorldLayer.position.set(ox, oy);
 
       // Clear per-frame Graphics
@@ -1107,7 +1112,7 @@ export class PixiGameRenderer {
       this.prevShadowUsed = shadowIdx;
 
       // 11) GPU Atmosphere (hardware multiply lightmap + fog + bloom + vignette + specials)
-      this.atmosphere.update(this.app.renderer, state, art, camX, camY, fx.lightingEnabled);
+      this.atmosphere.update(this.app.renderer, state, art, camX, camY, fx.lightingEnabled, zoom);
 
       // 12) Spectacle rings/pillars + 12,000-slot GPU ParticleContainer + Damage Numbers
       this.renderSpectacleWorld(specGfx, safeDt, textures);
@@ -2160,11 +2165,17 @@ export class PixiGameRenderer {
           alpha: 0.6 + 0.3 * Math.sin(time * 4),
         });
         if (p > 0.01) {
-          g.arc(o.x, o.y, R * 0.85, -Math.PI / 2, -Math.PI / 2 + p * TAU).stroke({
-            width: 5,
-            color: 0xffffff,
-            alpha: 0.92,
-          });
+          const arcR = R * 0.85;
+          const startA = -Math.PI / 2;
+          g.moveTo(o.x + Math.cos(startA) * arcR, o.y + Math.sin(startA) * arcR)
+            .arc(o.x, o.y, arcR, startA, startA + p * TAU)
+            .stroke({
+              width: 5,
+              color: 0xffffff,
+              alpha: 0.92,
+              cap: 'round',
+              join: 'round',
+            });
         }
         // Obelisk
         g.moveTo(o.x - 10, o.y + 4)
@@ -4022,16 +4033,19 @@ export class PixiGameRenderer {
     const r = ef.radius;
     const pulse = 1 + 0.08 * Math.sin(time * 12);
 
-    // Orbiting quantum accretion arcs
+    // Orbiting quantum accretion arcs (explicit moveTo prevents stray diagonal connecting lines!)
     for (let k = 0; k < 4; k++) {
       const a0 = time * (2.6 + p * 3.5) + (k * TAU) / 4;
       const arcR = r * (0.28 + (k % 2) * 0.12);
-      g.arc(ef.x, ef.y, arcR, a0, a0 + 1.15).stroke({
-        width: 3.2,
-        color: k % 2 === 0 ? 0x22d3ee : 0xe879f9,
-        alpha: 0.72 * fade,
-        cap: 'round',
-      });
+      g.moveTo(ef.x + Math.cos(a0) * arcR, ef.y + Math.sin(a0) * arcR)
+        .arc(ef.x, ef.y, arcR, a0, a0 + 1.15)
+        .stroke({
+          width: 3.2,
+          color: k % 2 === 0 ? 0x22d3ee : 0xe879f9,
+          alpha: 0.72 * fade,
+          cap: 'round',
+          join: 'round',
+        });
     }
 
     // Event-horizon core (soft feathered glow + pitch black singularity)
@@ -4366,10 +4380,11 @@ export class PixiGameRenderer {
     const sp = fx.spectacle;
 
     // Boss death rays
+    const zoom = Math.max(0.55, Math.min(1.45, safeFin(state.cameraZoom ?? 1, 1)));
     if (sp.rays > 0) {
       const t = 1 - sp.rays / Math.max(0.01, sp.raysMax);
-      const sx = sp.raysX - camX + halfW;
-      const sy = sp.raysY - camY + halfH;
+      const sx = (sp.raysX - camX) * zoom + halfW;
+      const sy = (sp.raysY - camY) * zoom + halfH;
       const a = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
       const n = renderQuality.level === 'low' ? 8 : 12;
       const L = Math.hypot(width, height);
@@ -4466,10 +4481,11 @@ export class PixiGameRenderer {
     ) => {
       if (!validPoint(wx, wy)) return;
       const { width, height, cameraX, cameraY, time } = state;
+      const zoom = Math.max(0.55, Math.min(1.45, safeFin(state.cameraZoom ?? 1, 1)));
       const halfW = width * 0.5;
       const halfH = height * 0.5;
-      const sx = wx - cameraX + halfW;
-      const sy = wy - cameraY + halfH;
+      const sx = (wx - cameraX) * zoom + halfW;
+      const sy = (wy - cameraY) * zoom + halfH;
       if (sx > 28 && sx < width - 28 && sy > 28 && sy < height - 28) return;
       const dx = sx - halfW;
       const dy = sy - halfH;

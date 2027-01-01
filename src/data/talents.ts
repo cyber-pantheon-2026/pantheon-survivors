@@ -308,6 +308,22 @@ export const LEVEL_TALENTS: TalentDef[] = [
     },
   },
   {
+    id: 'lv_gold_fortune',
+    tier: 'level',
+    requiredAccountLevel: 6,
+    name: { 'zh-TW': '黃金星庫密鑰', en: 'Golden Vault Key', ja: '黄金星庫の鍵' },
+    description: {
+      'zh-TW': '開啟萬神殿金庫增益，永久增加局內與結算獲得的金幣收益。',
+      en: 'Permanently amplifies gold drops and clear payouts across all runs.',
+      ja: '出撃中およびクリア報酬のゴールド獲得量を恒久強化する。',
+    },
+    icon: '💰',
+    maxRank: 5,
+    baseCost: 1300,
+    costStep: 950,
+    perRankLabel: { 'zh-TW': '+12% 金幣收益 / 級', en: '+12% Gold Gain / rank', ja: 'ゴールド獲得 +12% / ランク' },
+  },
+  {
     id: 'lv_overdrive_haste',
     tier: 'level',
     requiredAccountLevel: 7,
@@ -330,6 +346,22 @@ export const LEVEL_TALENTS: TalentDef[] = [
       en: '-5% Ultimate CD & +5% Move Speed / rank',
       ja: '必殺CD -5%・移動速度 +5% / ランク',
     },
+  },
+  {
+    id: 'lv_magnet_flux',
+    tier: 'level',
+    requiredAccountLevel: 8,
+    name: { 'zh-TW': '星磁引力渦流', en: 'Astral Magnet Flux', ja: '星磁引力ボルテックス' },
+    description: {
+      'zh-TW': '強化戰場引力場，永久擴大經驗寶石與金幣拾取半徑。',
+      en: 'Expands gravitational pickup radius to sweep XP gems and gold effortlessly.',
+      ja: '戦場の引力場を強化し、経験値やゴールドの回収範囲をさらに広げる。',
+    },
+    icon: '🧲',
+    maxRank: 5,
+    baseCost: 1950,
+    costStep: 1350,
+    perRankLabel: { 'zh-TW': '+18% 拾取半徑 / 級', en: '+18% Pickup Radius / rank', ja: '回収範囲 +18% / ランク' },
   },
   {
     id: 'lv_pantheon_apex',
@@ -356,6 +388,38 @@ export const LEVEL_TALENTS: TalentDef[] = [
     },
   },
   {
+    id: 'lv_hp_regen',
+    tier: 'level',
+    requiredAccountLevel: 10,
+    name: { 'zh-TW': '星泉生機脈動', en: 'Starlight Regeneration', ja: '星泉の生命脈動' },
+    description: {
+      'zh-TW': '引導星界生命泉源，於戰鬥中每秒持續恢復生命值。',
+      en: 'Channels astral vitality for steady HP regeneration every second in battle.',
+      ja: '星界の生命力を導き、戦闘中に毎秒HPを自動回復する。',
+    },
+    icon: '💚',
+    maxRank: 5,
+    baseCost: 2400,
+    costStep: 1700,
+    perRankLabel: { 'zh-TW': '+0.6 每秒回血 / 級', en: '+0.6 HP Regen/s / rank', ja: '毎秒HP回復 +0.6 / ランク' },
+  },
+  {
+    id: 'lv_dash_agility',
+    tier: 'level',
+    requiredAccountLevel: 12,
+    name: { 'zh-TW': '星躍閃避協同', en: 'Astral Dash Agility', ja: '星躍回避シナジー' },
+    description: {
+      'zh-TW': '優化無敵衝刺充能核心，永久縮減 [F] 衝刺冷卻時間並提升移速。',
+      en: 'Compresses [F] Dash cooldown while granting nimble footwork.',
+      ja: '[F]ダッシュのクールダウンを短縮し、機動力を底上げする。',
+    },
+    icon: '⚡',
+    maxRank: 4,
+    baseCost: 2900,
+    costStep: 1950,
+    perRankLabel: { 'zh-TW': '-7% 衝刺冷卻 & +3% 移速 / 級', en: '-7% Dash CD & +3% Speed / rank', ja: 'ダッシュCD -7%・移動 +3% / ランク' },
+  },
+  {
     id: 'lv_vital_bastion',
     tier: 'level',
     requiredAccountLevel: 15,
@@ -378,6 +442,54 @@ export const LEVEL_TALENTS: TalentDef[] = [
       en: '+35 Max HP & +2 Armor / rank',
       ja: '最大HP +35・防御力 +2 / ランク',
     },
+  },
+  {
+    id: 'lv_luck_clover',
+    tier: 'level',
+    requiredAccountLevel: 18,
+    name: { 'zh-TW': '幸運星辰四葉草', en: 'Celestial Clover', ja: '幸運の星辰クローバー' },
+    description: {
+      'zh-TW': '大幅拉升戰地裝備高品質掉落率，讓史詩與傳說裝備更頻繁現身。',
+      en: 'Strongly elevates high-rarity battlefield gear drop odds from chests and bosses.',
+      ja: '宝箱・ボスからの高レア戦地装備ドロップ率をさらに引き上げる。',
+    },
+    icon: '🍀',
+    maxRank: 5,
+    baseCost: 3800,
+    costStep: 2500,
+    perRankLabel: { 'zh-TW': '+14% 高稀有度裝備機率 / 級', en: '+14% Gear Luck / rank', ja: '高レア装備率 +14% / ランク' },
+  },
+  {
+    id: 'lv_vampiric_siphon',
+    tier: 'level',
+    requiredAccountLevel: 20,
+    name: { 'zh-TW': '緋紅靈魂虹吸', en: 'Crimson Soul Siphon', ja: '緋紅ソウルサイフォン' },
+    description: {
+      'zh-TW': '擊敗敵人時有機率吸取星魂回復生命，長線高壓魔潮續戰神技！',
+      en: 'Grants a chance to heal HP on enemy defeat for relentless sustain.',
+      ja: '敵撃破時に確率でHPを吸収回復し、持久戦を支える。',
+    },
+    icon: '🩸',
+    maxRank: 5,
+    baseCost: 4200,
+    costStep: 2800,
+    perRankLabel: { 'zh-TW': '+2.5% 擊殺吸血機率 / 級', en: '+2.5% On-Kill Lifesteal / rank', ja: '撃破時吸血率 +2.5% / ランク' },
+  },
+  {
+    id: 'lv_atk_tempo',
+    tier: 'level',
+    requiredAccountLevel: 22,
+    name: { 'zh-TW': '星律連擊節拍', en: 'Astral Tempo Cadence', ja: '星律連撃テンポ' },
+    description: {
+      'zh-TW': '精調武器循環節奏，永久縮減所有主動武器的施放間隔。',
+      en: 'Refines weapon cycling rhythm to permanently cut attack cooldowns.',
+      ja: '武器の発動リズムを最適化し、攻撃クールダウンを短縮する。',
+    },
+    icon: '🎵',
+    maxRank: 5,
+    baseCost: 4500,
+    costStep: 3000,
+    perRankLabel: { 'zh-TW': '-3.5% 武器冷卻 / 級', en: '-3.5% Cooldown / rank', ja: '武器CD -3.5% / ランク' },
   },
   {
     id: 'lv_swift_reflex',
@@ -404,6 +516,54 @@ export const LEVEL_TALENTS: TalentDef[] = [
     },
   },
   {
+    id: 'lv_iron_skin',
+    tier: 'level',
+    requiredAccountLevel: 28,
+    name: { 'zh-TW': '星鋼神鎧鍍層', en: 'Starsteel Plating', ja: '星鋼の装甲鍍金' },
+    description: {
+      'zh-TW': '為星界戰衣覆上高密度護甲層，大幅硬減來自後期頭目的衝擊傷害。',
+      en: 'Reinforces armor plating to flat-reduce heavy late-stage boss hits.',
+      ja: '高密度の星鋼装甲を纏い、終盤ボスの被ダメージを大幅に軽減する。',
+    },
+    icon: '🪨',
+    maxRank: 5,
+    baseCost: 5400,
+    costStep: 3500,
+    perRankLabel: { 'zh-TW': '+3 護甲 & +0.8 每秒回血 / 級', en: '+3 Armor & +0.8 HP/s / rank', ja: '防御+3・毎秒回復+0.8 / ランク' },
+  },
+  {
+    id: 'lv_crit_damage',
+    tier: 'level',
+    requiredAccountLevel: 32,
+    name: { 'zh-TW': '破界處決暴傷', en: 'Astral Crit Execution', ja: '破界クリティカル処刑' },
+    description: {
+      'zh-TW': '全面引爆暴擊破壞力，讓每次要害命中都化為毀滅性星爆傷害。',
+      en: 'Elevates Critical Strike Damage multiplier and adds bonus Crit Chance.',
+      ja: 'クリティカルダメージ倍率と発生率を同時に強化する。',
+    },
+    icon: '💥',
+    maxRank: 5,
+    baseCost: 5900,
+    costStep: 3900,
+    perRankLabel: { 'zh-TW': '+15% 暴擊傷害 & +2% 暴擊率 / 級', en: '+15% Crit DMG & +2% Crit / rank', ja: '会心ダメ+15%・会心率+2% / ランク' },
+  },
+  {
+    id: 'lv_xp_scholars',
+    tier: 'level',
+    requiredAccountLevel: 35,
+    name: { 'zh-TW': '星圖賢者研習', en: 'Star-Chart Scholarship', ja: '星図賢者の研鑽' },
+    description: {
+      'zh-TW': '加速經驗吸收與金幣收益，讓每場出擊更早突破滿級進化門檻。',
+      en: 'Accelerates both XP absorption and Gold gain for ultra-fast builds.',
+      ja: '経験値とゴールド獲得効率を同時に引き上げ、ビルド完成を早める。',
+    },
+    icon: '📜',
+    maxRank: 5,
+    baseCost: 6300,
+    costStep: 4100,
+    perRankLabel: { 'zh-TW': '+10% 經驗 & +10% 金幣 / 級', en: '+10% XP & +10% Gold / rank', ja: '経験値+10%・ゴールド+10% / ランク' },
+  },
+  {
     id: 'lv_crimson_frenzy',
     tier: 'level',
     requiredAccountLevel: 40,
@@ -426,6 +586,38 @@ export const LEVEL_TALENTS: TalentDef[] = [
       en: '+3% Crit Chance & +10% Might / rank',
       ja: 'クリティカル率 +3%・威力 +10% / ランク',
     },
+  },
+  {
+    id: 'lv_dash_surge',
+    tier: 'level',
+    requiredAccountLevel: 45,
+    name: { 'zh-TW': '超光速閃翼推進', en: 'Hyper-Dash Thrusters', ja: '超光速ダッシュ推進' },
+    description: {
+      'zh-TW': '進階衝刺與必殺聯動迴路，大幅壓縮衝刺與必殺技冷卻。',
+      en: 'Slashes both [F] Dash and Ultimate cooldowns for hyper-aggressive kiting.',
+      ja: '[F]ダッシュと必殺技のクールダウンを大幅に圧縮する。',
+    },
+    icon: '🚀',
+    maxRank: 4,
+    baseCost: 7600,
+    costStep: 4900,
+    perRankLabel: { 'zh-TW': '-8% 衝刺冷卻 & -4% 必殺冷卻 / 級', en: '-8% Dash CD & -4% Ult CD / rank', ja: 'ダッシュCD-8%・必殺CD-4% / ランク' },
+  },
+  {
+    id: 'lv_treasure_hunter',
+    tier: 'level',
+    requiredAccountLevel: 50,
+    name: { 'zh-TW': '星穹尋寶大師', en: 'Astral Treasure Master', ja: '星穹トレジャーマスター' },
+    description: {
+      'zh-TW': '同時提升金幣收益、裝備幸運與拾取範圍，爽快收割整張地圖資源。',
+      en: 'Tri-boosts Gold Gain, Gear Rarity Luck, and Pickup Magnet radius.',
+      ja: 'ゴールド・高レア運・回収範囲の3種を同時に底上げする。',
+    },
+    icon: '💎',
+    maxRank: 5,
+    baseCost: 8400,
+    costStep: 5400,
+    perRankLabel: { 'zh-TW': '+15% 金幣、+15% 幸運 & +15% 磁力 / 級', en: '+15% Gold, +15% Luck & +15% Magnet / rank', ja: '金幣+15%・運+15%・磁力+15% / ランク' },
   },
   {
     id: 'lv_starlight_surge',
@@ -452,6 +644,54 @@ export const LEVEL_TALENTS: TalentDef[] = [
     },
   },
   {
+    id: 'lv_arcane_reservoir',
+    tier: 'level',
+    requiredAccountLevel: 60,
+    name: { 'zh-TW': '奧術星核蓄能池', en: 'Arcane Core Reservoir', ja: '奥術星核リザーバー' },
+    description: {
+      'zh-TW': '高階奧術共鳴：永久壓縮武器冷卻並大幅擴大技能覆蓋面積。',
+      en: 'High-tier resonance compressing cooldowns while expanding AoE coverage.',
+      ja: '高度な奥術共鳴によりCD短縮と攻撃範囲拡大を同時に得る。',
+    },
+    icon: '🔮',
+    maxRank: 5,
+    baseCost: 10200,
+    costStep: 6300,
+    perRankLabel: { 'zh-TW': '-4% 冷卻 & +7% 攻擊範圍 / 級', en: '-4% Cooldown & +7% Area / rank', ja: 'CD -4%・攻撃範囲 +7% / ランク' },
+  },
+  {
+    id: 'lv_blood_eclipse',
+    tier: 'level',
+    requiredAccountLevel: 65,
+    name: { 'zh-TW': '血月蝕界狂噬', en: 'Blood Eclipse Devour', ja: '血月蝕の狂噬' },
+    description: {
+      'zh-TW': '結合吸血續戰與暴擊處決，在極限魔潮中越戰越勇。',
+      en: 'Fuses on-kill lifesteal with devastating Critical Damage escalation.',
+      ja: '撃破時吸血とクリティカルダメージ強化を融合した極限の戦技。',
+    },
+    icon: '🌑',
+    maxRank: 5,
+    baseCost: 11000,
+    costStep: 6800,
+    perRankLabel: { 'zh-TW': '+3% 擊殺吸血 & +18% 暴傷 / 級', en: '+3% Lifesteal & +18% Crit DMG / rank', ja: '吸血+3%・会心ダメ+18% / ランク' },
+  },
+  {
+    id: 'lv_titan_heart',
+    tier: 'level',
+    requiredAccountLevel: 70,
+    name: { 'zh-TW': '泰坦星辰之心', en: 'Heart of the Astral Titan', ja: '泰坦星辰の心臓' },
+    description: {
+      'zh-TW': '賦予泰坦級體魄與強效自動回血，輕鬆硬扛終局大魔王彈幕。',
+      en: 'Grants titan-class vitality and high HP regeneration for endgame raids.',
+      ja: '泰坦級の最大HPと強力な自動回復で終盤ボスの弾幕を耐え抜く。',
+    },
+    icon: '❤',
+    maxRank: 5,
+    baseCost: 11800,
+    costStep: 7200,
+    perRankLabel: { 'zh-TW': '+60 最大生命 & +1.5 每秒回血 / 級', en: '+60 Max HP & +1.5 HP/s / rank', ja: '最大HP+60・毎秒回復+1.5 / ランク' },
+  },
+  {
     id: 'lv_celestial_aegis',
     tier: 'level',
     requiredAccountLevel: 75,
@@ -474,6 +714,22 @@ export const LEVEL_TALENTS: TalentDef[] = [
       en: '+50 Max HP, +4 Armor & +15% Gold / rank',
       ja: '最大HP+50・防御+4・ゴールド+15% / ランク',
     },
+  },
+  {
+    id: 'lv_omega_catalyst',
+    tier: 'level',
+    requiredAccountLevel: 82,
+    name: { 'zh-TW': '歐米茄星爆催化', en: 'Omega Starburst Catalyst', ja: 'オメガ星爆カタリスト' },
+    description: {
+      'zh-TW': '登神前夕的終極火力增幅：巨額基礎攻擊力與全武器威力加成！',
+      en: 'Pre-ascension firepower catalyst granting massive Flat Attack & Might.',
+      ja: '登神直前の究極火力増幅。巨額の基礎攻撃力と全武器威力を得る。',
+    },
+    icon: '🌟',
+    maxRank: 5,
+    baseCost: 15000,
+    costStep: 9000,
+    perRankLabel: { 'zh-TW': '+12 基礎攻擊 & +14% 威力 / 級', en: '+12 Flat Attack & +14% Might / rank', ja: '基礎攻撃+12・威力+14% / ランク' },
   },
   {
     id: 'lv_eternal_sovereign',
@@ -531,11 +787,15 @@ export interface ComputedTalentBonuses {
   revivals: number;
   gearRarityLuck: number;
   critChanceBonus: number;
+  critDamageBonus: number;
   flatAttackBonus: number;
   areaMulBonus: number;
   xpGainBonus: number;
   ultimateCdRed: number;
   bonusProjectiles: number;
+  hpRegenBonus: number;
+  dashCdRedBonus: number;
+  lifestealChanceBonus: number;
 }
 
 export type TalentBonuses = ComputedTalentBonuses;
@@ -546,13 +806,29 @@ export function computeTalentBonuses(
   const rank = (id: TalentId, max: number) =>
     Math.max(0, Math.min(max, Math.floor(talents[id] ?? 0)));
 
+  const goldFortRank = rank('lv_gold_fortune', 5);
   const hasteRank = rank('lv_overdrive_haste', 4);
+  const magnetFluxRank = rank('lv_magnet_flux', 5);
   const apexRank = rank('lv_pantheon_apex', 3);
+  const regenRank = rank('lv_hp_regen', 5);
+  const dashAgilRank = rank('lv_dash_agility', 4);
   const bastionRank = rank('lv_vital_bastion', 6);
+  const cloverRank = rank('lv_luck_clover', 5);
+  const vampRank = rank('lv_vampiric_siphon', 5);
+  const tempoRank = rank('lv_atk_tempo', 5);
   const reflexRank = rank('lv_swift_reflex', 5);
+  const ironSkinRank = rank('lv_iron_skin', 5);
+  const critDmgRank = rank('lv_crit_damage', 5);
+  const scholarRank = rank('lv_xp_scholars', 5);
   const frenzyRank = rank('lv_crimson_frenzy', 5);
+  const dashSurgeRank = rank('lv_dash_surge', 4);
+  const hunterRank = rank('lv_treasure_hunter', 5);
   const surgeRank = rank('lv_starlight_surge', 5);
+  const arcaneRank = rank('lv_arcane_reservoir', 5);
+  const bloodRank = rank('lv_blood_eclipse', 5);
+  const titanRank = rank('lv_titan_heart', 5);
   const aegisRank = rank('lv_celestial_aegis', 5);
+  const omegaRank = rank('lv_omega_catalyst', 5);
   const sovereignRank = rank('lv_eternal_sovereign', 3);
 
   return {
@@ -560,41 +836,91 @@ export function computeTalentBonuses(
       rank('maxHp', 5) * 15 +
       apexRank * 25 +
       bastionRank * 35 +
+      titanRank * 60 +
       aegisRank * 50,
     mightMul: +(
       rank('might', 5) * 0.08 +
       apexRank * 0.12 +
       frenzyRank * 0.1 +
+      omegaRank * 0.14 +
       sovereignRank * 0.2
     ).toFixed(4),
     moveSpeedMul: +(
       rank('moveSpeed', 5) * 0.06 +
       hasteRank * 0.05 +
+      dashAgilRank * 0.03 +
       reflexRank * 0.05
     ).toFixed(4),
-    magnetMul: rank('magnet', 5) * 0.2,
-    goldGainMul: +(rank('goldGain', 5) * 0.15 + aegisRank * 0.15).toFixed(4),
+    magnetMul: +(
+      rank('magnet', 5) * 0.2 +
+      magnetFluxRank * 0.18 +
+      hunterRank * 0.15
+    ).toFixed(4),
+    goldGainMul: +(
+      rank('goldGain', 5) * 0.15 +
+      goldFortRank * 0.12 +
+      scholarRank * 0.1 +
+      hunterRank * 0.15 +
+      aegisRank * 0.15
+    ).toFixed(4),
     cooldownRed: Math.min(
-      0.55,
-      +(rank('cooldown', 5) * 0.06 + reflexRank * 0.04).toFixed(4),
+      0.65,
+      +(
+        rank('cooldown', 5) * 0.06 +
+        tempoRank * 0.035 +
+        reflexRank * 0.04 +
+        arcaneRank * 0.04
+      ).toFixed(4),
     ),
-    armor: rank('armor', 5) * 2 + bastionRank * 2 + aegisRank * 4,
+    armor:
+      rank('armor', 5) * 2 +
+      bastionRank * 2 +
+      ironSkinRank * 3 +
+      aegisRank * 4,
     revivals: rank('revival', 2),
-    gearRarityLuck: +(rank('treasure_luck', 5) * 0.12).toFixed(4),
+    gearRarityLuck: +(
+      rank('treasure_luck', 5) * 0.12 +
+      cloverRank * 0.14 +
+      hunterRank * 0.15
+    ).toFixed(4),
     critChanceBonus: +(
       rank('lv_crit_mastery', 5) * 0.03 +
+      critDmgRank * 0.02 +
       frenzyRank * 0.03
     ).toFixed(4),
-    flatAttackBonus: rank('lv_flat_power', 5) * 4 + surgeRank * 8,
+    critDamageBonus: +(critDmgRank * 0.15 + bloodRank * 0.18).toFixed(4),
+    flatAttackBonus:
+      rank('lv_flat_power', 5) * 4 + surgeRank * 8 + omegaRank * 12,
     areaMulBonus: +(
       rank('lv_area_domain', 5) * 0.06 +
-      surgeRank * 0.06
+      surgeRank * 0.06 +
+      arcaneRank * 0.07
     ).toFixed(4),
-    xpGainBonus: rank('lv_xp_wisdom', 5) * 0.08,
+    xpGainBonus: +(
+      rank('lv_xp_wisdom', 5) * 0.08 +
+      scholarRank * 0.1
+    ).toFixed(4),
     ultimateCdRed: Math.min(
-      0.5,
-      +(hasteRank * 0.05 + sovereignRank * 0.06).toFixed(4),
+      0.55,
+      +(
+        hasteRank * 0.05 +
+        dashSurgeRank * 0.04 +
+        sovereignRank * 0.06
+      ).toFixed(4),
     ),
     bonusProjectiles: (apexRank >= 3 ? 1 : 0) + (sovereignRank >= 3 ? 1 : 0),
+    hpRegenBonus: +(
+      regenRank * 0.6 +
+      ironSkinRank * 0.8 +
+      titanRank * 1.5
+    ).toFixed(2),
+    dashCdRedBonus: Math.min(
+      0.5,
+      +(dashAgilRank * 0.07 + dashSurgeRank * 0.08).toFixed(4),
+    ),
+    lifestealChanceBonus: Math.min(
+      0.35,
+      +(vampRank * 0.025 + bloodRank * 0.03).toFixed(4),
+    ),
   };
 }

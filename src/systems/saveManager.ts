@@ -42,6 +42,7 @@ import {
 import type {
   AccountProgress,
   BackgroundGachaPullResult,
+  CameraFovMode,
   CharacterId,
   DailyQuestProgress,
   GachaPullResult,
@@ -301,6 +302,21 @@ function mergeProgress(
   return out;
 }
 const VALID_LOCALES: Locale[] = ['zh-TW', 'en', 'ja'];
+const VALID_CAMERA_FOVS: CameraFovMode[] = ['wide', 'normal', 'narrow'];
+
+export function getDefaultCameraFov(): CameraFovMode {
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    return 'wide';
+  }
+  return 'normal';
+}
+
+export function sanitizeCameraFov(raw: unknown): CameraFovMode {
+  if (typeof raw === 'string' && VALID_CAMERA_FOVS.includes(raw as CameraFovMode)) {
+    return raw as CameraFovMode;
+  }
+  return getDefaultCameraFov();
+}
 
 function createDefaultTalents(): Record<TalentId, number> {
   return {
@@ -317,13 +333,29 @@ function createDefaultTalents(): Record<TalentId, number> {
     lv_flat_power: 0,
     lv_area_domain: 0,
     lv_xp_wisdom: 0,
+    lv_gold_fortune: 0,
     lv_overdrive_haste: 0,
+    lv_magnet_flux: 0,
     lv_pantheon_apex: 0,
+    lv_hp_regen: 0,
+    lv_dash_agility: 0,
     lv_vital_bastion: 0,
+    lv_luck_clover: 0,
+    lv_vampiric_siphon: 0,
+    lv_atk_tempo: 0,
     lv_swift_reflex: 0,
+    lv_iron_skin: 0,
+    lv_crit_damage: 0,
+    lv_xp_scholars: 0,
     lv_crimson_frenzy: 0,
+    lv_dash_surge: 0,
+    lv_treasure_hunter: 0,
     lv_starlight_surge: 0,
+    lv_arcane_reservoir: 0,
+    lv_blood_eclipse: 0,
+    lv_titan_heart: 0,
     lv_celestial_aegis: 0,
+    lv_omega_catalyst: 0,
     lv_eternal_sovereign: 0,
   };
 }
@@ -838,6 +870,7 @@ export function createDefaultSave(): SaveData {
       googleClientId: '',
       reduceEffects: false,
       backgroundRun: false,
+      cameraFov: getDefaultCameraFov(),
     },
   };
 }
@@ -1049,6 +1082,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
           : '',
       reduceEffects: Boolean(rawSettings.reduceEffects),
       backgroundRun: Boolean(rawSettings.backgroundRun),
+      cameraFov: sanitizeCameraFov(rawSettings.cameraFov),
     },
   };
 }
@@ -1105,6 +1139,7 @@ export function resetLocalSave(currentSettings?: SaveData['settings']): SaveData
       bgmVolume: currentSettings.bgmVolume ?? fresh.settings.bgmVolume,
       reduceEffects: currentSettings.reduceEffects ?? fresh.settings.reduceEffects,
       backgroundRun: currentSettings.backgroundRun ?? fresh.settings.backgroundRun,
+      cameraFov: currentSettings.cameraFov ?? fresh.settings.cameraFov,
       googleClientId: currentSettings.googleClientId ?? fresh.settings.googleClientId,
     };
   }
@@ -2293,6 +2328,7 @@ export function mergeSaveData(local: SaveData, remote: SaveData): SaveData {
         local.settings.googleClientId || remote.settings.googleClientId,
       reduceEffects: Boolean(local.settings.reduceEffects),
       backgroundRun: Boolean(local.settings.backgroundRun),
+      cameraFov: sanitizeCameraFov(local.settings.cameraFov ?? remote.settings.cameraFov),
     },
   };
 }

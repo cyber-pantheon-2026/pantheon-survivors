@@ -358,7 +358,8 @@ export class PixiAtmosphere {
     art: StageArt,
     camX: number,
     camY: number,
-    enabled: boolean
+    enabled: boolean,
+    zoom = 1
   ): void {
     this.container.visible = enabled;
     if (!enabled) {
@@ -367,12 +368,15 @@ export class PixiAtmosphere {
     }
 
     const { width, height, time } = state;
+    const z = Number.isFinite(zoom) && zoom > 0.2 ? zoom : 1;
     const halfW = width * 0.5;
     const halfH = height * 0.5;
-    const minX = camX - halfW - 120;
-    const maxX = camX + halfW + 120;
-    const minY = camY - halfH - 120;
-    const maxY = camY + halfH + 120;
+    const visHalfW = halfW / z;
+    const visHalfH = halfH / z;
+    const minX = camX - visHalfW - 120;
+    const maxX = camX + visHalfW + 120;
+    const minY = camY - visHalfH - 120;
+    const maxY = camY + visHalfH + 120;
 
     this.collectLights(state, art, minX, minY, maxX, maxY);
 
@@ -386,9 +390,9 @@ export class PixiAtmosphere {
         const sp = this.lightSprites[i];
         if (i < this.lightCount) {
           const L = this.lights[i];
-          const sx = (L.x - camX + halfW) * k;
-          const sy = (L.y - camY + halfH) * k;
-          const r = L.r * k;
+          const sx = ((L.x - camX) * z + halfW) * k;
+          const sy = ((L.y - camY) * z + halfH) * k;
+          const r = L.r * z * k;
           sp.visible = true;
           sp.x = sx;
           sp.y = sy;
@@ -421,10 +425,10 @@ export class PixiAtmosphere {
       this.fogSprite.visible = true;
       this.fogSprite.tint = parseHexColor(art.fog.tint, 0x6b5a8c);
       this.fogSprite.alpha = art.fog.alpha * 0.85;
-      this.fogSprite.tileScale.set(art.fog.scale, art.fog.scale);
+      this.fogSprite.tileScale.set(art.fog.scale * z, art.fog.scale * z);
       this.fogSprite.tilePosition.set(
-        -camX * 0.9 + time * art.fog.drift[0] + halfW,
-        -camY * 0.9 + time * art.fog.drift[1] + halfH
+        (-camX * 0.9 + time * art.fog.drift[0]) * z + halfW,
+        (-camY * 0.9 + time * art.fog.drift[1]) * z + halfH
       );
     } else {
       this.fogSprite.visible = false;

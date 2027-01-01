@@ -254,13 +254,16 @@ export function renderGameFrameFx(
   const so = fx.shakeOffset;
   const camX = state.cameraX + state.shakeX + so.x;
   const camY = state.cameraY + state.shakeY + so.y;
+  const zoom = state.cameraZoom && state.cameraZoom > 0 ? state.cameraZoom : 1;
   const halfW = width * 0.5;
   const halfH = height * 0.5;
+  const visHalfW = halfW / zoom;
+  const visHalfH = halfH / zoom;
   const m = 96;
-  vb.minX = camX - halfW - m;
-  vb.maxX = camX + halfW + m;
-  vb.minY = camY - halfH - m;
-  vb.maxY = camY + halfH + m;
+  vb.minX = camX - visHalfW - m;
+  vb.maxX = camX + visHalfW + m;
+  vb.minY = camY - visHalfH - m;
+  vb.maxY = camY + visHalfH + m;
 
   // facing for 8-dir sprites: engine vector > world vector > derived from velocity
   const p = state.player;
@@ -284,7 +287,9 @@ export function renderGameFrameFx(
 
   // 2) world
   ctx.save();
-  ctx.translate(halfW - camX, halfH - camY);
+  ctx.translate(halfW, halfH);
+  if (zoom !== 1) ctx.scale(zoom, zoom);
+  ctx.translate(-camX, -camY);
   beginWorldTransform(ctx);
   if (world) {
     drawHazardsGround(ctx, world.hazards, time);
