@@ -1967,7 +1967,8 @@
 .lobby-mobile-fab-col,
 .lobby-mobile-deploy-dock,
 .lobby-mobile-drawer-head,
-.lobby-mobile-drawer-backdrop {
+.lobby-mobile-drawer-backdrop,
+.lobby-skin-strip--mobile-roster {
   display: none;
 }
 
@@ -2079,6 +2080,7 @@
     display: flex !important;
     align-items: flex-end !important;
     justify-content: center !important;
+    overflow: hidden !important;
   }
 
   .lobby-hero-tap-target {
@@ -2086,6 +2088,31 @@
     max-height: none !important;
     max-width: 96vw !important;
     margin-bottom: 4px !important;
+  }
+
+  /* Wide-canvas heroines (e.g. ChatGPT 1024x720 dragon wings) MUST lock full stature height on mobile
+     instead of getting crushed to 252px by max-width: 92vw! Outer stage clips wings cleanly at viewport edges. */
+  .lobby-hero-tap-target--wide {
+    height: 92% !important;
+    width: auto !important;
+    max-width: none !important;
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+  }
+
+  .lobby-hero-video-stack--wide {
+    height: 100% !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+
+  .lobby-hero-video-stack--wide .lobby-hero-video {
+    height: 100% !important;
+    width: auto !important;
+    max-width: none !important;
+    object-fit: contain !important;
+    object-position: center bottom !important;
   }
 
   .lobby-hero-pedestal {
@@ -2103,31 +2130,52 @@
     padding: 6px 12px !important;
   }
 
-  /* Desktop Side Panels become Floating Slide-Over Drawers on Mobile (hidden by default!) */
+  /* Desktop Side Panels become Clean Centered Standalone Popups on Mobile (hidden by default!) */
   .lobby-float-panel {
     position: fixed !important;
-    top: 46px !important;
-    bottom: 68px !important;
-    width: min(332px, calc(100vw - 20px)) !important;
-    max-height: none !important;
+    top: 52px !important;
+    bottom: auto !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    width: min(352px, calc(100vw - 20px)) !important;
+    max-height: calc(100dvh - 124px) !important;
     z-index: 42 !important;
     overflow-y: auto !important;
-    background: rgba(14, 10, 32, 0.94) !important;
+    background: rgba(14, 10, 32, 0.96) !important;
     backdrop-filter: blur(16px) !important;
-    border: 1.5px solid rgba(251, 191, 36, 0.48) !important;
+    border: 1.5px solid rgba(251, 191, 36, 0.55) !important;
     border-radius: 16px !important;
-    padding: 12px !important;
+    padding: 14px 14px 16px !important;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.78) !important;
     display: none !important;
   }
 
-  .lobby-float-panel--left {
-    left: 10px !important;
+  .lobby-float-panel--left,
+  .lobby-float-panel--right {
+    left: 50% !important;
     right: auto !important;
   }
 
-  .lobby-float-panel--right {
-    right: 10px !important;
-    left: auto !important;
+  /* Split Roster & Stage into two clean independent modals on mobile! */
+  .lobby-float-panel--left.is-mobile-roster .lobby-panel-section--stage {
+    display: none !important;
+  }
+
+  .lobby-float-panel--left.is-mobile-stage .lobby-panel-section--roster {
+    display: none !important;
+  }
+
+  .lobby-float-panel--left.is-mobile-roster .lobby-skin-strip--mobile-roster {
+    display: flex !important;
+    margin-top: 10px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid rgba(251, 191, 36, 0.22);
+  }
+
+  /* Remove redundant Co-op / Shop / Talents dock row inside mobile Roster & Stage popups */
+  .lobby-float-panel--left .lobby-dock-row {
+    display: none !important;
   }
 
   .lobby-float-panel.is-mobile-open {

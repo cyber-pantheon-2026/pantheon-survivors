@@ -179,6 +179,8 @@ export class BgmEngine {
 
   // Playback & mixer state
   private userUnlocked = false;
+  private gestureUnlockArmed = false;
+  private gestureUnlockBound: (() => void) | null = null;
   private volume = DEFAULT_BGM_VOLUME;
   private muted = false;
   private activeStageId: StageId | null = null;
@@ -201,35 +203,147 @@ export class BgmEngine {
   // Public API
   // =========================================================================
 
-  /** Safely unlocks Web Audio / Tone.js on user gesture. Never throws. */
+  /**
+   * Safely unlocks Web Audio / Tone.js immediately (on load or user gesture).
+   * If browser Autoplay Policy keeps the AudioContext suspended, automatically arms a
+   * persistent global capture listener (`pointerdown`, `touchstart`, `touchend`, `click`, `keydown`)
+   * that stays active until AudioContext is genuinely `running` and pending BGM is audible!
+   */
   public unlock(): void {
     if (typeof window === 'undefined') return;
     this.userUnlocked = true;
+    this.tryResumeContextAndWake();
+  }
+
+  private isAudioContextRunning(): boolean {
     try {
+      return Tone.getContext().state === 'running';
+    } catch {
+      return false;
+    }
+  }
+
+  private tryResumeContextAndWake(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const rawCtx = Tone.getContext().rawContext as AudioContext | undefined;
+      if (rawCtx && rawCtx.state === 'suspended' && typeof rawCtx.resume === 'function') {
+        void rawCtx.resume().catch(() => {});
+      }
       const startPromise = Tone.start();
       if (startPromise && typeof startPromise.then === 'function') {
         void startPromise
           .then(() => {
-            if (!this.ensureAudioGraph()) return;
-            this.applyMasterGain(0.05);
-            if (this.isPlaying && !this.paused && this.currentTrack) {
-              if (!this.usingFilePlayer && !this.activeSynthScore) {
-                this.startFreshTrack(
-                  this.currentTrack,
-                  this.activeStageId === null ? LOBBY_FADE_IN_SEC : INITIAL_FADE_IN_SEC,
-                );
-              } else {
-                this.resumeActiveAudio(0.45);
-              }
+            if (this.isAudioContextRunning()) {
+              this.disarmGestureUnlock();
+              this.wakePendingPlayback();
+            } else {
+              this.armGestureUnlock();
             }
           })
           .catch(() => {
-            // Silently ignore autoplay / headless audio blocks
+            this.armGestureUnlock();
           });
+      } else if (this.isAudioContextRunning()) {
+        this.disarmGestureUnlock();
+        this.wakePendingPlayback();
+      } else {
+        this.armGestureUnlock();
       }
     } catch {
-      // Silently ignore when AudioContext cannot start
+      this.armGestureUnlock();
     }
+  }
+
+  private wakePendingPlayback(): void {
+    if (!this.ensureAudioGraph()) return;
+    this.applyMasterGain(0.05);
+    if (!this.isPlaying || this.paused || !this.currentTrack) return;
+
+    if (this.usingFilePlayer && this.filePlayer) {
+      if (this.filePlayer.loaded && this.filePlayer.state !== 'started') {
+        try {
+          this.filePlayer.start();
+        } catch {
+          // ignore
+        }
+      }
+      this.rampDeckGain(1, 0.35);
+      return;
+    }
+
+    if (!this.activeSynthScore || this.activeSynthScore.id !== this.currentTrack.id) {
+      this.startFreshTrack(
+        this.currentTrack,
+        this.activeStageId === null ? LOBBY_FADE_IN_SEC : INITIAL_FADE_IN_SEC,
+      );
+    } else {
+      this.resumeActiveAudio(0.4);
+    }
+  }
+
+  private armGestureUnlock(): void {
+    if (typeof window === 'undefined' || this.gestureUnlockArmed) return;
+    if (this.isAudioContextRunning()) return;
+    this.gestureUnlockArmed = true;
+
+    const events: ReadonlyArray<keyof WindowEventMap> = [
+      'pointerdown',
+      'touchstart',
+      'touchend',
+      'click',
+      'keydown',
+    ];
+
+    const onGesture = () => {
+      this.userUnlocked = true;
+      try {
+        const rawCtx = Tone.getContext().rawContext as AudioContext | undefined;
+        if (rawCtx && rawCtx.state === 'suspended' && typeof rawCtx.resume === 'function') {
+          void rawCtx.resume().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+      const p = Tone.start();
+      if (p && typeof p.then === 'function') {
+        void p
+          .then(() => {
+            if (this.isAudioContextRunning()) {
+              this.disarmGestureUnlock();
+              this.wakePendingPlayback();
+            }
+          })
+          .catch(() => {
+            // Keep listeners armed until a gesture genuinely unlocks AudioContext!
+          });
+      }
+      if (this.isAudioContextRunning()) {
+        this.disarmGestureUnlock();
+        this.wakePendingPlayback();
+      }
+    };
+
+    this.gestureUnlockBound = onGesture;
+    for (const ev of events) {
+      window.addEventListener(ev, onGesture, { capture: true, passive: true });
+    }
+  }
+
+  private disarmGestureUnlock(): void {
+    if (typeof window === 'undefined' || !this.gestureUnlockArmed || !this.gestureUnlockBound) return;
+    const events: ReadonlyArray<keyof WindowEventMap> = [
+      'pointerdown',
+      'touchstart',
+      'touchend',
+      'click',
+      'keydown',
+    ];
+    for (const ev of events) {
+      window.removeEventListener(ev, this.gestureUnlockBound, true);
+    }
+    this.gestureUnlockArmed = false;
+    this.gestureUnlockBound = null;
   }
 
   /** Sets the user-chosen Jukebox / Gacha BGM for Main Menu & Lobby screens. */
@@ -285,8 +399,10 @@ export class BgmEngine {
       this.currentTrack?.id === targetScore.id;
 
     if (alreadyPlayingLobby) {
-      if (typeof window !== 'undefined' && this.ensureAudioGraph()) {
-        if (Tone.getContext().state === 'running') {
+      if (typeof window !== 'undefined') {
+        if (!this.isAudioContextRunning()) {
+          this.tryResumeContextAndWake();
+        } else if (this.ensureAudioGraph()) {
           if (this.usingFilePlayer && this.filePlayer) {
             if (this.filePlayer.loaded && this.filePlayer.state !== 'started') {
               this.resumeActiveAudio(0.45);
@@ -312,6 +428,9 @@ export class BgmEngine {
     }
 
     if (typeof window === 'undefined') return;
+    if (!this.isAudioContextRunning()) {
+      this.tryResumeContextAndWake();
+    }
     if (!this.ensureAudioGraph()) return;
 
     if (wasPlaying && trackChanged) {
@@ -562,7 +681,9 @@ export class BgmEngine {
 
   private ensureAudioGraph(): boolean {
     if (this.graphReady) return true;
-    if (typeof window === 'undefined' || !this.userUnlocked) return false;
+    if (typeof window === 'undefined') return false;
+    // Allow building the audio graph as soon as Web Audio is either unlocked or already running (autoplay permitted).
+    if (!this.userUnlocked && !this.isAudioContextRunning()) return false;
 
     try {
       // Master output with -3 dB brickwall limiter to prevent clipping
@@ -1057,10 +1178,13 @@ export class BgmEngine {
           }
           if (this.paused) return;
           try {
-            if (Tone.getContext().state === 'running') {
+            if (this.isAudioContextRunning()) {
               player.start();
+              this.rampDeckGain(1, fadeInSec);
+            } else {
+              // AudioContext still suspended (mobile autoplay block) -> stay armed so the very next tap starts instantly!
+              this.armGestureUnlock();
             }
-            this.rampDeckGain(1, fadeInSec);
           } catch {
             this.stopFilePlayer();
             this.startProceduralScore(fallbackScore, fadeInSec);

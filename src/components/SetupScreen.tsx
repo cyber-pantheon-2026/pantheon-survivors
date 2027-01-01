@@ -273,7 +273,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     useState<UpcomingHeroineSilhouette | null>(null);
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('all');
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
-  const [mobileDrawer, setMobileDrawer] = useState<'none' | 'left' | 'right'>('none');
+  const [mobileDrawer, setMobileDrawer] = useState<'none' | 'roster' | 'stage' | 'right'>('none');
   const [showRadar, setShowRadar] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
@@ -979,10 +979,27 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         />
       )}
       <aside
-        className={`lobby-float-panel lobby-float-panel--left ${mobileDrawer === 'left' ? 'is-mobile-open' : ''}`}
+        className={`lobby-float-panel lobby-float-panel--left ${
+          mobileDrawer === 'roster'
+            ? 'is-mobile-open is-mobile-roster'
+            : mobileDrawer === 'stage'
+              ? 'is-mobile-open is-mobile-stage'
+              : ''
+        }`}
+        data-testid={
+          mobileDrawer === 'roster'
+            ? 'lobby-mobile-roster-modal'
+            : mobileDrawer === 'stage'
+              ? 'lobby-mobile-stage-modal'
+              : 'lobby-left-panel'
+        }
       >
         <div className="lobby-mobile-drawer-head">
-          <strong>👥 {pick({ 'zh-TW': '星界名冊與戰場', en: 'Roster & Stage', ja: '名簿＆ステージ' })}</strong>
+          <strong>
+            {mobileDrawer === 'stage'
+              ? `🗺 ${pick({ 'zh-TW': '戰場選擇', en: 'Select Stage', ja: 'ステージ選択' })}`
+              : `👥 ${pick({ 'zh-TW': '星界名冊', en: 'Astral Roster', ja: '星界名簿' })}`}
+          </strong>
           <button
             type="button"
             className="lobby-mobile-drawer-close"
@@ -992,7 +1009,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             ✕
           </button>
         </div>
-        <div className="lobby-panel-section">
+        <div className="lobby-panel-section lobby-panel-section--roster">
           <div className="lobby-panel-head">
             <strong>{pick({ 'zh-TW': '星界名冊', en: 'ROSTER', ja: '星界名簿' })}</strong>
             <div className="lobby-mini-tabs">
@@ -1050,9 +1067,37 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 </button>
               ))}
           </div>
+
+          {!isInspectedUpcoming && isInspectedUnlocked && ownedCharSkins.length > 0 && onEquipSkin && (
+            <div className="lobby-skin-strip lobby-skin-strip--mobile-roster" data-testid="lobby-mobile-roster-skins">
+              <button
+                type="button"
+                className={`lobby-skin-pill ${!equippedSkinId ? 'active' : ''}`}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onEquipSkin(inspectedChar.id, null);
+                }}
+              >
+                {pick({ 'zh-TW': '原版造型', en: 'Default', ja: '通常' })}
+              </button>
+              {ownedCharSkins.map((sk) => (
+                <button
+                  key={sk.id}
+                  type="button"
+                  className={`lobby-skin-pill ${equippedSkinId === sk.id ? 'active' : ''}`}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onEquipSkin(inspectedChar.id, sk.id);
+                  }}
+                >
+                  👗 {pick(sk.name)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="lobby-panel-section">
+        <div className="lobby-panel-section lobby-panel-section--stage">
           <div className="lobby-panel-head">
             <strong>⚔ {pick({ 'zh-TW': '戰場選擇', en: 'STAGE', ja: 'ステージ' })}</strong>
             <div className="lobby-mini-tabs">
@@ -1324,10 +1369,10 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       <div className="lobby-mobile-fab-col lobby-mobile-fab-col--left" data-testid="lobby-mobile-fab-left">
         <button
           type="button"
-          className={`lobby-mobile-fab ${mobileDrawer === 'left' ? 'is-active' : ''}`}
+          className={`lobby-mobile-fab ${mobileDrawer === 'roster' ? 'is-active' : ''}`}
           onClick={() => {
             soundEngine.playUiClick();
-            setMobileDrawer((d) => (d === 'left' ? 'none' : 'left'));
+            setMobileDrawer((d) => (d === 'roster' ? 'none' : 'roster'));
           }}
           data-testid="lobby-mobile-roster-btn"
         >
@@ -1336,11 +1381,11 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         </button>
         <button
           type="button"
-          className={`lobby-mobile-fab lobby-mobile-fab--stage ${mobileDrawer === 'left' ? 'is-active' : ''}`}
+          className={`lobby-mobile-fab lobby-mobile-fab--stage ${mobileDrawer === 'stage' ? 'is-active' : ''}`}
           title={pick(selectedStage.name)}
           onClick={() => {
             soundEngine.playUiClick();
-            setMobileDrawer((d) => (d === 'left' ? 'none' : 'left'));
+            setMobileDrawer((d) => (d === 'stage' ? 'none' : 'stage'));
           }}
           data-testid="lobby-mobile-stage-btn"
         >

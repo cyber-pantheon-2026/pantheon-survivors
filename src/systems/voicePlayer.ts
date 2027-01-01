@@ -36,6 +36,16 @@ const MOOD_KEYS: Record<VoiceMood, readonly VoiceClipKey[]> = {
   idle: ['idle_1', 'idle_2'],
 };
 
+/** Guaranteed fallback order per mood when a heroine doesn't have dedicated clips (e.g. idle_1/2 or like_3). */
+const MOOD_FALLBACK_KEYS: Record<VoiceMood, readonly VoiceClipKey[]> = {
+  like: ['like_1', 'like_2', 'tap_1', 'tap_2', 'summon'],
+  dislike: ['dislike_1', 'dislike_2', 'tap_2', 'tap_1', 'summon'],
+  idle: ['idle_1', 'idle_2', 'tap_1', 'tap_2', 'like_1', 'like_2', 'summon'],
+};
+
+/** Characters currently carrying 7-clip sets (summon, tap_1/2, like_1/2, dislike_1/2) before manifest loads. */
+const SEVEN_CLIP_CAST = new Set<string>(['grok', 'kimi', 'qwen', 'minimax']);
+
 const FALLBACK_SUBTITLES: Record<string, Partial<Record<VoiceClipKey, LocalizedText>>> = {
   gemini: {
     summon: {
@@ -274,6 +284,13 @@ class CharacterVoicePlayer {
   private lastTapToggle = new Map<string, 1 | 2>();
   private lastMoodIndex = new Map<string, number>();
 
+  constructor() {
+    // Eagerly fetch voices manifest on browser startup so the first tap always resolves exact available clips.
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      void this.ensureManifest();
+    }
+  }
+
   public async ensureManifest(): Promise<VoiceManifestJson | null> {
     if (this.manifest) return this.manifest;
     if (!this.manifestPromise) {
@@ -287,6 +304,62 @@ class CharacterVoicePlayer {
         .catch(() => null);
     }
     return this.manifestPromise;
+  }
+
+  /** Resolves the best actually-available clipKey for a character from the loaded manifest (zero dead rolls!). */
+  private resolveAvailableClipKey(
+    characterId: string,
+    requestedKey: VoiceClipKey,
+  ): { key: VoiceClipKey; meta: VoiceClipMeta | undefined } {
+    const clips = this.manifest?.characters?.[characterId]?.clips;
+    if (!clips) {
+      // Manifest still loading: avoid requesting non-existent *_3 or idle_* on 7-clip heroines
+      if (SEVEN_CLIP_CAST.has(characterId)) {
+        if (requestedKey === 'like_3') return { key: 'like_1', meta: undefined };
+        if (requestedKey === 'dislike_3') return { key: 'dislike_1', meta: undefined };
+        if (requestedKey === 'idle_1') return { key: 'tap_1', meta: undefined };
+        if (requestedKey === 'idle_2') return { key: 'tap_2', meta: undefined };
+      }
+      return { key: requestedKey, meta: undefined };
+    }
+    if (clips[requestedKey]) {
+      return { key: requestedKey, meta: clips[requestedKey] };
+    }
+    const fallbackOrder: readonly VoiceClipKey[] = requestedKey.startsWith('like_')
+      ? MOOD_FALLBACK_KEYS.like
+      : requestedKey.startsWith('dislike_')
+        ? MOOD_FALLBACK_KEYS.dislike
+        : requestedKey.startsWith('idle_')
+          ? MOOD_FALLBACK_KEYS.idle
+          : ['tap_1', 'tap_2', 'summon', 'like_1', 'dislike_1'];
+    for (const candidate of fallbackOrder) {
+      if (clips[candidate]) {
+        return { key: candidate, meta: clips[candidate] };
+      }
+    }
+    const firstExisting = Object.keys(clips)[0] as VoiceClipKey | undefined;
+    if (firstExisting && clips[firstExisting]) {
+      return { key: firstExisting, meta: clips[firstExisting] };
+    }
+    return { key: requestedKey, meta: undefined };
+  }
+
+  private getAvailableMoodPool(characterId: string, mood: VoiceMood): VoiceClipKey[] {
+    const clips = this.manifest?.characters?.[characterId]?.clips;
+    if (clips) {
+      const exact = MOOD_KEYS[mood].filter((k) => Boolean(clips[k]));
+      if (exact.length > 0) return exact;
+      const fallback = MOOD_FALLBACK_KEYS[mood].filter((k) => Boolean(clips[k]));
+      if (fallback.length > 0) return fallback;
+      const anyKeys = Object.keys(clips) as VoiceClipKey[];
+      if (anyKeys.length > 0) return anyKeys;
+    }
+    if (SEVEN_CLIP_CAST.has(characterId)) {
+      if (mood === 'like') return ['like_1', 'like_2'];
+      if (mood === 'dislike') return ['dislike_1', 'dislike_2'];
+      return ['tap_1', 'tap_2'];
+    }
+    return [...MOOD_KEYS[mood]];
   }
 
   public stop(): void {
@@ -308,15 +381,17 @@ class CharacterVoicePlayer {
     muted = false,
   ): { subtitle: LocalizedText; durationMs: number; clipKey: VoiceClipKey } {
     this.stop();
-    const manifestClip = this.manifest?.characters?.[characterId]?.clips?.[clipKey];
+    const resolved = this.resolveAvailableClipKey(characterId, clipKey);
+    const actualKey = resolved.key;
+    const manifestClip = resolved.meta;
     const charFallback = FALLBACK_SUBTITLES[characterId] ?? FALLBACK_SUBTITLES.gemini;
-    const moodFallbackKey: VoiceClipKey | undefined = clipKey.startsWith('like_')
+    const moodFallbackKey: VoiceClipKey | undefined = actualKey.startsWith('like_')
       ? 'like_1'
-      : clipKey.startsWith('dislike_')
+      : actualKey.startsWith('dislike_')
         ? 'dislike_1'
         : undefined;
     const fallbackSub =
-      charFallback[clipKey] ??
+      charFallback[actualKey] ??
       (moodFallbackKey ? charFallback[moodFallbackKey] : undefined) ??
       charFallback.tap_1 ??
       FALLBACK_SUBTITLES.gemini.tap_1!;
@@ -325,12 +400,12 @@ class CharacterVoicePlayer {
     const durationMs = Math.max(2800, Math.round((manifestClip?.duration_sec ?? 4.8) * 1000));
 
     if (!muted && !this.masterMuted && typeof Audio !== 'undefined') {
-      // Only fetch audio if listed in loaded manifest (or manifest hasn't loaded yet) to avoid 404s for voiceless cast
+      // Strictly play clips present in manifest (or safe resolved path while manifest is still loading) -> zero 404s, zero silent rolls!
       const relUrl = manifestClip?.url
         ? manifestClip.url.replace(/^\.\//, '')
         : this.manifest
           ? null
-          : `assets/voices/${characterId}/${clipKey}.mp3`;
+          : `assets/voices/${characterId}/${actualKey}.mp3`;
       if (relUrl) {
         const audio = new Audio(`${import.meta.env.BASE_URL}${relUrl}`);
         audio.volume = Math.max(0, Math.min(1, volume));
@@ -341,12 +416,12 @@ class CharacterVoicePlayer {
       }
     }
 
-    return { subtitle, durationMs, clipKey };
+    return { subtitle, durationMs, clipKey: actualKey };
   }
 
   /**
-   * Play a mood-specific voice line ('like' | 'dislike' | 'idle') with non-repeating rotation.
-   * Used by Lobby 2-choice interaction (Like vs Dislike) & periodic idle chatter.
+   * Play a mood-specific voice line ('like' | 'dislike' | 'idle') with non-repeating rotation
+   * drawn strictly from the character's actual available clips in manifest.json.
    */
   public playMood(
     characterId: CharacterId | string,
@@ -354,7 +429,7 @@ class CharacterVoicePlayer {
     volume = 0.85,
     muted = false,
   ): { subtitle: LocalizedText; durationMs: number; clipKey: VoiceClipKey } {
-    const keys = MOOD_KEYS[mood];
+    const keys = this.getAvailableMoodPool(characterId, mood);
     const cacheKey = `${characterId}:${mood}`;
     const prevIdx = this.lastMoodIndex.get(cacheKey);
     let nextIdx = Math.floor(Math.random() * keys.length);
@@ -362,7 +437,7 @@ class CharacterVoicePlayer {
       nextIdx = (nextIdx + 1) % keys.length;
     }
     this.lastMoodIndex.set(cacheKey, nextIdx);
-    const clipKey = keys[nextIdx];
+    const clipKey = keys[nextIdx] ?? 'tap_1';
     return this.playClip(characterId, clipKey, volume, muted);
   }
 

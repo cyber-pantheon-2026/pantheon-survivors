@@ -270,29 +270,36 @@ export const App: React.FC = () => {
     if (screen === 'playing') return;
     if (gachaOpen) {
       bgmEngine.pause();
-    } else if (audioUnlockedRef.current) {
+    } else {
       bgmEngine.resume();
       bgmEngine.playLobby();
     }
   }, [gachaOpen, screen]);
 
-  // One-shot global user gesture listener to unlock Web Audio & start Lobby BGM cleanly
+  // Immediately attempt Lobby BGM autoplay on initial page load!
+  // If browser Autoplay Policy suspends AudioContext (common on mobile Safari/Chrome),
+  // bgmEngine automatically arms persistent capture listeners (pointerdown/touchstart/touchend/click/keydown)
+  // so the user's VERY FIRST tap anywhere wakes up BGM immediately without ever needing Mute->Unmute!
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (screenRef.current !== 'playing' && !gachaOpenRef.current) {
+      bgmEngine.playLobby();
+    }
     const handleFirstGesture = () => {
-      window.removeEventListener('pointerdown', handleFirstGesture, true);
-      window.removeEventListener('keydown', handleFirstGesture, true);
       audioUnlockedRef.current = true;
       bgmEngine.unlock();
       if (screenRef.current !== 'playing' && !gachaOpenRef.current) {
         bgmEngine.playLobby();
       }
     };
-    window.addEventListener('pointerdown', handleFirstGesture, { capture: true, passive: true });
-    window.addEventListener('keydown', handleFirstGesture, { capture: true, passive: true });
+    const events: ReadonlyArray<keyof WindowEventMap> = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'];
+    for (const ev of events) {
+      window.addEventListener(ev, handleFirstGesture, { capture: true, passive: true, once: true });
+    }
     return () => {
-      window.removeEventListener('pointerdown', handleFirstGesture, true);
-      window.removeEventListener('keydown', handleFirstGesture, true);
+      for (const ev of events) {
+        window.removeEventListener(ev, handleFirstGesture, true);
+      }
     };
   }, []);
 
