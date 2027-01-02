@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0",
+  "defaultFacing": "right",
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "cols": 4,
+  "rows": 1,
+  "fps": 8,
+  "footBaselineY": 118,
+  "enemies": {
+    "roach_fan": {
+      "sheet": "./assets/enemies/fan_mascots/roach_fan.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Asmongold",
+      "label": "Roach Fan"
+    },
+    "dragoon_chick": {
+      "sheet": "./assets/enemies/fan_mascots/dragoon_chick.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Dokibird",
+      "label": "Dragoon Chick"
+    },
+    "safety_cultist": {
+      "sheet": "./assets/enemies/fan_mascots/safety_cultist.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Claude CEO",
+      "label": "Safety Cultist"
+    },
+    "juicer_box": {
+      "sheet": "./assets/enemies/fan_mascots/juicer_box.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "xQc",
+      "label": "Juicer Box"
+    },
+    "burger_mimic": {
+      "sheet": "./assets/enemies/fan_mascots/burger_mimic.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "CaseOh",
+      "label": "Burger Mimic"
+    },
+    "gold_case_mimic": {
+      "sheet": "./assets/enemies/fan_mascots/gold_case_mimic.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "ohnePixel",
+      "label": "Gold Case Mimic"
+    },
+    "gpu_cloud_gremlin": {
+      "sheet": "./assets/enemies/fan_mascots/gpu_cloud_gremlin.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "AI Compute",
+      "label": "GPU Cloud Gremlin"
+    },
+    "skull_imp": {
+      "sheet": "./assets/enemies/fan_mascots/skull_imp.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Nux",
+      "label": "Skull Imp"
+    },
+    "mini_gorilla": {
+      "sheet": "./assets/enemies/fan_mascots/mini_gorilla.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Harambe",
+      "label": "Mini Gorilla"
+    },
+    "acorn_sprite": {
+      "sheet": "./assets/enemies/fan_mascots/acorn_sprite.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Leaflit",
+      "label": "Acorn Sprite"
+    },
+    "cyber_shiba": {
+      "sheet": "./assets/enemies/fan_mascots/cyber_shiba.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Grok",
+      "label": "Cyber Shiba"
+    },
+    "glitch_slime": {
+      "sheet": "./assets/enemies/fan_mascots/glitch_slime.png",
+      "cols": 4,
+      "rows": 1,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "fps": 8,
+      "defaultFacing": "right",
+      "theme": "Astral Glitch",
+      "label": "Glitch Slime"
+    }
+  }
+}

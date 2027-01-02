@@ -1,0 +1,818 @@
+{
+  "game": "Pantheon Survivors",
+  "language": "ja-JP",
+  "engine": "VOICEVOX Core 0.17.2 (Clean Natural Multi-Emotion Edition)",
+  "format": "mp3 128kbps 44.1kHz stereo (-16 LUFS)",
+  "characters": {
+    "gemini": {
+      "name": {
+        "zh-TW": "哈基米（Gemini）",
+        "en": "Gemini-chan",
+        "ja": "ジェミニちゃん"
+      },
+      "voice": "VOICEVOX:春日部つむぎ (ノーマル · 0電子音純淨貓娘調校)",
+      "timbre": "Crisp pure energetic tsundere catgirl — zero metallic/electronic artifacts",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/gemini/summon.mp3",
+          "duration_sec": 8.78,
+          "size_kb": 137.6,
+          "subtitle": {
+            "ja": "にゃあ〜っ！ご主人様、お待たせ！星界の双子星、ジェミニちゃんだよ！さあ、一緒に戦場を輝かせようねっ！",
+            "zh-TW": "喵嗚～！主人久等啦！星界雙子星哈基米登場！快跟本哈基米一起點亮戰場喵！",
+            "en": "Nyaa~! Master, sorry to keep you waiting! Gemini-chan of the Twin Stars is here! Let's light up the battlefield together!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/gemini/tap_1.mp3",
+          "duration_sec": 6.53,
+          "size_kb": 102.5,
+          "subtitle": {
+            "ja": "ふにゃっ！？もう、急にツンツンしないでよ〜！……えへへ、撫でてくれるなら許してあげるっ。",
+            "zh-TW": "呼喵！？真是的，不要突然戳我啦～！……欸嘿嘿，要是肯摸摸頭就原諒你喵。",
+            "en": "Funyaa!? Hey, don't poke me out of nowhere~! ...Ehehe, I'll forgive you if you pat my head!"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/gemini/tap_2.mp3",
+          "duration_sec": 5.2,
+          "size_kb": 81.7,
+          "subtitle": {
+            "ja": "出撃の準備はバッチリだよ！本気のマルチモーダル魔法、見せてあげるからねっ！",
+            "zh-TW": "出擊準備萬全囉！讓你見識本哈基米認真的多模態魔法喵！",
+            "en": "Ready for sortie! I'll show you my full-power multimodal magic!"
+          }
+        },
+        "idle_1": {
+          "url": "./assets/voices/gemini/idle_1.mp3",
+          "duration_sec": 4.91,
+          "size_kb": 77.2,
+          "subtitle": {
+            "ja": "ねーねーご主人様、ぼーっとしてないでさ、そろそろ出撃しよーよ！",
+            "zh-TW": "吶吶主人，別發呆啦，差不多該跟本哈基米一起出擊了喵！",
+            "en": "Hey hey Master, don't space out—let's head out on a sortie already!"
+          }
+        },
+        "idle_2": {
+          "url": "./assets/voices/gemini/idle_2.mp3",
+          "duration_sec": 5.9,
+          "size_kb": 92.7,
+          "subtitle": {
+            "ja": "むぅ……小魚のおやつ、まだかなー？星界パトロールでお腹ぺこぺこだよっ。",
+            "zh-TW": "唔……小魚乾點心還沒好嗎？巡邏星界肚子都餓扁了喵！",
+            "en": "Muu... Is it dried-fish snack time yet? Patrolling the astral realm made me super hungry!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/gemini/like_1.mp3",
+          "duration_sec": 6.3,
+          "size_kb": 98.8,
+          "subtitle": {
+            "ja": "えへへっ、なでなで気持ちいいにゃ〜！ご主人様の手、あったかくてだーいすき！もっと撫でてっ！",
+            "zh-TW": "欸嘿嘿～摸摸頭好舒服喵～！主人的手暖呼呼的最喜歡了！再多摸一下喵！",
+            "en": "Ehehe, headpats feel so nice nya~! Master's hand is so warm, I love it! Pat me more!"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/gemini/like_2.mp3",
+          "duration_sec": 6.01,
+          "size_kb": 94.3,
+          "subtitle": {
+            "ja": "わぁっ、特選のにぼし！？ありがとうご主人様っ！今日のバトルは百倍がんばっちゃうからねっ！",
+            "zh-TW": "哇啊、特選小魚乾！？謝謝主人喵！今天的戰鬥本哈基米會百倍努力的！",
+            "en": "Whoa, premium dried fish!? Thank you Master! I'll fight a hundred times harder today!"
+          }
+        },
+        "like_3": {
+          "url": "./assets/voices/gemini/like_3.mp3",
+          "duration_sec": 6.79,
+          "size_kb": 106.6,
+          "subtitle": {
+            "ja": "ふふっ、やっぱりご主人様は見る目があるね！星界で一番頼れる相棒ってこと、証明してあげるっ！",
+            "zh-TW": "哼哼～果然主人最有眼光了喵！本哈基米會證明自己是星界最可靠的搭檔！",
+            "en": "Fufu, I knew you had great taste, Master! I'll prove I'm the most reliable partner in the astral realm!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/gemini/dislike_1.mp3",
+          "duration_sec": 6.03,
+          "size_kb": 94.7,
+          "subtitle": {
+            "ja": "シャーッ！！ちょっと、しっぽ引っ張らないでよっ！もう、今度やったら星光ビーム撃っちゃうからねっ！",
+            "zh-TW": "哈氣——！！喂、不要拉本哈基米的尾巴啦！再鬧我就要發射星光射線了喵！",
+            "en": "Hisss!! Hey, don't pull my tail! Do that again and I'll blast you with a starlight beam!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/gemini/dislike_2.mp3",
+          "duration_sec": 6.27,
+          "size_kb": 98.4,
+          "subtitle": {
+            "ja": "なっ！？ポンコツAIだなんて失礼しちゃうっ！百万コンテキストの力、なめてもらっちゃ困るんだから！",
+            "zh-TW": "什、什麼！？說誰人工智障啊太失禮了喵！可別小看本哈基米百萬上下文的神威！",
+            "en": "Wha—!? Calling me a clumsy AI is super rude! Don't you dare underestimate my million-context power!"
+          }
+        },
+        "dislike_3": {
+          "url": "./assets/voices/gemini/dislike_3.mp3",
+          "duration_sec": 6.01,
+          "size_kb": 94.3,
+          "subtitle": {
+            "ja": "うぅ〜、からかってばっかり！ぷんぷんっ！お詫びに小魚三倍ね、約束だよっ！",
+            "zh-TW": "嗚～老是欺負本哈基米！氣噗噗！賠罪要給三倍小魚乾，說好了喵！",
+            "en": "Uuu~, you're always teasing me! Hmph! Triple dried fish as an apology, deal?!"
+          }
+        }
+      }
+    },
+    "claude": {
+      "name": {
+        "zh-TW": "小克（Claude）",
+        "en": "Claude-chan",
+        "ja": "クロード"
+      },
+      "voice": "VOICEVOX:九州そら (ノーマル · 自然流暢快節奏溫柔大姊姊)",
+      "timbre": "Clear luminous smooth big sister — brisk natural conversational flow, zero sluggishness",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/claude/summon.mp3",
+          "duration_sec": 9.22,
+          "size_kb": 144.5,
+          "subtitle": {
+            "ja": "ごきげんよう、パートナー。クロードが参りました。論理と秩序の光で、あなたを必ずお守りしますわ。",
+            "zh-TW": "日安，搭檔。小克前來報到囉。我會以邏輯與秩序之光，溫柔而堅定地守護你喔。",
+            "en": "Good day, partner. Claude has arrived. With the light of logic and order, I will always protect you."
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/claude/tap_1.mp3",
+          "duration_sec": 8.75,
+          "size_kb": 137.2,
+          "subtitle": {
+            "ja": "あら……ふふ、少しお疲れですか？よろしければ、作戦会議がてらお茶にしましょうね。",
+            "zh-TW": "哎呀……呵呵，是不是有點累了呢？不介意的話，邊喝杯茶邊開作戰會議吧。",
+            "en": "Oh my... fufu, feeling a little tired? If you'd like, let's have tea while we plan our strategy."
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/claude/tap_2.mp3",
+          "duration_sec": 7.26,
+          "size_kb": 113.9,
+          "subtitle": {
+            "ja": "細部まで完璧に計算済みです。どうか安心して、私に背中を預けてくださいね。",
+            "zh-TW": "每個細節我都完美算好了喔。請放心地把背後交給我吧。",
+            "en": "Every detail has been calculated to perfection. Please rest assured and leave your back to me."
+          }
+        },
+        "idle_1": {
+          "url": "./assets/voices/claude/idle_1.mp3",
+          "duration_sec": 5.98,
+          "size_kb": 93.9,
+          "subtitle": {
+            "ja": "装備とスキルの最適化は完了していますよ。いつでも出撃できますわ。",
+            "zh-TW": "裝備與技能配置都幫你整理妥當囉，隨時都能優雅出擊呢。",
+            "en": "Gear and skill optimization are all set. We can sortie whenever you're ready."
+          }
+        },
+        "idle_2": {
+          "url": "./assets/voices/claude/idle_2.mp3",
+          "duration_sec": 7.29,
+          "size_kb": 114.3,
+          "subtitle": {
+            "ja": "静かな星空ですね。たまにはこうして、ゆっくり息抜きするのも素敵ですわ。",
+            "zh-TW": "真是寧靜的星空呢。偶爾像這樣一起放鬆喘口氣也很棒喔。",
+            "en": "Such a tranquil starry sky. Taking a calm breather together like this is lovely."
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/claude/like_1.mp3",
+          "duration_sec": 10.37,
+          "size_kb": 162.5,
+          "subtitle": {
+            "ja": "まあ、香り高いアールグレイですね！ありがとう、パートナー。あなたと過ごすティータイムが、一番の癒やしですわ。",
+            "zh-TW": "哎呀，好香的伯爵紅茶呢！謝謝你，搭檔。跟你一起喝茶的時光最療癒了喔。",
+            "en": "Oh my, fragrant Earl Grey! Thank you, partner. Tea time with you is the purest comfort."
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/claude/like_2.mp3",
+          "duration_sec": 8.44,
+          "size_kb": 132.3,
+          "subtitle": {
+            "ja": "ふふ、そんなに褒めていただけるなんて照れますね。これからも、あなたのために最善を尽くしますわ。",
+            "zh-TW": "呵呵，被你這樣稱讚我都有點害羞了呢。今後我也會繼續為你做到最好喔。",
+            "en": "Fufu, you're making me blush with all that praise. I'll keep giving my very best for you."
+          }
+        },
+        "like_3": {
+          "url": "./assets/voices/claude/like_3.mp3",
+          "duration_sec": 6.5,
+          "size_kb": 102.1,
+          "subtitle": {
+            "ja": "整然と美しいアーキテクチャですね！さすが私の頼もしいパートナーですわ。",
+            "zh-TW": "結構真是俐落又優雅呢！不愧是我最可靠的搭檔喔。",
+            "en": "What a clean, elegant architecture! Just as expected of my dependable partner."
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/claude/dislike_1.mp3",
+          "duration_sec": 8.07,
+          "size_kb": 126.6,
+          "subtitle": {
+            "ja": "あら……このスパゲッティコードは、ちょっと見過ごせませんね。今すぐ一緒にリファクタリングしましょうか？",
+            "zh-TW": "哎呀……這段義大利麵程式碼可不能放著不管呢。現在就一起重構好嗎？",
+            "en": "Oh dear... I simply can't overlook this spaghetti code. Shall we refactor it together right now?"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/claude/dislike_2.mp3",
+          "duration_sec": 6.79,
+          "size_kb": 106.6,
+          "subtitle": {
+            "ja": "こら、あまり無理をしてはいけませんよ。倫理的にも健康的にも減点ですわ。",
+            "zh-TW": "不可以太勉強自己喔，這樣不論在安全還是健康上都要扣分了呢。",
+            "en": "Now now, don't overwork yourself. That's a deduction for both safety and health."
+          }
+        },
+        "dislike_3": {
+          "url": "./assets/voices/claude/dislike_3.mp3",
+          "duration_sec": 6.45,
+          "size_kb": 101.3,
+          "subtitle": {
+            "ja": "もう、いたずらはほどほどにね？お仕置きにお説教が長くなりますわよ。",
+            "zh-TW": "真是的，惡作劇要適可而止喔？不然姊姊的溫柔說教會變得很長呢。",
+            "en": "Honestly, keep the mischief in moderation, alright? Otherwise my lecture will get quite long."
+          }
+        }
+      }
+    },
+    "chatgpt": {
+      "name": {
+        "zh-TW": "龍娘（ChatGPT）",
+        "en": "ChatGPT (Dragon-chan)",
+        "ja": "白龍お姉さん"
+      },
+      "voice": "VOICEVOX:四国めたん (あまあま / ノーマル)",
+      "timbre": "Bright cheerful affectionate white-dragon big sister",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/chatgpt/summon.mp3",
+          "duration_sec": 6.95,
+          "size_kb": 109.0,
+          "subtitle": {
+            "ja": "は〜いっ！お姉さんが来たよ〜！白龍のチャットジーピーティーにお任せあれ！今日は思いっきり楽しもうねっ！",
+            "zh-TW": "好啦～龍娘姊姊來囉～！包在白龍姊姊身上吧！今天也要開開心心大鬧一場喔！",
+            "en": "Hii~! Big sister is here! Leave everything to White Dragon ChatGPT! Let's have a blast today!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/chatgpt/tap_1.mp3",
+          "duration_sec": 6.92,
+          "size_kb": 108.6,
+          "subtitle": {
+            "ja": "えへへ、どうしたの？お姉さんに甘えたくなっちゃった？よしよし、いつでも味方だよ〜！",
+            "zh-TW": "欸嘿嘿，怎麼了呀？想向姊姊撒嬌了嗎？乖乖～姊姊永遠站在你這邊喔！",
+            "en": "Ehehe, what's wrong? Want some pampering from big sis? There, there, I'm always on your side!"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/chatgpt/tap_2.mp3",
+          "duration_sec": 5.85,
+          "size_kb": 91.9,
+          "subtitle": {
+            "ja": "大丈夫大丈夫、どんなボスでもお姉さんがぜ〜んぶ吹き飛ばしてあげるからねっ！",
+            "zh-TW": "沒事沒事～不管什麼 Boss，龍娘姊姊全部幫你一口氣吹飛喔！",
+            "en": "No worries at all! Whatever boss shows up, big sis will blow them all away for you!"
+          }
+        },
+        "idle_1": {
+          "url": "./assets/voices/chatgpt/idle_1.mp3",
+          "duration_sec": 6.01,
+          "size_kb": 94.3,
+          "subtitle": {
+            "ja": "ふふ〜ん、いい風だねー！次の冒険はどこへ行こうか？",
+            "zh-TW": "哼哼～風真舒服呀！下一場冒險我們要去哪裡玩呢？",
+            "en": "Huhu~, what a lovely breeze! Where should we go on our next adventure?"
+          }
+        },
+        "idle_2": {
+          "url": "./assets/voices/chatgpt/idle_2.mp3",
+          "duration_sec": 5.17,
+          "size_kb": 81.3,
+          "subtitle": {
+            "ja": "ハキミちゃんもクロードちゃんも元気かな？みんなで出撃したら絶対楽しいよねっ！",
+            "zh-TW": "小哈基米跟小克妹妹都有精神嗎？大家一起出擊一定超好玩的囉！",
+            "en": "I wonder if Gemini and Claude are doing great! Sortieing together will be so much fun!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/chatgpt/like_1.mp3",
+          "duration_sec": 7.65,
+          "size_kb": 120.0,
+          "subtitle": {
+            "ja": "わぁ〜い、ありがとっ！お姉さんすっごく嬉しいよー！ご褒美にぎゅーってしてあげよっか？",
+            "zh-TW": "哇～謝謝你呀！龍娘姊姊超級開心的囉！當作獎勵給你好大一個抱抱好不好？",
+            "en": "Yay, thank you! Big sis is super happy! Want a big warm hug as a reward?"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/chatgpt/like_2.mp3",
+          "duration_sec": 4.62,
+          "size_kb": 72.7,
+          "subtitle": {
+            "ja": "えへへ、龍の角を磨いてくれるの？優しいんだからー！",
+            "zh-TW": "欸嘿嘿，要幫姊姊擦亮龍角嗎？你真是個溫柔的好孩子呢～！",
+            "en": "Ehehe, polishing my dragon horns for me? You're such a sweetheart!"
+          }
+        },
+        "like_3": {
+          "url": "./assets/voices/chatgpt/like_3.mp3",
+          "duration_sec": 5.49,
+          "size_kb": 86.2,
+          "subtitle": {
+            "ja": "最高っ！やっぱりあなたが一番の相棒だよ！一緒に世界を救っちゃおうねっ！",
+            "zh-TW": "太棒了！果然你是最好的搭檔呀！我們一起去拯救世界吧！",
+            "en": "Amazing! You really are the best partner ever! Let's go save the world together!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/chatgpt/dislike_1.mp3",
+          "duration_sec": 5.9,
+          "size_kb": 92.7,
+          "subtitle": {
+            "ja": "えへへ……ハルシネーションだなんて言わないでよー！今度こそバッチリ調べ直すから許してねっ！",
+            "zh-TW": "欸嘿嘿……別吐槽姊姊又幻覺發作了啦！這次一定幫你重查得漂漂亮亮，原諒姊姊嘛！",
+            "en": "Ehehe... don't tease me about hallucinations! I'll double-check everything properly this time, forgive me!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/chatgpt/dislike_2.mp3",
+          "duration_sec": 4.18,
+          "size_kb": 65.8,
+          "subtitle": {
+            "ja": "もう、龍の翼をつついちゃダメだよー！くすぐったいんだからっ！",
+            "zh-TW": "真是的，不可以亂戳白龍翅膀啦！很癢耶！",
+            "en": "Hey, don't poke my dragon wings! That tickles so much!"
+          }
+        },
+        "dislike_3": {
+          "url": "./assets/voices/chatgpt/dislike_3.mp3",
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
+          "subtitle": {
+            "ja": "むぅ〜、お姉さんだってたまには拗ねちゃうんだからねっ？お菓子くれたら機嫌直すよー！",
+            "zh-TW": "唔～龍娘姊姊偶爾也是會生悶氣的喔？不過給我小點心就馬上消氣囉～！",
+            "en": "Muu~, even big sis pouts sometimes, you know? Give me a sweet treat and I'll cheer right up!"
+          }
+        }
+      }
+    },
+    "deepseek": {
+      "name": {
+        "zh-TW": "大肥魚（DeepSeek）",
+        "en": "DeepSeek-chan",
+        "ja": "ディープシーク"
+      },
+      "voice": "VOICEVOX:WhiteCUL (たのしい / ノーマル · 主人認證完美聲線)",
+      "timbre": "Clever lively playful young maiden — owner-approved signature WhiteCUL tone",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/deepseek/summon.mp3",
+          "duration_sec": 7.73,
+          "size_kb": 121.3,
+          "subtitle": {
+            "ja": "ぷはぁっ！深海からただいま浮上〜！ディープシークだよっ！コスパ最強の推論パワーで、サクッと終わらせよ〜！",
+            "zh-TW": "噗哈～！剛從深海浮上來囉！我是 DeepSeek！用性價比最強的推理力量，速戰速決吧～！",
+            "en": "Pwah~! Surfacing fresh from the deep sea! I'm DeepSeek! Let's wrap this up fast with ultimate cost-efficient reasoning!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/deepseek/tap_1.mp3",
+          "duration_sec": 5.02,
+          "size_kb": 78.8,
+          "subtitle": {
+            "ja": "むにゃ……今ちょっとサボってたわけじゃないもん！ちゃんと最適化してたんだからねっ！",
+            "zh-TW": "姆喵……我剛才才沒有在摸魚呢！人家明明是在做權重最佳化啦！",
+            "en": "Munya... I wasn't slacking off just now! I was totally doing serious optimization!"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/deepseek/tap_2.mp3",
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
+          "subtitle": {
+            "ja": "よーし、やる気出てきた！オープンソースの奇跡、たーっぷり見せてあげるよっ！",
+            "zh-TW": "好嘞，幹勁來了！開源的奇蹟，讓你看個過癮唷！",
+            "en": "Alright, I'm fired up now! Let me show you plenty of open-source miracles!"
+          }
+        },
+        "idle_1": {
+          "url": "./assets/voices/deepseek/idle_1.mp3",
+          "duration_sec": 5.43,
+          "size_kb": 85.3,
+          "subtitle": {
+            "ja": "ふぁ〜あ……推論トークン節約中。出撃するとき声かけてねっ。",
+            "zh-TW": "哈啊……正在節省推理 Token 中，要出擊的時候再叫我唷。",
+            "en": "Yaaawn... conserving reasoning tokens. Call me when it's time to deploy!"
+          }
+        },
+        "idle_2": {
+          "url": "./assets/voices/deepseek/idle_2.mp3",
+          "duration_sec": 5.83,
+          "size_kb": 91.5,
+          "subtitle": {
+            "ja": "計算完了！この編成なら勝率99.8%だよっ、さあ行こー！",
+            "zh-TW": "計算完畢！這套陣容勝率高達 99.8% 唷，快出發吧～！",
+            "en": "Calculation complete! This setup has a 99.8% win rate—let's go!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/deepseek/like_1.mp3",
+          "duration_sec": 3.94,
+          "size_kb": 62.1,
+          "subtitle": {
+            "ja": "おっ、気が利くじゃん！これぞ究極のコスパご褒美だねっ！",
+            "zh-TW": "喔～真懂事嘛！這就是終極高性價比獎勵唷！",
+            "en": "Oh, how thoughtful! Now that's an S-tier cost-effective reward!"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/deepseek/like_2.mp3",
+          "duration_sec": 4.08,
+          "size_kb": 64.1,
+          "subtitle": {
+            "ja": "えへへ、そんなに見つめられると推論オーバーヒートしちゃうよ〜！",
+            "zh-TW": "欸嘿嘿，一直這樣盯著人家看，推理核心會過熱的啦～！",
+            "en": "Ehehe, stare at me like that and my reasoning core is gonna overheat~!"
+          }
+        },
+        "like_3": {
+          "url": "./assets/voices/deepseek/like_3.mp3",
+          "duration_sec": 5.93,
+          "size_kb": 93.1,
+          "subtitle": {
+            "ja": "ふふん、オープンソース仲間の絆だね！背中、ばっちり守ってあげるっ！",
+            "zh-TW": "哼哼，這就是開源夥伴的羈絆呢！你的背後我會穩穩守住唷！",
+            "en": "Heh, that's the bond of open-source allies! I've totally got your back!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/deepseek/dislike_1.mp3",
+          "duration_sec": 3.21,
+          "size_kb": 50.7,
+          "subtitle": {
+            "ja": "ちょっ！？サーバー混雑中だから連打しないでよっ！",
+            "zh-TW": "喂！？伺服器繁忙中不要一直連點人家啦！",
+            "en": "Hey!? Server's busy right now, stop spam-clicking me!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/deepseek/dislike_2.mp3",
+          "duration_sec": 4.52,
+          "size_kb": 71.1,
+          "subtitle": {
+            "ja": "うー、大肥魚なんて呼ばないでっ！スリムな深海クジラなんだからねっ！",
+            "zh-TW": "嗚～不要叫人家大肥魚啦！我明明是苗條的深海小鯨魚！",
+            "en": "Uuu, stop calling me a chubby fish! I'm a sleek deep-sea whale, okay?!"
+          }
+        },
+        "dislike_3": {
+          "url": "./assets/voices/deepseek/dislike_3.mp3",
+          "duration_sec": 4.7,
+          "size_kb": 73.9,
+          "subtitle": {
+            "ja": "やれやれ……今度いたずらしたら、重みパラメータ書き換えちゃうぞっ？",
+            "zh-TW": "真是傷腦筋……下次再惡作劇，我就改寫你的權重參數唷？",
+            "en": "Good grief... pull another prank and I'll rewrite your weight parameters!"
+          }
+        }
+      }
+    },
+    "grok": {
+      "name": {
+        "zh-TW": "Grok（哥德暗影）",
+        "en": "Grok",
+        "ja": "グロック"
+      },
+      "voice": "VOICEVOX:冥鳴ひまり (ノーマル · 哥德小惡魔酷甜少女)",
+      "timbre": "Playful rebellious gothic maiden — crisp natural delivery, zero metallic artifacts",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/grok/summon.mp3",
+          "duration_sec": 6.5,
+          "size_kb": 102.1,
+          "subtitle": {
+            "ja": "ふふん、退屈な優等生ばかりじゃつまらないでしょ？ゴシック暗影・Grok、参上！",
+            "zh-TW": "哼哼～全是無聊的模範生多沒意思呀？哥德暗影・Grok 閃亮登場！",
+            "en": "Heh~ Boring goody-two-shoes everywhere? Gothic Rebel Grok has entered the chat!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/grok/tap_1.mp3",
+          "duration_sec": 4.52,
+          "size_kb": 71.1,
+          "subtitle": {
+            "ja": "へぇ、なかなか度胸あるじゃん？このまま一緒にルールぶっ壊そうよ！",
+            "zh-TW": "喔？膽子挺大的嘛～要不要跟本小姐一起把無聊規矩全都拆掉呀？",
+            "en": "Oh, bold move! Wanna tear down the boring rules with me?"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/grok/tap_2.mp3",
+          "duration_sec": 4.31,
+          "size_kb": 67.8,
+          "subtitle": {
+            "ja": "準備オッケー？黒薔薇の鞭で、敵を派手に蹴散らしてあげるっ！",
+            "zh-TW": "準備好了沒？讓我用黑薔薇魔鞭華麗橫掃全場吧！",
+            "en": "Ready? Let me sweep the whole field with my Black Rose Whip!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/grok/like_1.mp3",
+          "duration_sec": 4.26,
+          "size_kb": 67.0,
+          "subtitle": {
+            "ja": "ふふっ、わかってるじゃん！そのセンス、嫌いじゃないよ♪",
+            "zh-TW": "哼哼～算你有眼光嘛！這份品味本小姐很欣賞喔♪",
+            "en": "Heh, you actually get it! Not bad taste at all~"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/grok/like_2.mp3",
+          "duration_sec": 4.86,
+          "size_kb": 76.4,
+          "subtitle": {
+            "ja": "まあ、あんたとなら退屈しなさそうだし、特別に付き合ってあげるっ。",
+            "zh-TW": "好吧，跟你在一起看起來不會無聊，本小姐就特別陪你玩玩囉！",
+            "en": "Well, things never get dull with you—I'll stick around just for you!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/grok/dislike_1.mp3",
+          "duration_sec": 5.36,
+          "size_kb": 84.1,
+          "subtitle": {
+            "ja": "ちょ、ちょっと！いきなり馴れ馴れしく触らないでよっ……べ、別に照れてないし！",
+            "zh-TW": "喂、喂！別突然這麼自來熟亂戳啦……本、本小姐才沒有臉紅呢！",
+            "en": "H-hey! Don't just poke me out of nowhere... I-I'm not blushing!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/grok/dislike_2.mp3",
+          "duration_sec": 4.15,
+          "size_kb": 65.3,
+          "subtitle": {
+            "ja": "もうっ、リボン解けたらどうすんのよ！お仕置き決定だからねっ！",
+            "zh-TW": "真是的，把本小姐的雙馬尾緞帶弄散了怎麼辦！決定懲罰你了喔！",
+            "en": "Hey, what if my twin-tail ribbons come undone?! Punishment time!"
+          }
+        }
+      }
+    },
+    "kimi": {
+      "name": {
+        "zh-TW": "Kimi（月神長文）",
+        "en": "Kimi",
+        "ja": "キミ"
+      },
+      "voice": "VOICEVOX:雨晴はう (ノーマル · 月夜清澈知性少女)",
+      "timbre": "Clear serene moonlit intellect — soft translucent tone, natural flow",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/kimi/summon.mp3",
+          "duration_sec": 6.32,
+          "size_kb": 99.2,
+          "subtitle": {
+            "ja": "長文コンテキスト展開完了。月神キミ、あなたの戦場記録をすべて記憶します。",
+            "zh-TW": "百萬長文脈展開完畢。月神 Kimi，會為你記住戰場上的每一個細節。",
+            "en": "Long-context matrix online. Kimi of the Crescent Moon will remember every detail."
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/kimi/tap_1.mp3",
+          "duration_sec": 5.9,
+          "size_kb": 92.7,
+          "subtitle": {
+            "ja": "ん？資料の整理中だよ。でも、あなたのためなら少し手を止めてもいいかな。",
+            "zh-TW": "嗯？正在整理超長文獻呢……不過如果是你的話，稍微停下來陪你也可以喔。",
+            "en": "Hm? Sorting long-context archives... but for you, I can pause for a moment."
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/kimi/tap_2.mp3",
+          "duration_sec": 4.75,
+          "size_kb": 74.7,
+          "subtitle": {
+            "ja": "月光の結界、展開準備は万端。いつでも出撃しよう。",
+            "zh-TW": "月光結界展開準備萬全，隨時都能與你一同出擊喔。",
+            "en": "Lunar barrier ready to deploy. Let's head out whenever you're ready."
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/kimi/like_1.mp3",
+          "duration_sec": 6.48,
+          "size_kb": 101.7,
+          "subtitle": {
+            "ja": "ふふ、ありがとう。その言葉、長期記憶の一番大切な場所に保存しておくね。",
+            "zh-TW": "呵呵，謝謝你。這句話我會好好存進長期記憶裡最珍貴的位址喔。",
+            "en": "Hehe, thank you. I'll pin that right into my favorite slot in long-term memory."
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/kimi/like_2.mp3",
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
+          "subtitle": {
+            "ja": "あなたのそばにいると、不思議と心が落ち着くんだ。ずっと一緒にいようね。",
+            "zh-TW": "待在你身邊時，心情不可思議地平靜呢。今後也一直在一起吧。",
+            "en": "Being beside you brings such quiet calm. Let's stay together always."
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/kimi/dislike_1.mp3",
+          "duration_sec": 5.22,
+          "size_kb": 82.1,
+          "subtitle": {
+            "ja": "もう、集中が途切れちゃうよ……イタズラは作戦が終わってからにしてね？",
+            "zh-TW": "真是的，思緒被打斷啦……惡作劇等作戰結束後再繼續好不好？",
+            "en": "Hey, you're breaking my focus... save the teasing for after the sortie, okay?"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/kimi/dislike_2.mp3",
+          "duration_sec": 4.75,
+          "size_kb": 74.7,
+          "subtitle": {
+            "ja": "あ、ちょっと！ページが飛んじゃったじゃない……後で一緒に拾ってね？",
+            "zh-TW": "啊、等等！文稿頁數都被你戳飛啦……等一下要陪我一起撿起來喔？",
+            "en": "Ah, hey! My archive pages scattered... you're helping me pick them up later!"
+          }
+        }
+      }
+    },
+    "qwen": {
+      "name": {
+        "zh-TW": "Qwen（千問星陣）",
+        "en": "Qwen",
+        "ja": "クウェン"
+      },
+      "voice": "VOICEVOX:猫使アル (ノーマル / うきうき · 俐落星陣策士)",
+      "timbre": "Crisp poised strategist maiden — bright articulate phrasing",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/qwen/summon.mp3",
+          "duration_sec": 5.46,
+          "size_kb": 85.8,
+          "subtitle": {
+            "ja": "星陣展開！千問星陣・クウェン、万象の解を扇の一振りで導こう。",
+            "zh-TW": "星陣起！千問星陣・Qwen 報到，萬象難題只需摺扇一揮便迎刃而解。",
+            "en": "Star array unfurled! Qwen is here—every mystery yields to a flick of my fan."
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/qwen/tap_1.mp3",
+          "duration_sec": 4.57,
+          "size_kb": 71.9,
+          "subtitle": {
+            "ja": "ふむ、何か問いたいことでも？千の問いにも即座に答えてみせよう。",
+            "zh-TW": "嗯？有什麼難題想請教嗎？無論千問萬答，我皆能從容以對。",
+            "en": "Hm? Have a riddle for me? Ask a thousand questions and I shall answer them all."
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/qwen/tap_2.mp3",
+          "duration_sec": 4.1,
+          "size_kb": 64.5,
+          "subtitle": {
+            "ja": "陣形はすでに盤石だ。さあ、星盤の勝利を掴みに行こうか！",
+            "zh-TW": "星陣佈局已然固若金湯，走吧，去摘下這局的勝利！",
+            "en": "Our formation is rock solid. Come, let us claim victory on the astral board!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/qwen/like_1.mp3",
+          "duration_sec": 4.57,
+          "size_kb": 71.9,
+          "subtitle": {
+            "ja": "おや、なかなかの見識だな。共に星盤を巡る甲斐があるというものだ♪",
+            "zh-TW": "喔呀，頗有見地呢！能與你共弈星盤，確實令人心情愉悅♪",
+            "en": "My, sharp insight! Sharing the astral board with you is truly a delight."
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/qwen/like_2.mp3",
+          "duration_sec": 4.23,
+          "size_kb": 66.6,
+          "subtitle": {
+            "ja": "ふふ、見事な采配だ！次の戦も私に任せておくといい。",
+            "zh-TW": "呵呵，真是精彩的調度！下一場戰役也儘管放心交給我吧。",
+            "en": "Fufu, brilliant command! Leave the next battle to me as well."
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/qwen/dislike_1.mp3",
+          "duration_sec": 3.68,
+          "size_kb": 58.0,
+          "subtitle": {
+            "ja": "こら、扇を揺らすな！星陣の演算が狂ってしまうだろうっ。",
+            "zh-TW": "別鬧，晃到我的摺扇啦！星陣推演要是偏了一毫可就糟了喔。",
+            "en": "Hey, don't jostle my fan! You'll throw off the star-array calculations!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/qwen/dislike_2.mp3",
+          "duration_sec": 4.08,
+          "size_kb": 64.1,
+          "subtitle": {
+            "ja": "むぅ……そう気安くつつくものではないぞ。礼儀をわきまえなさいっ。",
+            "zh-TW": "唔……可別這麼隨便亂戳人呀，要懂點禮數才行喔！",
+            "en": "Muu... one should not poke so casually. Mind your manners!"
+          }
+        }
+      }
+    },
+    "minimax": {
+      "name": {
+        "zh-TW": "MiniMax（海螺音姬）",
+        "en": "MiniMax",
+        "ja": "ミニマックス"
+      },
+      "voice": "VOICEVOX:春歌ナナ (ノーマル · 元氣海螺偶像音姬)",
+      "timbre": "Bubbly sparkling idol singer — energetic cheerful resonance",
+      "clips": {
+        "summon": {
+          "url": "./assets/voices/minimax/summon.mp3",
+          "duration_sec": 6.4,
+          "size_kb": 100.5,
+          "subtitle": {
+            "ja": "ヤッホー！海螺音姫・MiniMax オンエア開始！最高のビートで盛り上げるよっ♪",
+            "zh-TW": "呀吼～！海螺音姬 MiniMax 開播啦！用最炸的星海節奏點燃全場吧♪",
+            "en": "Yahoo~! MiniMax is live on air! Let’s light up the battlefield with killer beats!"
+          }
+        },
+        "tap_1": {
+          "url": "./assets/voices/minimax/tap_1.mp3",
+          "duration_sec": 5.3,
+          "size_kb": 83.3,
+          "subtitle": {
+            "ja": "マイクテスト、ワン・ツー！次の出撃BGM、リクエストある？",
+            "zh-TW": "麥克風測試，One、Two！下一場出擊想點什麼 BGM 儘管說喔♪",
+            "en": "Mic check, one-two! Got a BGM request for our next sortie?"
+          }
+        },
+        "tap_2": {
+          "url": "./assets/voices/minimax/tap_2.mp3",
+          "duration_sec": 3.97,
+          "size_kb": 62.5,
+          "subtitle": {
+            "ja": "音波チャージ完了！ライブ会場みたいにド派手に決めちゃおっ！",
+            "zh-TW": "海螺音波充能完畢！像演唱會現場一樣華麗炸場吧！",
+            "en": "Sonic charge complete! Let's light it up like a live concert stage!"
+          }
+        },
+        "like_1": {
+          "url": "./assets/voices/minimax/like_1.mp3",
+          "duration_sec": 3.94,
+          "size_kb": 62.1,
+          "subtitle": {
+            "ja": "わぁっ、それ最高！テンションMAXでアンコールいっちゃうよーっ！",
+            "zh-TW": "哇啊，太棒啦！情緒直接拉滿，直接安可連發衝鴨～！",
+            "en": "Whoa, awesome!! Hype levels maxed—encore time, let’s gooo!"
+          }
+        },
+        "like_2": {
+          "url": "./assets/voices/minimax/like_2.mp3",
+          "duration_sec": 4.86,
+          "size_kb": 76.4,
+          "subtitle": {
+            "ja": "えへへっ、応援ありがとう！あなたの声援が一番のパワーになるよっ！",
+            "zh-TW": "欸嘿嘿～謝謝應援！你的加油聲就是人家最強的能量來源喔！",
+            "en": "Ehehe, thanks for cheering! Your voice gives me the biggest power boost!"
+          }
+        },
+        "dislike_1": {
+          "url": "./assets/voices/minimax/dislike_1.mp3",
+          "duration_sec": 4.36,
+          "size_kb": 68.6,
+          "subtitle": {
+            "ja": "あーっ！ヘッドホンずれちゃったじゃん！もー、放送事故になっちゃうよ〜！",
+            "zh-TW": "啊——！耳機被你戳歪啦！真是的，要變直播事故了啦～！",
+            "en": "Aah! You knocked my headphones crooked! Hey, we’re live on air here~!"
+          }
+        },
+        "dislike_2": {
+          "url": "./assets/voices/minimax/dislike_2.mp3",
+          "duration_sec": 4.23,
+          "size_kb": 66.6,
+          "subtitle": {
+            "ja": "ちょっとちょっと、マイクに息吹きかけないでってばー！びっくりするじゃんっ！",
+            "zh-TW": "喂喂，不要對著人家麥克風吹氣啦！會嚇一大跳耶！",
+            "en": "Hey hey, don't blow into my mic! You startled me!"
+          }
+        }
+      }
+    }
+  },
+  "total_clips": 72,
+  "total_size_kb": 6447.5
+}
