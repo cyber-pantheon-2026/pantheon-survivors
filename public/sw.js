@@ -1,6 +1,6 @@
 /* Pantheon Survivors — Video-Safe Auto-Updating PWA Service Worker */
-const SHELL_CACHE = 'pantheon-survivors-shell-v2';
-const ASSET_CACHE = 'pantheon-survivors-assets-v2';
+const SHELL_CACHE = 'pantheon-survivors-shell-v3';
+const ASSET_CACHE = 'pantheon-survivors-assets-v3';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, ASSET_CACHE]);
 const MAX_SW_CACHED_BYTES = 5 * 1024 * 1024; // 5 MB cap per cached static/audio asset
 
